@@ -1,0 +1,11 @@
+id: sprint-67-af44x5
+title: "Tool Namespacing Sprint 1: DocumentStore Foundation & Auto-Categorization"
+goal: Extend DocumentStore with array query operators (array-overlap,
+  array-prefix-match), implement namespace auto-assignment logic, backfill all
+  505 tools with hierarchical namespaces using JSONB storage pattern
+owner: christophernavta
+createdAt: 2026-11-28T17:44:32.000Z
+status: planning
+links:
+  branch: feature/sprint-67-af44x5-tool-namespacing-sprint-1-docu
+notes: Sprint initialized via MCP start-sprint tool

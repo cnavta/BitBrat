@@ -1,0 +1,983 @@
+# Sprint 67: Tool Namespacing Sprint 1 - Backlog
+
+sprint:
+  id: sprint-67-af44x5
+  title: "Tool Namespacing Sprint 1: DocumentStore Foundation & Auto-Categorization"
+  goal: "Extend DocumentStore with array query operators, implement namespace auto-assignment, backfill all 505 tools"
+  owner: christophernavta
+  estimatedHours: 40
+  actualHours: 0
+  status: planning
+
+# Priority levels: P0 (critical), P1 (high), P2 (medium), P3 (low)
+# Status: not_started, in_progress, blocked, completed, skipped
+
+tasks:
+  # ============================================================================
+  # PHASE 1: DocumentStore Extension (8-10 hours)
+  # ============================================================================
+
+  - id: T1.1
+    title: "Extend DocumentStore Interface with Array Operators"
+    description: |
+      Add 'array-overlap' and 'array-prefix-match' operators to QueryFilter
+      interface in src/common/persistence/interfaces.ts
+    priority: P0
+    phase: "Phase 1: DocumentStore Extension"
+    estimatedHours: 1
+    actualHours: 0
+    status: not_started
+    assignee: christophernavta
+    dependencies: []
+    blockedBy: []
+
+    files:
+      - path: src/common/persistence/interfaces.ts
+        action: modify
+        location: "QueryFilter interface (around line 11-15)"
+
+    implementation:
+      - step: "Add 'array-overlap' operator to QueryFilter.operator union type"
+        details: "PostgreSQL JSONB ?| operator for array intersection"
+      - step: "Add 'array-prefix-match' operator to QueryFilter.operator union type"
+        details: "EXISTS subquery with LIKE for hierarchical prefix matching"
+      - step: "Add JSDoc comments explaining operator semantics"
+        details: "Document use cases and PostgreSQL implementation"
+
+    testing:
+      - type: compilation
+        command: "npm run build"
+        expectedResult: "TypeScript builds without errors"
+
+    acceptanceCriteria:
+      - "Interface updated with 2 new operators"
+      - "TypeScript builds successfully"
+      - "No breaking changes to existing code"
+      - "JSDoc comments added for new operators"
+
+    validation:
+      command: "npm run build"
+      expectedOutput: "Build succeeds with no errors"
+
+    rollback:
+      - "git checkout HEAD -- src/common/persistence/interfaces.ts"
+
+    notes: |
+      - This is a blocking task for all other tasks
+      - Additive change only, completely backward compatible
+      - No runtime changes, interface definition only
+
+  # --------------------------------------------------------------------------
+
+  - id: T1.2
+    title: "Implement Array Operators in PostgresDocumentStore"
+    description: |
+      Implement array-overlap and array-prefix-match operators in
+      buildWhereClause() method of PostgresDocumentStore
+    priority: P0
+    phase: "Phase 1: DocumentStore Extension"
+    estimatedHours: 4
+    actualHours: 0
+    status: not_started
+    assignee: christophernavta
+    dependencies:
+      - T1.1
+    blockedBy: []
+
+    files:
+      - path: src/common/persistence/postgres-store.ts
+        action: modify
+        location: "buildWhereClause() method (around line 456-503)"
+      - path: src/common/persistence/__tests__/array-operators.test.ts
+        action: create
+        location: "New test file"
+
+    implementation:
+      - step: "Add 'array-overlap' case to buildWhereClause() switch statement"
+        details: |
+          return `data->'${field}' ?| $${paramIndex}`;
+          Uses PostgreSQL JSONB ?| operator for array overlap
+
+      - step: "Add 'array-prefix-match' case to buildWhereClause() switch statement"
+        details: |
+          return `EXISTS (
+            SELECT 1 FROM jsonb_array_elements_text(data->'${field}') AS elem
+            WHERE elem = $${paramIndex} OR elem LIKE $${paramIndex} || '/%'
+          )`;
+
+      - step: "Create GIN index on data->'namespaces'"
+        details: |
+          Manual step (documented in migration guide):
+          CREATE INDEX idx_tool_registry_data_namespaces
+          ON platform_tool_registry USING GIN ((data->'namespaces'));
+
+      - step: "Create comprehensive unit tests"
+        details: |
+          Test array-overlap with matching namespaces
+          Test array-overlap with no overlap
+          Test array-prefix-match exact prefix
+          Test array-prefix-match hierarchical paths
+          Test empty query arrays
+
+      - step: "Create performance validation tests"
+        details: |
+          EXPLAIN ANALYZE queries to verify GIN index usage
+          Measure execution time (target: <50ms overlap, <100ms prefix)
+
+    testing:
+      - type: unit
+        file: "__tests__/array-operators.test.ts"
+        command: "npm test -- array-operators.test.ts"
+        expectedResult: "All tests pass"
+
+      - type: performance
+        description: "EXPLAIN ANALYZE validation"
+        queries:
+          - sql: |
+              EXPLAIN ANALYZE
+              SELECT * FROM platform_tool_registry
+              WHERE data->'namespaces' ?| ARRAY['platform/admin', 'domain'];
+            expectedPlan: "Bitmap Index Scan using idx_tool_registry_data_namespaces"
+            expectedTime: "<50ms"
+
+          - sql: |
+              EXPLAIN ANALYZE
+              SELECT * FROM platform_tool_registry
+              WHERE EXISTS (
+                SELECT 1 FROM jsonb_array_elements_text(data->'namespaces') AS elem
+                WHERE elem = 'platform' OR elem LIKE 'platform/%'
+              );
+            expectedTime: "<100ms"
+
+    acceptanceCriteria:
+      - "Both operators implemented in buildWhereClause()"
+      - "Unit tests pass with 100% coverage"
+      - "GIN index created on data->'namespaces'"
+      - "EXPLAIN ANALYZE shows Bitmap Index Scan for overlap queries"
+      - "Array overlap queries execute <50ms"
+      - "Prefix match queries execute <100ms"
+      - "No breaking changes to existing operators"
+
+    validation:
+      commands:
+        - cmd: "npm test -- array-operators.test.ts"
+          expected: "All tests pass"
+        - cmd: "psql $DATABASE_URL -c '\\di idx_tool_registry_data_namespaces'"
+          expected: "Index exists"
+
+    rollback:
+      - "git checkout HEAD -- src/common/persistence/postgres-store.ts"
+      - "rm src/common/persistence/__tests__/array-operators.test.ts"
+      - "DROP INDEX IF EXISTS idx_tool_registry_data_namespaces;"
+
+    notes: |
+      - GIN index creation is a manual step (documented separately)
+      - Performance targets based on 505 tools dataset
+      - JSONB ?| operator is PostgreSQL-specific, may need Firestore adaptation later
+
+  # --------------------------------------------------------------------------
+
+  - id: T1.3
+    title: "Implement Namespace Auto-Assignment Logic"
+    description: |
+      Create assignNamespaces() method in ToolRegistry to auto-categorize
+      tools based on naming conventions and source metadata
+    priority: P0
+    phase: "Phase 1: DocumentStore Extension"
+    estimatedHours: 4
+    actualHours: 0
+    status: not_started
+    assignee: christophernavta
+    dependencies:
+      - T1.1
+    blockedBy: []
+
+    files:
+      - path: src/apps/tool-orchestrator-service/modules/registry/tool-registry.ts
+        action: modify
+        location: "Add private method after existing methods"
+      - path: src/apps/tool-orchestrator-service/modules/registry/__tests__/namespace-assignment.test.ts
+        action: create
+        location: "New test file"
+
+    implementation:
+      - step: "Create assignNamespaces() private method"
+        details: |
+          Returns string[] of namespace paths
+          Pure function, no side effects
+
+      - step: "Implement Rule 1: Platform tools (bit.* prefix)"
+        details: |
+          Always assign: ['platform/admin', 'platform']
+          Specialized sub-namespaces:
+            - bit.config.* → platform/config, configuration
+            - bit.flags.* → platform/flags, feature-flags
+            - bit.log.* → platform/logging, logging
+            - bit.info/health/readiness → platform/monitoring, monitoring
+            - bit.drain/shutdown/restart → platform/lifecycle, admin
+
+      - step: "Implement Rule 2: Tool registry admin (tool.* prefix)"
+        details: "Assign: ['platform/tools', 'platform/admin', 'tooling']"
+
+      - step: "Implement Rule 3: Model registry admin (model.* prefix)"
+        details: "Assign: ['platform/models', 'platform/admin', 'ai/models']"
+
+      - step: "Implement Rule 4: Composition admin (composition.* prefix)"
+        details: "Assign: ['platform/compositions', 'platform/admin', 'tooling']"
+
+      - step: "Implement Rule 5: Domain tools (MCP/composition source)"
+        details: |
+          Always assign: ['domain']
+          Semantic categorization:
+            - image/generate keywords → domain/creative, domain/image, creative/image, ai/generation
+            - obs/scene/stream keywords → domain/streaming, platforms/obs, video/production
+            - video keywords → domain/video, creative/video
+            - story/narrative/plot keywords → domain/creative, domain/storytelling, creative/writing
+            - data/analytics/query keywords → domain/data, domain/analytics
+
+      - step: "Implement fallback to 'uncategorized' with warning log"
+        details: "Log warning when no rules match (should be rare)"
+
+      - step: "Create comprehensive unit tests"
+        details: |
+          Test all naming convention rules
+          Test specialized namespace assignment
+          Test creative/streaming/data categorization
+          Test fallback to uncategorized
+          Test no tools accidentally assigned to uncategorized
+
+    testing:
+      - type: unit
+        file: "__tests__/namespace-assignment.test.ts"
+        command: "npm test -- namespace-assignment.test.ts"
+        tests:
+          - name: "Platform tool assignment (bit.* tools)"
+            input: "{ canonicalName: 'bit.config.get', source: 'internal' }"
+            expected: "['platform/admin', 'platform', 'platform/config', 'configuration']"
+
+          - name: "Domain tool assignment (MCP tools)"
+            input: "{ canonicalName: 'image.generate', source: 'mcp' }"
+            expected: "['domain', 'domain/creative', 'domain/image', ...]"
+
+          - name: "Specialized namespaces (config, flags, logging)"
+            input: "Various bit.* tools"
+            expected: "Correct specialized namespaces"
+
+          - name: "Creative tool categorization"
+            input: "Tools with 'image', 'generate' keywords"
+            expected: "domain/creative, domain/image namespaces"
+
+          - name: "Streaming tool categorization"
+            input: "Tools with 'obs', 'scene', 'stream' keywords"
+            expected: "domain/streaming, platforms/obs namespaces"
+
+          - name: "Fallback to uncategorized"
+            input: "{ canonicalName: 'unknown.tool', source: 'unknown' }"
+            expected: "['uncategorized']"
+
+    acceptanceCriteria:
+      - "assignNamespaces() method implemented as pure function"
+      - "All 5 naming convention rules implemented"
+      - "Specialized sub-namespace logic working"
+      - "Semantic categorization for domain tools working"
+      - "Fallback to uncategorized with warning log"
+      - "Unit tests pass with 100% branch coverage"
+      - "No side effects (pure function)"
+
+    validation:
+      command: "npm test -- namespace-assignment.test.ts"
+      expectedOutput: "All tests pass, 100% coverage"
+
+    rollback:
+      - "git checkout HEAD -- src/apps/tool-orchestrator-service/modules/registry/tool-registry.ts"
+      - "rm src/apps/tool-orchestrator-service/modules/registry/__tests__/namespace-assignment.test.ts"
+
+    notes: |
+      - Pure function, easy to test and validate
+      - Logic can be refined iteratively based on backfill results
+      - Same logic will be used in backfill script (copy/paste for consistency)
+
+  # ============================================================================
+  # PHASE 2: Tool Registration Updates (6-8 hours)
+  # ============================================================================
+
+  - id: T1.4
+    title: "Update Tool Registration to Auto-Populate Namespaces"
+    description: |
+      Modify registerTool() to auto-assign namespaces, validate paths,
+      and update namespace metadata with tool counts
+    priority: P0
+    phase: "Phase 2: Tool Registration Updates"
+    estimatedHours: 4
+    actualHours: 0
+    status: not_started
+    assignee: christophernavta
+    dependencies:
+      - T1.1
+      - T1.2
+      - T1.3
+    blockedBy: []
+
+    files:
+      - path: src/apps/tool-orchestrator-service/modules/registry/tool-registry.ts
+        action: modify
+        location: "registerTool() method and add helper methods"
+      - path: src/apps/tool-orchestrator-service/__tests__/tool-registration-with-namespaces.test.ts
+        action: create
+        location: "New test file"
+
+    implementation:
+      - step: "Modify registerTool() to auto-assign namespaces"
+        details: |
+          if (!tool.namespaces || tool.namespaces.length === 0) {
+            tool.namespaces = this.assignNamespaces(tool);
+            this.logger.debug('namespaces_auto_assigned', { ... });
+          }
+
+      - step: "Add namespace path validation"
+        details: |
+          for (const ns of tool.namespaces) {
+            if (!/^[a-z0-9\-\/]+$/.test(ns) || ns.startsWith('/') || ns.endsWith('/')) {
+              throw new Error(`Invalid namespace path: ${ns}`);
+            }
+          }
+
+      - step: "Call updateNamespaceToolCount() for each namespace"
+        details: |
+          for (const ns of tool.namespaces) {
+            await this.updateNamespaceToolCount(ns);
+          }
+
+      - step: "Create updateNamespaceToolCount() helper method"
+        details: |
+          - Derive parent from path (platform/admin/config → platform/admin)
+          - Query tools using array-overlap operator
+          - Upsert namespace metadata to platform_tool_namespaces collection
+
+      - step: "Create generateDisplayName() helper method"
+        details: |
+          Convert path to display name: platform/admin → "Platform Admin"
+
+      - step: "Create integration tests"
+        details: |
+          Test namespace auto-assignment on registration
+          Test namespace validation (invalid paths rejected)
+          Test namespace metadata creation
+          Test tool count updates
+          Test existing tools continue working
+
+    testing:
+      - type: integration
+        file: "__tests__/tool-registration-with-namespaces.test.ts"
+        command: "npm test -- tool-registration-with-namespaces.test.ts"
+        tests:
+          - name: "Namespace auto-assignment on registration"
+            setup: "Register tool without namespaces field"
+            verification: "Query tool back, verify namespaces populated"
+
+          - name: "Namespace validation (invalid paths rejected)"
+            inputs:
+              - "Invalid/Path" # Uppercase
+              - "/platform" # Leading slash
+              - "platform/" # Trailing slash
+              - "platform space" # Space
+            expected: "Throws error for each invalid path"
+
+          - name: "Namespace metadata creation"
+            setup: "Register 2 tools in same namespace"
+            verification: "Query platform_tool_namespaces, verify toolCount = 2"
+
+          - name: "Existing tools continue working"
+            setup: "Register tool with pre-assigned namespaces"
+            verification: "No auto-assignment, uses provided namespaces"
+
+    acceptanceCriteria:
+      - "registerTool() auto-assigns namespaces if not provided"
+      - "Namespace path validation implemented and working"
+      - "Invalid namespace paths throw descriptive errors"
+      - "updateNamespaceToolCount() creates/updates metadata"
+      - "generateDisplayName() converts paths to readable names"
+      - "Integration tests pass"
+      - "No breaking changes to existing registration flow"
+      - "Existing tools with namespaces unchanged"
+
+    validation:
+      commands:
+        - cmd: "npm test -- tool-registration-with-namespaces.test.ts"
+          expected: "All tests pass"
+
+    rollback:
+      - "git checkout HEAD -- src/apps/tool-orchestrator-service/modules/registry/tool-registry.ts"
+      - "rm src/apps/tool-orchestrator-service/__tests__/tool-registration-with-namespaces.test.ts"
+
+    notes: |
+      - Backward compatible: existing tools with namespaces unchanged
+      - Namespace metadata updates may be slow for first registration
+      - Consider batch metadata updates in backfill script
+
+  # --------------------------------------------------------------------------
+
+  - id: T1.5
+    title: "Create Backfill Migration Script"
+    description: |
+      Create scripts/backfill-tool-namespaces.ts to populate namespaces
+      for all 505 existing tools and rebuild namespace metadata
+    priority: P1
+    phase: "Phase 2: Tool Registration Updates"
+    estimatedHours: 4
+    actualHours: 0
+    status: not_started
+    assignee: christophernavta
+    dependencies:
+      - T1.1
+      - T1.2
+      - T1.3
+      - T1.4
+    blockedBy: []
+
+    files:
+      - path: scripts/backfill-tool-namespaces.ts
+        action: create
+        location: "New script file"
+      - path: package.json
+        action: modify
+        location: "Add npm script: backfill-namespaces"
+
+    implementation:
+      - step: "Create backfill script with DocumentStore integration"
+        details: |
+          #!/usr/bin/env ts-node
+          Import createDocumentStore from factory
+          Support --dry-run flag
+
+      - step: "Fetch all tools from platform_tool_registry"
+        details: "const allTools = await store.getAll('platform_tool_registry');"
+
+      - step: "Filter tools without namespaces"
+        details: "toolsWithoutNamespaces = allTools.filter(t => !t.namespaces || ...)"
+
+      - step: "Copy assignNamespaces() logic from ToolRegistry"
+        details: "Inline function for consistency with Task 1.3"
+
+      - step: "Iterate tools and assign namespaces"
+        details: |
+          Track statistics (namespace distribution)
+          Log each update
+          Use DocumentStore.set() for updates
+
+      - step: "Rebuild namespace metadata for all unique namespaces"
+        details: |
+          Collect unique namespaces from all tools
+          For each namespace:
+            - Query tools using array-overlap
+            - Create/update metadata with tool count
+
+      - step: "Add dry-run mode for validation"
+        details: "Skip all writes if --dry-run flag present"
+
+      - step: "Add npm script to package.json"
+        details: |
+          "backfill-namespaces": "ts-node scripts/backfill-tool-namespaces.ts"
+
+    testing:
+      - type: dry-run
+        command: "npm run backfill-namespaces -- --dry-run"
+        expectedOutput: |
+          Found 505 total tools
+          Found X tools without namespaces
+          Namespace distribution preview
+          No database writes performed
+
+      - type: validation
+        description: "SQL validation after backfill"
+        queries:
+          - sql: |
+              SELECT COUNT(*) as tools_without_namespaces
+              FROM platform_tool_registry
+              WHERE data->'namespaces' IS NULL
+                 OR jsonb_array_length(data->'namespaces') = 0;
+            expected: "0"
+
+          - sql: |
+              SELECT jsonb_array_elements_text(data->'namespaces') as ns, COUNT(*)
+              FROM platform_tool_registry
+              GROUP BY ns
+              ORDER BY count DESC
+              LIMIT 10;
+            expected: |
+              platform/admin: ~230
+              platform: ~230
+              domain: ~280
+              ...
+
+          - sql: "SELECT COUNT(*) FROM platform_tool_namespaces;"
+            expected: "30-50 unique namespaces"
+
+    acceptanceCriteria:
+      - "Backfill script created and executable"
+      - "Dry-run mode works correctly (no writes)"
+      - "All tools receive namespaces after execution"
+      - "Namespace distribution matches expected (platform ~230, domain ~280)"
+      - "Namespace metadata created for all unique namespaces"
+      - "Zero tools in uncategorized namespace"
+      - "Tool counts in metadata accurate"
+      - "Script idempotent (can run multiple times safely)"
+
+    validation:
+      commands:
+        - cmd: "npm run backfill-namespaces -- --dry-run"
+          expected: "Preview output, no errors"
+        - cmd: "npm run backfill-namespaces"
+          expected: "Backfill completes successfully"
+        - cmd: "psql $DATABASE_URL -c 'SELECT COUNT(*) FROM platform_tool_registry WHERE data->''namespaces'' IS NULL;'"
+          expected: "0"
+
+    rollback:
+      - "rm scripts/backfill-tool-namespaces.ts"
+      - "git checkout HEAD -- package.json"
+      - sql: |
+          UPDATE platform_tool_registry
+          SET data = data - 'namespaces';
+          DROP TABLE IF EXISTS platform_tool_namespaces;
+
+    notes: |
+      - ALWAYS run dry-run first to validate
+      - Backfill can take 5-10 minutes for 505 tools
+      - Consider database backup before running
+      - Script is idempotent, safe to run multiple times
+
+  # ============================================================================
+  # PHASE 3: Validation & Testing (4-6 hours)
+  # ============================================================================
+
+  - id: T1.6
+    title: "Comprehensive Testing and Performance Validation"
+    description: |
+      Run all test suites, validate performance targets, verify data
+      completeness, and document results
+    priority: P1
+    phase: "Phase 3: Validation & Testing"
+    estimatedHours: 5
+    actualHours: 0
+    status: not_started
+    assignee: christophernavta
+    dependencies:
+      - T1.1
+      - T1.2
+      - T1.3
+      - T1.4
+      - T1.5
+    blockedBy: []
+
+    files:
+      - path: planning/sprint-67-af44x5/verification-report.md
+        action: create
+        location: "Sprint artifacts directory"
+
+    implementation:
+      - step: "Run all unit tests"
+        details: |
+          npm test -- array-operators.test.ts
+          npm test -- namespace-assignment.test.ts
+
+      - step: "Run all integration tests"
+        details: |
+          npm test -- tool-registration-with-namespaces.test.ts
+          npm test -- namespace-queries.test.ts (if created)
+
+      - step: "Validate data completeness via SQL"
+        details: |
+          Verify all 505 tools have namespaces
+          Verify zero tools in uncategorized
+          Verify namespace distribution matches expected
+          Verify namespace metadata exists
+
+      - step: "Validate query performance via EXPLAIN ANALYZE"
+        details: |
+          Array overlap query: target <50ms
+          Prefix match query: target <100ms
+          Verify GIN index usage
+
+      - step: "Run full test suite"
+        details: "npm test to ensure no regressions"
+
+      - step: "Run build and lint"
+        details: |
+          npm run build (no errors)
+          npm run lint (no new warnings)
+
+      - step: "Document verification results"
+        details: "Create verification-report.md with all validation results"
+
+    testing:
+      - type: unit
+        command: "npm test -- array-operators.test.ts namespace-assignment.test.ts"
+        expectedResult: "All tests pass"
+
+      - type: integration
+        command: "npm test -- tool-registration-with-namespaces.test.ts"
+        expectedResult: "All tests pass"
+
+      - type: regression
+        command: "npm test"
+        expectedResult: "All existing tests still pass, no regressions"
+
+      - type: performance
+        queries:
+          - name: "Array overlap query performance"
+            sql: |
+              EXPLAIN ANALYZE
+              SELECT * FROM platform_tool_registry
+              WHERE data->'namespaces' ?| ARRAY['platform/admin', 'domain'];
+            expectedPlan: "Bitmap Index Scan using idx_tool_registry_data_namespaces"
+            expectedTime: "<50ms"
+
+          - name: "Prefix match query performance"
+            sql: |
+              EXPLAIN ANALYZE
+              SELECT * FROM platform_tool_registry
+              WHERE EXISTS (
+                SELECT 1 FROM jsonb_array_elements_text(data->'namespaces') AS elem
+                WHERE elem = 'platform' OR elem LIKE 'platform/%'
+              );
+            expectedTime: "<100ms"
+
+      - type: data-completeness
+        queries:
+          - name: "Tools without namespaces"
+            sql: |
+              SELECT COUNT(*) as count
+              FROM platform_tool_registry
+              WHERE data->'namespaces' IS NULL
+                 OR jsonb_array_length(data->'namespaces') = 0;
+            expected: "0"
+
+          - name: "Tools in uncategorized namespace"
+            sql: |
+              SELECT COUNT(*) as count
+              FROM platform_tool_registry
+              WHERE data->'namespaces' @> '["uncategorized"]'::jsonb;
+            expected: "0"
+
+          - name: "Namespace distribution"
+            sql: |
+              SELECT jsonb_array_elements_text(data->'namespaces') as namespace,
+                     COUNT(*) as tool_count
+              FROM platform_tool_registry
+              GROUP BY namespace
+              ORDER BY tool_count DESC
+              LIMIT 20;
+            expected: |
+              platform/admin: ~230
+              platform: ~230
+              domain: ~280
+              admin: ~230
+              domain/creative: ~80
+              ...
+
+          - name: "Platform tools namespace count (avg 2-3)"
+            sql: |
+              SELECT AVG(jsonb_array_length(data->'namespaces')) as avg_namespaces
+              FROM platform_tool_registry
+              WHERE data->>'canonicalName' LIKE 'bit.%';
+            expected: "2.0 - 3.0"
+
+          - name: "Domain tools namespace count (avg 1-2)"
+            sql: |
+              SELECT AVG(jsonb_array_length(data->'namespaces')) as avg_namespaces
+              FROM platform_tool_registry
+              WHERE data->>'source' IN ('mcp', 'composition');
+            expected: "1.0 - 2.0"
+
+          - name: "Namespace metadata entries"
+            sql: "SELECT COUNT(*) FROM platform_tool_namespaces;"
+            expected: "30-50"
+
+          - name: "Parent relationships populated"
+            sql: |
+              SELECT path, parent FROM platform_tool_namespaces
+              WHERE path = 'platform/admin';
+            expected: "parent = 'platform'"
+
+    acceptanceCriteria:
+      - "All unit tests pass with 100% coverage"
+      - "All integration tests pass"
+      - "No test regressions in full suite"
+      - "Performance targets met (<50ms overlap, <100ms prefix)"
+      - "GIN index used by queries (verified via EXPLAIN)"
+      - "All 505 tools have namespaces"
+      - "Zero tools in uncategorized namespace"
+      - "Namespace distribution matches expected"
+      - "Namespace metadata complete and accurate"
+      - "TypeScript builds successfully"
+      - "No new ESLint warnings"
+      - "Verification report created and complete"
+
+    validation:
+      commands:
+        - cmd: "npm test"
+          expected: "All tests pass"
+        - cmd: "npm run build"
+          expected: "Build succeeds"
+        - cmd: "npm run lint"
+          expected: "No new warnings"
+      sqlValidation: "All SQL queries return expected results"
+
+    rollback:
+      notes: "If validation fails, follow rollback plan from execution-plan.md"
+
+    deliverables:
+      - "verification-report.md with all validation results"
+      - "Performance test results documented"
+      - "SQL validation results documented"
+      - "Test coverage report"
+
+  # ============================================================================
+  # PHASE 4: Documentation & Completion (2-3 hours)
+  # ============================================================================
+
+  - id: T1.7
+    title: "Create Sprint Completion Artifacts"
+    description: |
+      Document sprint retro, key learnings, and prepare for PR creation
+    priority: P2
+    phase: "Phase 4: Documentation & Completion"
+    estimatedHours: 2
+    actualHours: 0
+    status: not_started
+    assignee: christophernavta
+    dependencies:
+      - T1.6
+    blockedBy: []
+
+    files:
+      - path: planning/sprint-67-af44x5/retro.md
+        action: create
+        location: "Sprint artifacts directory"
+      - path: planning/sprint-67-af44x5/key-learnings.md
+        action: create
+        location: "Sprint artifacts directory"
+      - path: planning/sprint-67-af44x5/verification-report.md
+        action: update
+        location: "Created in T1.6, finalize here"
+
+    implementation:
+      - step: "Create retro.md"
+        details: |
+          What went well
+          What could be improved
+          Action items for next sprint
+
+      - step: "Create key-learnings.md"
+        details: |
+          DocumentStore patterns learned
+          Performance optimization insights
+          Testing strategies
+          JSONB vs native arrays trade-offs
+
+      - step: "Finalize verification-report.md"
+        details: "Add final validation results and sign-off"
+
+      - step: "Update sprint manifest status to 'complete'"
+        details: "Set completedAt, completionMode: normal"
+
+      - step: "Prepare PR description"
+        details: |
+          Summary of changes
+          Link to execution plan
+          Link to verification report
+          Breaking changes: none
+          Testing: comprehensive
+
+    acceptanceCriteria:
+      - "retro.md created with thoughtful reflections"
+      - "key-learnings.md documents important insights"
+      - "verification-report.md finalized"
+      - "Sprint manifest updated to complete status"
+      - "PR description drafted"
+      - "All sprint artifacts complete"
+
+    validation:
+      checklist:
+        - "retro.md exists and is complete"
+        - "key-learnings.md exists and is complete"
+        - "verification-report.md finalized"
+        - "Sprint manifest status = complete"
+
+    deliverables:
+      - "retro.md"
+      - "key-learnings.md"
+      - "verification-report.md (finalized)"
+      - "PR description"
+
+# ============================================================================
+# Sprint Metrics
+# ============================================================================
+
+metrics:
+  estimatedTotalHours: 40
+  actualTotalHours: 0
+
+  taskBreakdown:
+    p0Tasks: 4
+    p1Tasks: 2
+    p2Tasks: 1
+    totalTasks: 7
+
+  phaseBreakdown:
+    phase1: 3 tasks, 10 hours estimated
+    phase2: 2 tasks, 8 hours estimated
+    phase3: 1 task, 5 hours estimated
+    phase4: 1 task, 2 hours estimated
+
+  riskAssessment:
+    veryLow: 1 task
+    low: 4 tasks
+    medium: 2 tasks
+    high: 0 tasks
+
+  dependencies:
+    criticalPath:
+      - T1.1 → T1.2 → T1.4 → T1.5 → T1.6 → T1.7
+      - T1.1 → T1.3 → T1.4 → T1.5 → T1.6 → T1.7
+    parallelizable:
+      - T1.2 and T1.3 can run in parallel after T1.1
+
+# ============================================================================
+# Sprint Validation Checklist
+# ============================================================================
+
+validationChecklist:
+  schema:
+    - item: "GIN index exists on data->'namespaces'"
+      command: "\\di idx_tool_registry_data_namespaces"
+      status: pending
+
+    - item: "DocumentStore interface extended"
+      verification: "TypeScript compilation succeeds"
+      status: pending
+
+    - item: "PostgresDocumentStore implements new operators"
+      verification: "Unit tests pass"
+      status: pending
+
+    - item: "Namespace metadata collection exists"
+      command: "SELECT COUNT(*) FROM platform_tool_namespaces;"
+      status: pending
+
+  dataCompleteness:
+    - item: "All 505 tools have namespaces"
+      command: "SELECT COUNT(*) FROM platform_tool_registry WHERE data->'namespaces' IS NULL;"
+      expected: "0"
+      status: pending
+
+    - item: "Zero tools in uncategorized"
+      command: "SELECT COUNT(*) FROM platform_tool_registry WHERE data->'namespaces' @> '[\"uncategorized\"]'::jsonb;"
+      expected: "0"
+      status: pending
+
+    - item: "Platform tools avg 2-3 namespaces"
+      verification: "SQL query avg check"
+      status: pending
+
+    - item: "Domain tools avg 1-2 namespaces"
+      verification: "SQL query avg check"
+      status: pending
+
+    - item: "30-50 namespace metadata entries"
+      command: "SELECT COUNT(*) FROM platform_tool_namespaces;"
+      expected: "30-50"
+      status: pending
+
+    - item: "Parent relationships populated"
+      verification: "SQL query platform/admin → platform"
+      status: pending
+
+  performance:
+    - item: "Array overlap queries <50ms"
+      verification: "EXPLAIN ANALYZE execution time"
+      status: pending
+
+    - item: "Prefix match queries <100ms"
+      verification: "EXPLAIN ANALYZE execution time"
+      status: pending
+
+    - item: "GIN index used by queries"
+      verification: "EXPLAIN shows Bitmap Index Scan"
+      status: pending
+
+  testing:
+    - item: "Unit tests: array-operators.test.ts"
+      command: "npm test -- array-operators.test.ts"
+      status: pending
+
+    - item: "Unit tests: namespace-assignment.test.ts"
+      command: "npm test -- namespace-assignment.test.ts"
+      status: pending
+
+    - item: "Integration tests: tool-registration-with-namespaces.test.ts"
+      command: "npm test -- tool-registration-with-namespaces.test.ts"
+      status: pending
+
+    - item: "Full test suite (no regressions)"
+      command: "npm test"
+      status: pending
+
+  codeQuality:
+    - item: "TypeScript builds without errors"
+      command: "npm run build"
+      status: pending
+
+    - item: "No new ESLint warnings"
+      command: "npm run lint"
+      status: pending
+
+    - item: "All code documented"
+      verification: "Manual review"
+      status: pending
+
+# ============================================================================
+# Rollback Plan
+# ============================================================================
+
+rollbackPlan:
+  code:
+    - "git checkout HEAD -- src/common/persistence/interfaces.ts"
+    - "git checkout HEAD -- src/common/persistence/postgres-store.ts"
+    - "git checkout HEAD -- src/apps/tool-orchestrator-service/modules/registry/tool-registry.ts"
+    - "rm scripts/backfill-tool-namespaces.ts"
+    - "rm src/common/persistence/__tests__/array-operators.test.ts"
+    - "rm src/apps/tool-orchestrator-service/modules/registry/__tests__/namespace-assignment.test.ts"
+    - "rm src/apps/tool-orchestrator-service/__tests__/tool-registration-with-namespaces.test.ts"
+    - "npm run build"
+
+  database:
+    - sql: |
+        UPDATE platform_tool_registry
+        SET data = data - 'namespaces';
+    - sql: "DROP TABLE IF EXISTS platform_tool_namespaces;"
+    - sql: "DROP INDEX IF EXISTS idx_tool_registry_data_namespaces;"
+
+  documentation:
+    - "Document rollback reason in retro.md"
+    - "Create rollback-report.md with details"
+
+# ============================================================================
+# Next Sprint Preview
+# ============================================================================
+
+nextSprint:
+  title: "Sprint 2: Dynamic MCP Endpoint Routing"
+  prerequisites:
+    - "Sprint 1 complete (all 505 tools have namespaces)"
+    - "GIN index validated performant"
+    - "No regressions in existing functionality"
+
+  keyDeliverables:
+    - "Wildcard route /mcp/* for namespace filtering"
+    - "/mcp/platform returns ~230 tools"
+    - "/mcp/domain returns ~280 tools"
+    - "/mcp/domain/creative returns ~80 tools"
+    - "Legacy /mcp endpoint preserved (backward compatible)"
+
+  estimatedDuration: "1 week"
