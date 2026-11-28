@@ -15,7 +15,7 @@ import { LokiResponse, LogQLResult } from '../../types/tool-metrics';
  * Loki client configuration
  */
 export interface LokiClientConfig {
-  /** Loki HTTP endpoint (e.g., "http://bitbrat.lan:3100") */
+  /** Loki HTTP endpoint (e.g., "http://staging.bitbrat.lan:3100") */
   url: string;
 
   /** Request timeout in milliseconds (default: 10000) */

@@ -10,7 +10,11 @@
  */
 export interface QueryFilter {
   field: string;
-  operator: '==' | '!=' | '<' | '<=' | '>' | '>=' | 'in' | 'array-contains' | 'array-contains-any';
+  operator:
+    | '==' | '!=' | '<' | '<=' | '>' | '>=' | 'in'
+    | 'array-contains' | 'array-contains-any'
+    | 'array-overlap'        // Check if JSONB array overlaps with query array (PostgreSQL ?| operator)
+    | 'array-prefix-match';  // Check if any array element starts with prefix (hierarchical queries)
   value: any;
 }
 

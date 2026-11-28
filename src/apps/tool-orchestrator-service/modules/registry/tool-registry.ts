@@ -37,6 +37,7 @@ export class ToolRegistry implements IToolRegistry {
 
   /**
    * Register a new tool in the registry
+   * Sprint 67: Auto-assigns namespaces if not provided
    */
   async registerTool(tool: ToolRegistryDocument): Promise<void> {
     this.logger.debug({ toolId: tool.id, source: tool.source }, 'tool_registry.register_tool');
@@ -54,13 +55,45 @@ export class ToolRegistry implements IToolRegistry {
       );
     }
 
+    // Sprint 67: Auto-assign namespaces if not provided
+    if (!tool.namespaces || tool.namespaces.length === 0) {
+      tool.namespaces = this.assignNamespaces(tool);
+      this.logger.debug({
+        toolId: tool.id,
+        canonicalName: tool.canonicalName,
+        namespaces: tool.namespaces,
+      }, 'tool_registry.namespaces_auto_assigned');
+    }
+
+    // Sprint 67: Validate namespace paths
+    this.validateNamespacePaths(tool.namespaces);
+
+    // Register the tool
     await this.store.set(COLLECTION_NAME, tool.id, tool);
 
     this.logger.info({
       toolId: tool.id,
       canonicalName: tool.canonicalName,
       source: tool.source,
+      namespaces: tool.namespaces,
     }, 'tool_registry.tool_registered');
+
+    // Sprint 67: Update namespace metadata (tool counts)
+    // Run asynchronously to not block registration
+    setImmediate(async () => {
+      try {
+        if (tool.namespaces) {
+          for (const ns of tool.namespaces) {
+            await this.updateNamespaceToolCount(ns);
+          }
+        }
+      } catch (err) {
+        this.logger.warn({
+          toolId: tool.id,
+          error: err instanceof Error ? err.message : String(err),
+        }, 'tool_registry.namespace_metadata_update_failed');
+      }
+    });
   }
 
   /**
@@ -111,6 +144,15 @@ export class ToolRegistry implements IToolRegistry {
           value: tag,
         });
       }
+    }
+
+    // Sprint 67: Filter by namespaces (array-overlap)
+    if (filters.namespaceFilter && filters.namespaceFilter.length > 0) {
+      queryFilters.push({
+        field: 'namespaces',
+        operator: 'array-overlap',
+        value: filters.namespaceFilter,
+      });
     }
 
     const tools = await this.store.query<ToolRegistryDocument>(COLLECTION_NAME, {
@@ -904,5 +946,287 @@ export class ToolRegistry implements IToolRegistry {
 
       return true;
     });
+  }
+
+  /**
+   * Validate namespace paths conform to naming rules
+   * Sprint 67: Tool Namespacing Foundation
+   *
+   * Valid paths:
+   * - Lowercase alphanumeric with hyphens and slashes
+   * - No leading or trailing slashes
+   * - No consecutive slashes
+   *
+   * @param namespaces - Array of namespace paths to validate
+   * @throws Error if any namespace path is invalid
+   */
+  private validateNamespacePaths(namespaces: string[]): void {
+    const validPathRegex = /^[a-z0-9\-\/]+$/;
+
+    for (const ns of namespaces) {
+      if (!validPathRegex.test(ns)) {
+        throw new Error(
+          `Invalid namespace path "${ns}": must contain only lowercase letters, numbers, hyphens, and slashes`
+        );
+      }
+
+      if (ns.startsWith('/') || ns.endsWith('/')) {
+        throw new Error(
+          `Invalid namespace path "${ns}": cannot start or end with a slash`
+        );
+      }
+
+      if (ns.includes('//')) {
+        throw new Error(
+          `Invalid namespace path "${ns}": cannot contain consecutive slashes`
+        );
+      }
+    }
+  }
+
+  /**
+   * Update namespace metadata with current tool count
+   * Sprint 67: Tool Namespacing Foundation
+   *
+   * Creates or updates a document in platform_tool_namespaces collection with:
+   * - path: The namespace path (e.g., 'platform/admin')
+   * - displayName: Human-readable name (e.g., 'Platform Admin')
+   * - parent: Parent namespace path (e.g., 'platform')
+   * - toolCount: Number of tools in this namespace
+   * - tags: Optional categorization tags
+   *
+   * @param namespacePath - Namespace path to update
+   */
+  private async updateNamespaceToolCount(namespacePath: string): Promise<void> {
+    const NAMESPACE_COLLECTION = 'platform_tool_namespaces';
+
+    try {
+      // Determine parent namespace
+      const parent = namespacePath.includes('/')
+        ? namespacePath.substring(0, namespacePath.lastIndexOf('/'))
+        : null;
+
+      // Count tools in this namespace using array-overlap query
+      const tools = await this.queryTools({
+        namespaceFilter: [namespacePath],
+      });
+
+      const toolCount = tools.length;
+
+      // Generate display name
+      const displayName = this.generateDisplayName(namespacePath);
+
+      // Upsert namespace metadata
+      await this.store.set(NAMESPACE_COLLECTION, namespacePath, {
+        path: namespacePath,
+        displayName,
+        parent,
+        toolCount,
+        tags: [],
+        createdAt: new Date(),
+        lastUpdatedAt: new Date(),
+      });
+
+      this.logger.debug({
+        namespace: namespacePath,
+        toolCount,
+        parent,
+      }, 'tool_registry.namespace_metadata_updated');
+    } catch (err) {
+      this.logger.error({
+        namespace: namespacePath,
+        error: err instanceof Error ? err.message : String(err),
+      }, 'tool_registry.namespace_metadata_update_error');
+      throw err;
+    }
+  }
+
+  /**
+   * Generate human-readable display name from namespace path
+   * Sprint 67: Tool Namespacing Foundation
+   *
+   * Examples:
+   * - 'platform/admin' → 'Platform Admin'
+   * - 'domain/creative' → 'Domain Creative'
+   * - 'ai/generation' → 'Ai Generation'
+   *
+   * @param path - Namespace path
+   * @returns Display name
+   */
+  private generateDisplayName(path: string): string {
+    return path
+      .split('/')
+      .map((segment) => {
+        // Capitalize first letter of each segment
+        return segment.charAt(0).toUpperCase() + segment.slice(1);
+      })
+      .join(' ');
+  }
+
+  /**
+   * Auto-assign namespaces based on tool naming conventions and source metadata
+   * Sprint 67: Tool Namespacing Foundation
+   *
+   * Returns hierarchical namespace paths for a tool based on:
+   * - Tool name prefix (bit.*, tool.*, model.*, composition.*)
+   * - Tool source (internal, mcp, composition)
+   * - Semantic categorization (keywords in name/description)
+   *
+   * @param tool - Tool document to categorize
+   * @returns Array of namespace paths (e.g., ['platform/admin', 'platform', 'admin'])
+   */
+  private assignNamespaces(tool: ToolRegistryDocument): string[] {
+    const namespaces: string[] = [];
+    const name = tool.canonicalName || '';
+    const nameLower = name.toLowerCase();
+    const description = tool.description?.toLowerCase() || '';
+
+    // Defensive validation: Handle missing canonicalName
+    if (!name || name.trim() === '') {
+      this.logger.warn({
+        toolId: tool.id,
+        source: tool.source,
+        fallback: 'uncategorized',
+      }, 'tool_registry.namespace_assignment_invalid_name');
+      return ['uncategorized'];
+    }
+
+    // ========================================
+    // Rule 1: Platform tools (bit.* prefix)
+    // ========================================
+    if (name.startsWith('bit.')) {
+      namespaces.push('platform/admin', 'platform', 'admin');
+
+      // Specialized sub-namespaces based on function area
+      if (name.startsWith('bit.config.')) {
+        namespaces.push('platform/config', 'configuration');
+      } else if (name.startsWith('bit.flags.')) {
+        namespaces.push('platform/flags', 'feature-flags');
+      } else if (name.startsWith('bit.log.')) {
+        namespaces.push('platform/logging', 'logging');
+      } else if (['bit.info', 'bit.health', 'bit.readiness'].includes(name)) {
+        namespaces.push('platform/monitoring', 'monitoring');
+      } else if (['bit.drain', 'bit.shutdown', 'bit.restart'].includes(name)) {
+        namespaces.push('platform/lifecycle');
+      }
+    }
+
+    // ========================================
+    // Rule 2: Tool registry admin (tool.* prefix)
+    // ========================================
+    else if (name.startsWith('tool.')) {
+      namespaces.push('platform/tools', 'platform/admin', 'admin', 'tooling');
+    }
+
+    // ========================================
+    // Rule 3: Model registry admin (model.* prefix)
+    // ========================================
+    else if (name.startsWith('model.')) {
+      namespaces.push('platform/models', 'platform/admin', 'admin', 'ai/models');
+    }
+
+    // ========================================
+    // Rule 4: Composition admin (composition.* prefix)
+    // ========================================
+    else if (name.startsWith('composition.')) {
+      namespaces.push('platform/compositions', 'platform/admin', 'admin', 'tooling');
+    }
+
+    // ========================================
+    // Rule 5: Domain tools (MCP or composition source)
+    // ========================================
+    else if (tool.source === 'mcp' || tool.source === 'composition') {
+      namespaces.push('domain');
+
+      // Semantic categorization based on keywords
+
+      // Creative tools: image generation, art, design
+      const isCreativeImage =
+        nameLower.includes('image') ||
+        nameLower.includes('generate') ||
+        nameLower.includes('create') ||
+        description.includes('image') ||
+        description.includes('generate');
+
+      if (isCreativeImage) {
+        namespaces.push('domain/creative', 'domain/image', 'creative/image', 'ai/generation');
+      }
+
+      // Streaming tools: OBS, scenes, video production
+      const isStreaming =
+        nameLower.includes('obs') ||
+        nameLower.includes('scene') ||
+        nameLower.includes('stream') ||
+        description.includes('obs') ||
+        description.includes('scene');
+
+      if (isStreaming) {
+        namespaces.push('domain/streaming', 'platforms/obs', 'video/production');
+      }
+
+      // Video tools: video processing, encoding
+      const isVideo =
+        nameLower.includes('video') ||
+        description.includes('video');
+
+      if (isVideo && !isStreaming) {
+        // Don't duplicate if already categorized as streaming
+        namespaces.push('domain/video', 'creative/video');
+      }
+
+      // Story/narrative tools: writing, storytelling, plot
+      const isStory =
+        nameLower.includes('story') ||
+        nameLower.includes('narrative') ||
+        nameLower.includes('plot') ||
+        nameLower.includes('character') ||
+        description.includes('story') ||
+        description.includes('narrative');
+
+      if (isStory) {
+        namespaces.push('domain/creative', 'domain/storytelling', 'creative/writing');
+      }
+
+      // Data/analytics tools: queries, analytics, data processing
+      const isData =
+        nameLower.includes('data') ||
+        nameLower.includes('analytics') ||
+        nameLower.includes('query') ||
+        nameLower.includes('analyze') ||
+        description.includes('data') ||
+        description.includes('analytics');
+
+      if (isData) {
+        namespaces.push('domain/data', 'domain/analytics');
+      }
+
+      // If no semantic match, keep just 'domain'
+      // This is acceptable - not all domain tools need subcategories
+    }
+
+    // ========================================
+    // Fallback: Uncategorized
+    // ========================================
+    if (namespaces.length === 0) {
+      this.logger.warn({
+        toolId: tool.id,
+        canonicalName: name,
+        source: tool.source,
+        fallback: 'uncategorized',
+      }, 'tool_registry.namespace_assignment_no_match');
+      namespaces.push('uncategorized');
+    }
+
+    // Remove duplicates and return
+    const uniqueNamespaces = Array.from(new Set(namespaces));
+
+    this.logger.debug({
+      toolId: tool.id,
+      canonicalName: name,
+      source: tool.source,
+      namespaces: uniqueNamespaces,
+    }, 'tool_registry.namespaces_assigned');
+
+    return uniqueNamespaces;
   }
 }

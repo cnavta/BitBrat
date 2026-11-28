@@ -44,8 +44,8 @@ PUBSUB_EMULATOR_HOST: "firebase-emulator:8085"
 PUBSUB_ENSURE_MODE: "off"
 
 # Loki Observability (Sprint 59)
-# Points to existing Grafana/Loki infrastructure on bitbrat.lan
-LOKI_URL: http://bitbrat.lan:3100
+# Points to existing Grafana/Loki infrastructure on staging.bitbrat.lan
+LOKI_URL: http://staging.bitbrat.lan:3100
 LOKI_TIMEOUT_MS: 10000
 HEALTHY_ERROR_THRESHOLD: 0.05
 DEGRADED_ERROR_THRESHOLD: 0.20
