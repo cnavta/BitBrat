@@ -20,7 +20,7 @@
  *
  * Example:
  * RUN_MCP_INTEGRATION_TESTS=true \
- * TEST_TOOL_ORCHESTRATOR_URL=http://bitbrat.lan:3027/mcp \
+ * TEST_TOOL_ORCHESTRATOR_URL=http://staging.bitbrat.lan:3027/mcp \
  * MCP_AUTH_TOKEN=your-staging-token \
  * npm test tool-orchestrator-mcp-aggregation
  */

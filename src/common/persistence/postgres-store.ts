@@ -497,6 +497,19 @@ export class PostgresDocumentStore implements IDocumentStore {
         return `data->'${field}' @> $${paramIndex}::jsonb`;
       case 'array-contains-any':
         return `data->'${field}' ?| $${paramIndex}`;
+      case 'array-overlap':
+        // Check if JSONB array overlaps with query array (PostgreSQL ?| operator)
+        // Returns true if ANY element in document array matches ANY element in query array
+        // Uses GIN index on data->'namespaces' for performance
+        return `data->'${field}' ?| $${paramIndex}`;
+      case 'array-prefix-match':
+        // Check if any array element starts with prefix (hierarchical queries)
+        // Supports namespace hierarchies: 'platform' matches 'platform', 'platform/admin', etc.
+        // Uses EXISTS subquery with jsonb_array_elements_text for element extraction
+        return `EXISTS (
+          SELECT 1 FROM jsonb_array_elements_text(data->'${field}') AS elem
+          WHERE elem = $${paramIndex} OR elem LIKE $${paramIndex} || '/%'
+        )`;
       default:
         throw new Error(`Unsupported operator: ${operator}`);
     }

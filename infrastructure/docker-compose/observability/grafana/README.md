@@ -87,7 +87,7 @@ This directory contains 4 Grafana dashboards for monitoring tool-orchestrator se
 ## Installation
 
 ### Option 1: Grafana UI Import
-1. Log in to Grafana (http://bitbrat.lan:3000)
+1. Log in to Grafana (http://staging.bitbrat.lan:3000)
 2. Navigate to **Dashboards** > **Import**
 3. Click **Upload JSON file**
 4. Select one of the dashboard JSON files
@@ -115,7 +115,7 @@ for dashboard in dashboards/*.json; do
     -H "Content-Type: application/json" \
     -H "Authorization: Bearer YOUR_API_KEY" \
     -d @"$dashboard" \
-    http://bitbrat.lan:3000/api/dashboards/db
+    http://staging.bitbrat.lan:3000/api/dashboards/db
 done
 ```
 
@@ -129,7 +129,7 @@ All dashboards use the Loki data source with variable `${DS_LOKI}`.
 **Setup**:
 1. Ensure Loki data source is configured in Grafana
 2. Data source name: `Loki` (or update dashboard JSON)
-3. URL: `http://loki:3100` (or `http://bitbrat.lan:3100`)
+3. URL: `http://loki:3100` (or `http://staging.bitbrat.lan:3100`)
 
 ### Refresh Rate
 Default: **30 seconds**
@@ -209,7 +209,7 @@ Dashboards rely on these Loki labels (indexed by Promtail):
 
 ### No Data Showing
 1. **Check tool-orchestrator is in live path**: Verify events are being logged
-2. **Verify Loki connectivity**: `curl http://bitbrat.lan:3100/ready`
+2. **Verify Loki connectivity**: `curl http://staging.bitbrat.lan:3100/ready`
 3. **Check labels exist**: Query `/loki/api/v1/labels` for `eventType`, `toolId`, etc.
 4. **Verify time range**: Ensure dashboard time range includes recent events
 5. **Check Promtail**: Verify Promtail is scraping tool-orchestrator logs

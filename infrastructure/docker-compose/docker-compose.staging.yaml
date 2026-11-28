@@ -253,8 +253,6 @@ services:
         condition: service_healthy
       event-router:
         condition: service_started
-      tool-gateway:
-        condition: service_started
     healthcheck:
       test:
         - CMD
@@ -333,8 +331,6 @@ services:
       redis:
         condition: service_healthy
       event-router:
-        condition: service_started
-      tool-gateway:
         condition: service_started
     healthcheck:
       test:
@@ -532,41 +528,6 @@ services:
       bitbrat-network:
         aliases:
           - disposition-service.bitbrat.local
-  tool-gateway:
-    env_file:
-      - .env.brat
-    build:
-      context: .
-      dockerfile: Dockerfile.service
-      args:
-        BASE_IMAGE: bitbrat-base:${BITBRAT_VERSION:-latest}
-        SERVICE_NAME: tool-gateway
-        SERVICE_ENTRY: dist/apps/tool-gateway.js
-        SERVICE_PORT: '3000'
-    environment:
-      - MCP_AUTH_TOKEN=${MCP_AUTH_TOKEN}
-    ports:
-      - ${TOOL_GATEWAY_HOST_PORT:-3001}:${SERVICE_PORT:-3000}
-    depends_on:
-      nats:
-        condition: service_healthy
-      auth:
-        condition: service_started
-      postgres:
-        condition: service_healthy
-    healthcheck:
-      test:
-        - CMD
-        - curl
-        - '-sf'
-        - http://localhost:3000/healthz
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    networks:
-      bitbrat-network:
-        aliases:
-          - tool-gateway.bitbrat.local
   image-gen-mcp:
     env_file:
       - .env.brat

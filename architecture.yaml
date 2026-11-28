@@ -193,7 +193,7 @@ infrastructure:
       offlineCapable: true
     intent:
       - Primary development environment for local iteration
-      - Self-hosted production alternative (bitbrat.lan)
+      - Self-hosted production alternative (staging.bitbrat.lan)
       - Zero cloud costs for small deployments
       - Full feature parity with cloud deployments
     messaging:
@@ -1122,11 +1122,11 @@ executionContexts:
       - development
       - local
   staging:
-    description: Remote staging environment on bitbrat.lan
+    description: Remote staging environment on staging.bitbrat.lan
     deployment:
       type: docker-compose
       docker:
-        host: ssh://root@bitbrat.lan
+        host: ssh://root@staging.bitbrat.lan
         remoteDir: /opt/bitbrat-staging
         additionalSyncPaths:
           - .brat/hooks
@@ -1141,7 +1141,7 @@ executionContexts:
         driver: postgres
         autoDiscover: true
       loki:
-        url: http://bitbrat.lan:3100
+        url: http://staging.bitbrat.lan:3100
       envOverlay:
         path: env/staging
         files:

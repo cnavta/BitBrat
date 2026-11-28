@@ -85,6 +85,7 @@ export interface ToolRegistryDocument {
   tags: string[];
   category?: string;
   relatedTools: string[];
+  namespaces?: string[]; // Sprint 67: Hierarchical namespace paths for tool categorization
   importedAt: Date;
   lastHealthCheckAt?: Date;
   lastUpdatedAt: Date;
@@ -98,6 +99,7 @@ export interface ToolQueryFilters {
   status?: ToolStatus[];
   category?: string;
   tags?: string[];
+  namespaceFilter?: string[]; // Sprint 67: Filter by namespace paths (array-overlap)
   rbacFilter?: {
     userRoles?: string[];
     modelId?: string;
