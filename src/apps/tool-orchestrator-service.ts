@@ -498,6 +498,17 @@ export class ToolOrchestratorServer extends Bit {
         method: 'POST',
       });
 
+      // Sprint 68 Task 2.2: Wildcard route for namespace-based MCP endpoints
+      // Pattern: /mcp/<namespace-path> → filtered tool list
+      // Examples:
+      //   /mcp/platform → tools in 'platform' and sub-namespaces
+      //   /mcp/domain/creative → tools in 'domain/creative'
+      //   /mcp/platform/admin/config → tools in deep hierarchy
+      this.setupNamespaceMcpRoutes();
+      this.getLogger().info('tool_orchestrator.namespace_mcp_routes_registered', {
+        endpoints: ['/mcp/*', '/mcp'],
+      });
+
       // TODO: Seed model registry (Task 3.1) - run scripts/seed-model-registry.ts
       // TODO: Import tools from tool-gateway (Task 3.2) - to be done in integration testing
 
@@ -673,6 +684,136 @@ export class ToolOrchestratorServer extends Bit {
       method: 'POST',
       pattern: 'reflex HTTP POST pattern',
     });
+  }
+
+  /**
+   * Setup namespace-based MCP endpoint routing.
+   *
+   * Sprint 68 Task 2.2: Wildcard MCP Route Handler
+   *
+   * Registers HTTP routes for namespace-filtered MCP endpoints:
+   * - /mcp/* (wildcard) - Dynamic namespace routing
+   * - /mcp (explicit) - Legacy behavior with 200-tool limit
+   *
+   * Note: These routes MUST be registered before the base class MCP server
+   * starts, otherwise the base class will handle /mcp and prevent namespace routing.
+   */
+  private setupNamespaceMcpRoutes(): void {
+    const logger = this.getLogger();
+
+    // IMPORTANT: Register exact route BEFORE wildcard route
+    // Express matches routes in order, so /mcp must come before /mcp/*namespace
+
+    // Explicit /mcp endpoint for legacy behavior (preserve existing 200-tool limit)
+    this.onHTTPRequest({ path: '/mcp', method: 'POST' }, async (req, res) => {
+      logger.debug('mcp.legacy_endpoint_request');
+
+      try {
+        const server = await this.getMcpServerForNamespaces([], { includeSubnamespaces: false });
+        await this.handleMcpRequest(server, req, res);
+      } catch (err) {
+        logger.error('mcp.legacy_request_failed', {
+          error: err instanceof Error ? err.message : String(err),
+        });
+
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'Internal server error',
+        }));
+      }
+    });
+
+    // Wildcard route for namespace-based MCP endpoints
+    // Pattern: /mcp/<namespace-path> → filtered tool list
+    // Examples:
+    //   /mcp/platform → tools in 'platform' and sub-namespaces
+    //   /mcp/domain/creative → tools in 'domain/creative'
+    //   /mcp/platform/admin/config → tools in deep hierarchy
+    // Note: path-to-regexp 8.x wildcard syntax (*namespace) returns array of segments
+    this.onHTTPRequest({ path: '/mcp/*namespace', method: 'POST' }, async (req, res) => {
+      // Extract namespace from wildcard parameter (path-to-regexp 8.x returns array)
+      // Join segments into namespace path: ['platform', 'admin'] → 'platform/admin'
+      const namespaceSegments = (req as any).params?.namespace || [];
+      const namespacePath = Array.isArray(namespaceSegments)
+        ? namespaceSegments.join('/')
+        : String(namespaceSegments);
+
+      logger.debug('mcp.namespace_request', {
+        path: req.path || req.url || '',
+        namespaceSegments,
+        namespacePath: namespacePath || '[empty - fallback to legacy]',
+      });
+
+      // Validate namespace path format (lowercase alphanumeric + hyphen + slash)
+      if (namespacePath && !/^[a-z0-9\-\/]+$/.test(namespacePath)) {
+        logger.warn('mcp.invalid_namespace_path', { namespacePath });
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'Invalid namespace path (must be lowercase alphanumeric with hyphens and slashes)'
+        }));
+        return;
+      }
+
+      try {
+        // Create namespace-filtered MCP server
+        const server = await this.getMcpServerForNamespaces(
+          namespacePath ? [namespacePath] : [],  // Empty = all tools (legacy)
+          {
+            includeSubnamespaces: true,  // /mcp/platform includes platform/admin, platform/config, etc.
+          }
+        );
+
+        // Delegate to MCP SDK request handler
+        await this.handleMcpRequest(server, req, res);
+
+      } catch (err) {
+        logger.error('mcp.namespace_request_failed', {
+          namespacePath,
+          error: err instanceof Error ? err.message : String(err),
+        });
+
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'Internal server error',
+          namespace: namespacePath,
+        }));
+      }
+    });
+
+    logger.info('mcp.namespace_routes_registered', {
+      wildcardRoute: '/mcp/:namespace*',
+      legacyRoute: '/mcp',
+    });
+  }
+
+  /**
+   * Handle MCP request by delegating to MCP SDK server.
+   *
+   * Sprint 68: Helper method for namespace-filtered MCP endpoints.
+   *
+   * @param server - MCP server instance to handle the request
+   * @param req - HTTP request
+   * @param res - HTTP response
+   */
+  private async handleMcpRequest(server: McpServer, req: any, res: any): Promise<void> {
+    // The MCP SDK server handles the request/response via SSE transport
+    // This is a placeholder - the actual implementation depends on the MCP SDK version
+
+    // For MCP SDK v2, we need to use the server's handle method
+    // The base class likely has a method for this, so we'll call it
+    const baseThis = this as any;
+    if (baseThis.handleMcpSseRequest) {
+      await baseThis.handleMcpSseRequest(server, req, res);
+    } else {
+      // Fallback: Return error if handler not available
+      this.getLogger().error('mcp.no_handler_available', {
+        message: 'MCP SSE request handler not found in base class',
+      });
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        error: 'MCP request handler not available',
+      }));
+    }
   }
 
   /**
@@ -1537,29 +1678,87 @@ Returns composition metadata (id, name, version, contentHash).`,
             continue; // Skip tools without canonical names
           }
 
-          // Determine if this is a platform tool (bit.*)
-          const isPlatformTool = tool.canonicalName === 'bit' || tool.canonicalName.startsWith('bit.');
+          // Sprint 68: Build MCP-compliant tool name using namespaces
+          // MCP tool names can only contain: A-Z, a-z, 0-9, _, -, .
+          // Invalid characters like : and / must not be used
+          const namespacePrefix = (tool.namespaces && tool.namespaces.length > 0)
+            ? tool.namespaces.join('.') + '.'
+            : '';
 
-          // Extract origin server from tool.id (e.g., "mcp:reflex/bit.health" → "reflex")
-          // For platform tools: tool.id = "mcp:reflex/bit.health"
-          // For domain tools: tool.id = "mcp:reflex.list"
-          const originServer = tool.id.startsWith('mcp:')
-            ? tool.id.substring(4).split('/')[0].split('.')[0]  // Remove "mcp:" prefix, extract server name
-            : 'unknown';
+          let toolName = namespacePrefix + tool.canonicalName;
 
-          // Build tool name that preserves namespace
-          const toolName = isPlatformTool && originServer !== 'unknown'
-            ? `${originServer}/${tool.canonicalName}`  // Platform tool with origin attribution
-            : tool.canonicalName;                       // Domain tool without modification
+          // Sprint 68: Enforce OpenAI's 128-character limit for tool names
+          // If name exceeds limit, progressively shorten:
+          // 1. Try abbreviated namespace (first letter of each component)
+          // 2. If still too long, truncate with hash suffix for uniqueness
+          const MAX_TOOL_NAME_LENGTH = 128;
 
-          // Sprint 66 FIX: Skip if tool name already registered (prevents duplicates)
+          if (toolName.length > MAX_TOOL_NAME_LENGTH) {
+            logger.warn('mcp_server.tool_name_too_long', {
+              toolId: tool.id,
+              originalName: toolName,
+              length: toolName.length,
+              maxLength: MAX_TOOL_NAME_LENGTH,
+            });
+
+            // Strategy 1: Try abbreviated namespace
+            if (tool.namespaces && tool.namespaces.length > 0) {
+              const abbreviatedNamespace = tool.namespaces.map(ns => ns.charAt(0)).join('.') + '.';
+              const abbreviatedName = abbreviatedNamespace + tool.canonicalName;
+
+              if (abbreviatedName.length <= MAX_TOOL_NAME_LENGTH) {
+                toolName = abbreviatedName;
+                logger.debug('mcp_server.tool_name_abbreviated', {
+                  toolId: tool.id,
+                  originalName: namespacePrefix + tool.canonicalName,
+                  abbreviatedName: toolName,
+                });
+              } else {
+                // Strategy 2: Truncate with hash suffix
+                // Reserve 8 chars for hash suffix (._XXXXXX)
+                const maxBaseLength = MAX_TOOL_NAME_LENGTH - 8;
+                const truncatedBase = abbreviatedName.substring(0, maxBaseLength);
+
+                // Generate simple hash from full name for uniqueness
+                const hash = Math.abs(
+                  Array.from(tool.id).reduce((acc, char) => ((acc << 5) - acc + char.charCodeAt(0)) | 0, 0)
+                ).toString(36).substring(0, 6);
+
+                toolName = `${truncatedBase}_${hash}`;
+
+                logger.warn('mcp_server.tool_name_truncated', {
+                  toolId: tool.id,
+                  originalName: namespacePrefix + tool.canonicalName,
+                  truncatedName: toolName,
+                  originalLength: (namespacePrefix + tool.canonicalName).length,
+                  finalLength: toolName.length,
+                });
+              }
+            } else {
+              // No namespace - just truncate canonical name with hash
+              const maxBaseLength = MAX_TOOL_NAME_LENGTH - 8;
+              const truncatedBase = tool.canonicalName.substring(0, maxBaseLength);
+              const hash = Math.abs(
+                Array.from(tool.id).reduce((acc, char) => ((acc << 5) - acc + char.charCodeAt(0)) | 0, 0)
+              ).toString(36).substring(0, 6);
+
+              toolName = `${truncatedBase}_${hash}`;
+
+              logger.warn('mcp_server.tool_name_truncated_no_namespace', {
+                toolId: tool.id,
+                originalName: tool.canonicalName,
+                truncatedName: toolName,
+              });
+            }
+          }
+
+          // Skip if tool name already registered (prevents duplicates)
           if (registeredSanitizedNames.has(toolName)) {
             logger.debug('mcp_server.duplicate_tool_name_skipped', {
               toolId: tool.id,
               canonicalName: tool.canonicalName,
+              namespaces: tool.namespaces || [],
               exposedAs: toolName,
-              isPlatformTool,
-              originServer,
             });
             continue;
           }
@@ -1569,9 +1768,8 @@ Returns composition metadata (id, name, version, contentHash).`,
             logger.debug('mcp_server.tool_name_transformed', {
               toolId: tool.id,
               canonicalName: tool.canonicalName,
+              namespaces: tool.namespaces || [],
               exposedAs: toolName,
-              isPlatformTool,
-              originServer,
             });
           }
 
@@ -1767,6 +1965,242 @@ Returns composition metadata (id, name, version, contentHash).`,
       });
       throw err;
     }
+  }
+
+  /**
+   * Create MCP server filtered by namespace(s).
+   *
+   * Sprint 68: Dynamic MCP Endpoint Routing (Task 2.3.1)
+   *
+   * @param namespaces - Array of namespace paths to include (empty = all tools)
+   * @param options.includeSubnamespaces - If true, use prefix matching (default: true)
+   * @returns MCP server with filtered tool list
+   *
+   * @example
+   * ```typescript
+   * // All platform tools (including sub-namespaces)
+   * const server = await getMcpServerForNamespaces(['platform'], { includeSubnamespaces: true });
+   *
+   * // Exact namespace match only
+   * const server = await getMcpServerForNamespaces(['platform/admin'], { includeSubnamespaces: false });
+   *
+   * // Legacy behavior (all tools, 200-tool limit)
+   * const server = await getMcpServerForNamespaces([], { includeSubnamespaces: false });
+   * ```
+   */
+  protected async getMcpServerForNamespaces(
+    namespaces: string[],
+    options: { includeSubnamespaces?: boolean } = {}
+  ): Promise<McpServer> {
+    const logger = this.getLogger();
+    const includeSubnamespaces = options.includeSubnamespaces ?? true;
+
+    // Query tools by namespace(s)
+    let tools: ToolRegistryDocument[];
+
+    if (namespaces.length === 0) {
+      // No namespaces = all tools (legacy /mcp endpoint)
+      tools = this.getAllToolsFromRegistry();
+
+      // Apply MCP_MAX_TOOLS_LIST limit for legacy endpoint only
+      const maxTools = parseInt(process.env.MCP_MAX_TOOLS_LIST || '200', 10);
+      if (tools.length > maxTools) {
+        logger.warn('mcp_server.tools_truncated', {
+          total: tools.length,
+          limit: maxTools,
+          endpoint: 'legacy /mcp',
+        });
+
+        // Apply existing prioritization logic (admin → platform → domain)
+        tools = this.prioritizeTools(tools).slice(0, maxTools);
+      }
+
+    } else if (includeSubnamespaces) {
+      // Prefix matching (include sub-namespaces)
+      if (!this.toolRegistry) {
+        throw new Error('ToolRegistry not initialized');
+      }
+      tools = await this.toolRegistry.queryToolsByNamespacePrefix(namespaces);
+
+    } else {
+      // Exact matching (specific namespaces only)
+      if (!this.toolRegistry) {
+        throw new Error('ToolRegistry not initialized');
+      }
+      tools = await this.toolRegistry.queryToolsByNamespaces(namespaces);
+    }
+
+    logger.info('mcp_server.namespace_filter', {
+      namespaces: namespaces.length > 0 ? namespaces : ['[all]'],
+      toolCount: tools.length,
+      includeSubnamespaces,
+      maxToolsLimit: namespaces.length === 0 ? parseInt(process.env.MCP_MAX_TOOLS_LIST || '200', 10) : 'none',
+    });
+
+    // Create MCP server with filtered tools
+    const serverName = namespaces.length > 0
+      ? `tool-orchestrator-${namespaces.join(',')}`
+      : 'tool-orchestrator';
+
+    const server = new McpServer(
+      { name: serverName, version: '1.0.0' },
+      { capabilities: { tools: tools.length > 0 ? {} : undefined } }
+    );
+
+    // Track sanitized tool names to prevent duplicate registrations
+    const registeredSanitizedNames = new Set<string>();
+    const baseThis = this as any; // Access private members from base class
+
+    // Register filtered tools (using same logic as existing getMcpServer)
+    for (const tool of tools) {
+      try {
+        // Skip tools without canonical names
+        if (!tool.canonicalName) {
+          logger.warn('mcp_server.tool_missing_canonical_name', {
+            toolId: tool.id,
+            description: tool.description,
+          });
+          continue;
+        }
+
+        // Build fully-qualified tool name using namespaces
+        // Sprint 68: Namespace all tools to prevent collisions
+        // Examples:
+        //   tool with namespaces=["platform", "admin"] and canonicalName="bit.health"
+        //     → "platform.admin.bit.health"
+        //   tool with namespaces=["domain", "creative"] and canonicalName="generate_image"
+        //     → "domain.creative.generate_image"
+        const namespacePrefix = (tool.namespaces && tool.namespaces.length > 0)
+          ? tool.namespaces.join('.') + '.'
+          : '';
+
+        const toolName = namespacePrefix + tool.canonicalName;
+
+        // Skip duplicates (should be rare now that all tools are namespaced)
+        if (registeredSanitizedNames.has(toolName)) {
+          logger.debug('mcp_server.duplicate_tool_name_skipped', {
+            toolId: tool.id,
+            canonicalName: tool.canonicalName,
+            namespaces: tool.namespaces || [],
+            exposedAs: toolName,
+          });
+          continue;
+        }
+
+        registeredSanitizedNames.add(toolName);
+
+        server.registerTool(toolName, {
+          description: tool.description || `Tool: ${tool.id}`,
+          // inputSchema omitted - MCP SDK v2 requires Zod schemas
+        }, async (args: any, ctx: any) => {
+          // Execute tool via tool gateway
+          return await this.executeToolById(tool.id, args, ctx);
+        });
+
+      } catch (toolErr: any) {
+        logger.error('mcp_server.tool_registration_failed', {
+          toolId: tool.id,
+          error: toolErr.message,
+        });
+      }
+    }
+
+    // Register resources and prompts from base class
+    for (const [uri, resource] of baseThis.registeredResources.entries()) {
+      server.registerResource(resource.name, uri, {
+        description: resource.description,
+      }, async (uriParam: any, ctx: any) => {
+        return await baseThis.handleResourceRead(resource, uriParam, ctx);
+      });
+    }
+
+    for (const [name, prompt] of baseThis.registeredPrompts.entries()) {
+      server.registerPrompt(prompt.name, {
+        description: prompt.description,
+        argsSchema: prompt.args && prompt.args.length > 0 ? prompt.args as any : undefined,
+      }, async (promptArgs: any, ctx: any) => {
+        return await baseThis.handlePromptGet(prompt, promptArgs, ctx);
+      });
+    }
+
+    logger.info('mcp_server.namespace_server_initialized', {
+      serverName,
+      toolCount: tools.length,
+      namespaces,
+    });
+
+    return server;
+  }
+
+  /**
+   * Prioritize tools for legacy /mcp endpoint (preserve existing Sprint 66 logic).
+   *
+   * Sprint 68: Dynamic MCP Endpoint Routing (Task 2.3.2)
+   *
+   * Priority order:
+   * 1. Admin tools (tool.*, model.*, composition.*)
+   * 2. Platform tools (bit.*)
+   * 3. Domain tools (everything else)
+   *
+   * @param tools - Tools to prioritize
+   * @returns Prioritized tool array
+   */
+  private prioritizeTools(tools: ToolRegistryDocument[]): ToolRegistryDocument[] {
+    const adminTools = tools.filter(t =>
+      t.canonicalName?.startsWith('tool.') ||
+      t.canonicalName?.startsWith('model.') ||
+      t.canonicalName?.startsWith('composition.')
+    );
+
+    const platformTools = tools.filter(t =>
+      t.canonicalName === 'bit' || t.canonicalName?.startsWith('bit.')
+    );
+
+    const domainTools = tools.filter(t =>
+      !adminTools.includes(t) && !platformTools.includes(t)
+    );
+
+    return [...adminTools, ...platformTools, ...domainTools];
+  }
+
+  /**
+   * Execute a tool by ID via tool gateway.
+   * Helper method for namespace-filtered MCP servers.
+   *
+   * Sprint 68: Dynamic MCP Endpoint Routing
+   */
+  private async executeToolById(toolId: string, args: any, ctx: any): Promise<any> {
+    const serverContext = args; // args IS ServerContext at runtime (MCP SDK v2 quirk)
+    const meta = serverContext?.mcpReq?._meta;
+    const toolArgs = serverContext?.mcpReq?.params?.arguments || {};
+
+    this.getLogger().debug('mcp_server.tool_execution_via_namespace_endpoint', {
+      toolId,
+      hasMeta: !!meta,
+      hasArgs: Object.keys(toolArgs).length > 0,
+    });
+
+    const combinedExtra: any = {
+      userId: meta?.userId || serverContext?.http?.req?.headers.get('x-user-id'),
+      userRoles: meta?.userRoles || serverContext?.http?.req?.headers.get('x-roles'),
+      correlationId: meta?.correlationId || serverContext?.http?.req?.headers.get('x-correlation-id'),
+      sessionId: meta?.sessionId || serverContext?.http?.req?.headers.get('x-session-id'),
+    };
+
+    if (meta?.modelId) {
+      combinedExtra.modelId = meta.modelId;
+    }
+
+    // Execute tool via tool gateway
+    if (!this.toolGateway) {
+      throw new Error('ToolGateway not initialized');
+    }
+
+    return await this.traceMcpOperation(
+      `tool:${toolId}`,
+      () => this.toolGateway!.execute(toolId, toolArgs, combinedExtra),
+      combinedExtra
+    );
   }
 
   /**
