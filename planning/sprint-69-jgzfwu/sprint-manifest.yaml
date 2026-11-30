@@ -1,0 +1,16 @@
+id: sprint-69-jgzfwu
+title: Tool Lifecycle Architecture - Event-Driven Synchronization & Ownership Model
+goal: "Rearchitect tool lifecycle to eliminate dual-registration complexity
+  discovered in Sprint 68. Design and implement event-driven tool
+  synchronization with clear ownership boundaries, prevent circular imports, and
+  establish single source of truth for tool definitions. Deliverable: Technical
+  architecture document, event schemas, and implementation plan for event-driven
+  tool lifecycle (tool.registered.v1, tool.updated.v1, tool.deprecated.v1) that
+  eliminates synchronization lag between Bit self-registration and
+  tool-orchestrator registry."
+owner: christophernavta
+createdAt: 2026-11-30T13:49:01.832Z
+status: planning
+links:
+  branch: feature/sprint-69-jgzfwu-tool-lifecycle-architecture-ev
+notes: Sprint initialized via MCP start-sprint tool
