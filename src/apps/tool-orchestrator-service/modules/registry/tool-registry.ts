@@ -174,6 +174,103 @@ export class ToolRegistry implements IToolRegistry {
   }
 
   /**
+   * Query tools that exist in ANY of the specified namespaces (exact match).
+   * Uses DocumentStore array-overlap operator from Sprint 67.
+   *
+   * Sprint 68: Dynamic MCP Endpoint Routing (Task 2.1.1)
+   *
+   * @param namespaces - Array of exact namespace paths (e.g., ['platform/admin', 'domain/creative'])
+   * @returns Tools that belong to at least one of the specified namespaces
+   *
+   * @example
+   * ```typescript
+   * // Get tools in platform/admin OR domain/creative namespaces
+   * const tools = await registry.queryToolsByNamespaces(['platform/admin', 'domain/creative']);
+   * ```
+   */
+  async queryToolsByNamespaces(namespaces: string[]): Promise<ToolRegistryDocument[]> {
+    if (!namespaces || namespaces.length === 0) {
+      // Empty array = all tools (fallback for backward compatibility)
+      this.logger.debug({
+        fallback: 'all tools',
+      }, 'tool_registry.query_by_namespaces_empty');
+      return this.queryTools({});
+    }
+
+    // Use DocumentStore interface with array-overlap operator (Sprint 67)
+    const tools = await this.store.query<ToolRegistryDocument>(COLLECTION_NAME, {
+      filters: [{
+        field: 'namespaces',
+        operator: 'array-overlap',
+        value: namespaces
+      }]
+    });
+
+    this.logger.debug({
+      namespaces,
+      toolCount: tools.length,
+    }, 'tool_registry.query_by_namespaces');
+
+    return tools;
+  }
+
+  /**
+   * Query tools in namespaces matching prefix (includes sub-namespaces).
+   * Uses DocumentStore array-prefix-match operator from Sprint 67.
+   *
+   * Sprint 68: Dynamic MCP Endpoint Routing (Task 2.1.2)
+   *
+   * @param prefixes - Array of namespace prefixes (e.g., ['platform', 'domain/creative'])
+   * @returns Tools in matching namespaces and all sub-namespaces
+   *
+   * @example
+   * ```typescript
+   * // Get tools in 'platform' and ALL sub-namespaces
+   * const tools = await registry.queryToolsByNamespacePrefix(['platform']);
+   * // Returns tools in: 'platform', 'platform/admin', 'platform/config', etc.
+   * ```
+   */
+  async queryToolsByNamespacePrefix(prefixes: string[]): Promise<ToolRegistryDocument[]> {
+    if (!prefixes || prefixes.length === 0) {
+      // Empty array = all tools (fallback for backward compatibility)
+      this.logger.debug({
+        fallback: 'all tools',
+      }, 'tool_registry.query_by_namespace_prefix_empty');
+      return this.queryTools({});
+    }
+
+    // For multiple prefixes, query each and merge results
+    const toolSets = await Promise.all(
+      prefixes.map(prefix =>
+        this.store.query<ToolRegistryDocument>(COLLECTION_NAME, {
+          filters: [{
+            field: 'namespaces',
+            operator: 'array-prefix-match',
+            value: prefix
+          }]
+        })
+      )
+    );
+
+    // Merge results and deduplicate by tool ID
+    const toolMap = new Map<string, ToolRegistryDocument>();
+    for (const tools of toolSets) {
+      for (const tool of tools) {
+        toolMap.set(tool.id, tool);
+      }
+    }
+
+    const tools = Array.from(toolMap.values());
+
+    this.logger.debug({
+      prefixes,
+      toolCount: tools.length,
+    }, 'tool_registry.query_by_namespace_prefix');
+
+    return tools;
+  }
+
+  /**
    * Update a tool's metadata
    */
   async updateTool(
@@ -395,13 +492,63 @@ export class ToolRegistry implements IToolRegistry {
           ? { mcpServer: { name: bitTool.originServer } }
           : { bit: { name: bitName } };
 
+      // Sprint 68: Sanitize tool ID to MCP-compliant format
+      // Replace invalid characters (:, /) with dots (.)
+      // Example: "mcp:scheduler/bit.health" → "mcp.scheduler.bit.health"
+      const sanitizedId = bitTool.id.replace(/[:\/]/g, '.');
+
+      // Sprint 68: Extract clean canonical name from tool ID
+      // Remove MCP prefix and namespace/server prefixes to get base tool name
+      // Examples:
+      //   "mcp:scheduler/bit.health" → "bit.health"
+      //   "mcp:start_story" → "start_story"
+      //   "mcp:domain.storytelling.start_story" → "start_story"
+      //   "composition.my_comp" → "my_comp"
+      let canonicalName: string;
+      if (bitTool.source === 'mcp') {
+        // For MCP tools, extract last component after removing mcp: prefix
+        const withoutMcpPrefix = sanitizedId.replace(/^mcp[.:]/, '');
+        const parts = withoutMcpPrefix.split('.');
+
+        // Look for a component that looks like a tool name (contains underscore or starts with bit.)
+        // If found, take everything from that point onwards
+        const toolNameIndex = parts.findIndex(p =>
+          p.includes('_') || p.startsWith('bit.') || p === 'get' || p === 'list' || p === 'create'
+        );
+
+        if (toolNameIndex >= 0) {
+          canonicalName = parts.slice(toolNameIndex).join('.');
+        } else {
+          // Fallback: take last component
+          canonicalName = parts[parts.length - 1];
+        }
+      } else if (bitTool.source === 'composition') {
+        // For compositions, remove composition prefix
+        canonicalName = sanitizedId.replace(/^composition\./, '');
+      } else {
+        // For internal tools, use as-is
+        canonicalName = sanitizedId;
+      }
+
+      // Sprint 68: Clean namespace array (remove slashes, deduplicate)
+      // Extract namespace from originServer and ID structure
+      let namespaces: string[] = [];
+      if (bitTool.source === 'mcp' && bitTool.originServer) {
+        // Use originServer as primary namespace component
+        namespaces.push(bitTool.originServer);
+      }
+
+      // Additional namespaces can be derived from ID structure
+      // For now, keep it simple with just the origin server
+
       const toolDoc: ToolRegistryDocument = {
-        id: bitTool.id,
-        canonicalName: bitTool.displayName || bitTool.id,
+        id: sanitizedId,
+        canonicalName,
         description: bitTool.description || '',
         source: bitTool.source,
         sourceMetadata,
         inputSchema: bitTool.inputSchema,
+        namespaces, // Sprint 68: Clean namespace array
         rbac: {
           userRoles: {
             required: bitTool.requiredRoles || [],
@@ -424,11 +571,27 @@ export class ToolRegistry implements IToolRegistry {
       };
 
       try {
-        // Check if tool already exists
-        const existing = await this.getTool(toolDoc.id);
+        // Sprint 68: Check for existing tool with either sanitized or legacy ID
+        // This handles migration from old IDs (mcp:scheduler/bit.health) to new (mcp.scheduler.bit.health)
+        let existing = await this.getTool(sanitizedId);
+
+        // If not found with sanitized ID, check with original unsanitized ID
+        if (!existing && bitTool.id !== sanitizedId) {
+          existing = await this.getTool(bitTool.id);
+          if (existing) {
+            // Legacy tool found - migrate to sanitized ID by deleting old and creating new
+            await this.deleteTool(bitTool.id);
+            this.logger.debug({
+              oldId: bitTool.id,
+              newId: sanitizedId,
+            }, 'tool_registry.import_bit_id_migrated');
+            existing = null; // Force registration with new ID
+          }
+        }
+
         if (existing) {
           // Update existing tool (Sprint 66: Include RBAC to fix NULL rbac issue)
-          await this.updateTool(toolDoc.id, {
+          await this.updateTool(sanitizedId, {
             description: toolDoc.description,
             source: toolDoc.source,
             sourceMetadata: toolDoc.sourceMetadata,
@@ -439,19 +602,19 @@ export class ToolRegistry implements IToolRegistry {
             lastUpdatedAt: new Date(),
           });
           this.logger.debug({
-            toolId: toolDoc.id,
+            toolId: sanitizedId,
           }, 'tool_registry.import_bit_updated');
         } else {
           // Register new tool
-          await this.store.set(COLLECTION_NAME, toolDoc.id, toolDoc);
+          await this.store.set(COLLECTION_NAME, sanitizedId, toolDoc);
           this.logger.debug({
-            toolId: toolDoc.id,
+            toolId: sanitizedId,
           }, 'tool_registry.import_bit_registered');
         }
-        importedIds.push(toolDoc.id);
+        importedIds.push(sanitizedId);
       } catch (err) {
         this.logger.error({
-          toolId: toolDoc.id,
+          toolId: sanitizedId,
           error: err instanceof Error ? err.message : String(err),
         }, 'tool_registry.import_bit_failed');
       }

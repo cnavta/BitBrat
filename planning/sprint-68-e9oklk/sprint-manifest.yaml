@@ -1,0 +1,14 @@
+id: sprint-68-e9oklk
+title: "Tool Namespacing Sprint 2: Dynamic MCP Endpoint Routing"
+goal: Implement path-based MCP endpoints (/mcp/platform, /mcp/domain,
+  /mcp/<namespace>) for namespace-filtered tool lists while preserving legacy
+  /mcp behavior. Enable dynamic namespace routing via wildcard route handler and
+  namespace-filtered MCP server creation.
+owner: christophernavta
+createdAt: 2026-11-28T23:32:26.028Z
+status: complete
+links:
+  branch: feature/sprint-68-e9oklk-tool-namespacing-sprint-2-dyna
+notes: Sprint initialized via MCP start-sprint tool
+completedAt: 2026-11-30T05:13:16.036Z
+completionMode: normal

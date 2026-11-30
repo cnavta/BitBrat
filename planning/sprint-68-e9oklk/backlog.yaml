@@ -1,0 +1,463 @@
+# Sprint 68 Backlog: Dynamic MCP Endpoint Routing
+# Sprint ID: sprint-68-e9oklk
+# Created: 2026-11-28
+# Status: Planning
+
+sprint:
+  id: sprint-68-e9oklk
+  title: "Tool Namespacing Sprint 2: Dynamic MCP Endpoint Routing"
+  goal: "Implement path-based MCP endpoints for namespace-filtered tool lists while preserving legacy behavior"
+  owner: christophernavta
+  estimatedHours: 19
+  targetHours: 14
+
+tasks:
+  # Task 2.1: Namespace Query Methods
+  - id: T2.1.1
+    title: "Implement queryToolsByNamespaces() method"
+    description: "Add query method that uses DocumentStore array-overlap operator to find tools in ANY of specified namespaces"
+    file: "src/apps/tool-orchestrator-service/modules/registry/tool-registry.ts"
+    estimatedHours: 1.0
+    priority: HIGH
+    dependencies: []
+    acceptance:
+      - "Method uses DocumentStore interface (not raw SQL)"
+      - "Returns tools that exist in ANY of provided namespaces"
+      - "Empty namespace array returns all tools (backward compatibility)"
+      - "Logs namespace paths and tool count"
+    validation:
+      - "Unit tests pass for exact namespace matching"
+      - "Integration test validates array-overlap query"
+      - "SQL EXPLAIN shows GIN index usage"
+
+  - id: T2.1.2
+    title: "Implement queryToolsByNamespacePrefix() method"
+    description: "Add query method that uses DocumentStore array-prefix-match operator for hierarchical namespace queries"
+    file: "src/apps/tool-orchestrator-service/modules/registry/tool-registry.ts"
+    estimatedHours: 1.5
+    priority: HIGH
+    dependencies: ["T2.1.1"]
+    acceptance:
+      - "Method uses DocumentStore interface (not raw SQL)"
+      - "Prefix matching includes sub-namespaces (e.g., 'platform' matches 'platform/admin')"
+      - "Multiple prefixes merge results correctly"
+      - "Deduplicates tools when same tool matches multiple prefixes"
+      - "Logs prefixes and tool count"
+    validation:
+      - "Unit tests pass for prefix matching"
+      - "Integration test validates hierarchical queries"
+      - "SQL EXPLAIN shows EXISTS subquery with LIKE"
+
+  - id: T2.1.3
+    title: "Create unit tests for namespace query methods"
+    description: "Write comprehensive unit tests for queryToolsByNamespaces() and queryToolsByNamespacePrefix()"
+    file: "src/apps/tool-orchestrator-service/modules/registry/__tests__/namespace-queries.test.ts"
+    estimatedHours: 1.0
+    priority: HIGH
+    dependencies: ["T2.1.1", "T2.1.2"]
+    acceptance:
+      - "Tests for array-overlap query (exact match)"
+      - "Tests for array-prefix-match query (hierarchical)"
+      - "Tests for empty namespace array fallback"
+      - "Tests for deduplication logic"
+      - "Tests for logging"
+      - "10+ tests total"
+    validation:
+      - "npm test -- namespace-queries.test.ts passes"
+      - "100% code coverage for query methods"
+
+  - id: T2.1.4
+    title: "Validate query performance with EXPLAIN ANALYZE"
+    description: "Run SQL EXPLAIN ANALYZE to verify GIN index usage and query performance targets"
+    file: "N/A (SQL validation)"
+    estimatedHours: 0.5
+    priority: MEDIUM
+    dependencies: ["T2.1.1", "T2.1.2"]
+    acceptance:
+      - "Array-overlap query uses idx_tool_registry_data_namespaces index"
+      - "Execution time < 50ms for array-overlap"
+      - "Execution time < 100ms for array-prefix-match"
+      - "Query plan shows Bitmap Index Scan (not Sequential Scan)"
+    validation:
+      - "EXPLAIN ANALYZE output documented in verification report"
+      - "Performance targets met in agent-dev environment"
+
+  # Task 2.2: Wildcard MCP Route Handler
+  - id: T2.2.1
+    title: "Implement /mcp/* wildcard route handler"
+    description: "Add HTTP route handler that extracts namespace from URL path and validates format"
+    file: "src/apps/tool-orchestrator-service.ts"
+    estimatedHours: 2.0
+    priority: HIGH
+    dependencies: []
+    acceptance:
+      - "Route added BEFORE existing /mcp handler in setup() method"
+      - "Extracts namespace from path: /mcp/platform/admin → 'platform/admin'"
+      - "Validates namespace format (lowercase alphanumeric + hyphen + slash)"
+      - "Returns 400 for invalid namespace paths"
+      - "Delegates to getMcpServerForNamespaces() with extracted namespace"
+      - "Logs full path and extracted namespace"
+    validation:
+      - "Invalid paths (UPPERCASE, special chars) return 400"
+      - "Valid paths delegate correctly"
+      - "Logs show namespace extraction"
+
+  - id: T2.2.2
+    title: "Preserve legacy /mcp endpoint behavior"
+    description: "Ensure explicit /mcp route preserves existing 200-tool limit and prioritization"
+    file: "src/apps/tool-orchestrator-service.ts"
+    estimatedHours: 0.5
+    priority: HIGH
+    dependencies: ["T2.2.1"]
+    acceptance:
+      - "Explicit /mcp route handler maintained"
+      - "Calls getMcpServerForNamespaces([]) for all tools"
+      - "200-tool limit applied (MCP_MAX_TOOLS_LIST)"
+      - "Prioritization: admin → platform → domain"
+      - "Zero regressions in existing llm-bot connections"
+    validation:
+      - "/mcp returns <= 200 tools"
+      - "First tool is admin tool (tool.*, model.*, composition.*)"
+      - "Integration test verifies backward compatibility"
+
+  - id: T2.2.3
+    title: "Create integration tests for MCP namespace routing"
+    description: "Write integration tests that validate all namespace endpoints using real MCP client"
+    file: "src/apps/tool-orchestrator-service/__tests__/mcp-namespace-routing.test.ts"
+    estimatedHours: 2.0
+    priority: HIGH
+    dependencies: ["T2.2.1", "T2.2.2", "T2.3.1"]
+    acceptance:
+      - "Test /mcp/platform returns ~230 tools"
+      - "Test /mcp/domain returns ~280 tools"
+      - "Test /mcp/domain/creative returns ~80 tools"
+      - "Test /mcp (legacy) returns <= 200 tools"
+      - "Test invalid namespace paths return 400"
+      - "Test response time < 500ms for all endpoints"
+      - "6+ integration tests"
+      - "Uses describeIf() to skip without DATABASE_URL"
+    validation:
+      - "Integration tests pass in agent-dev environment"
+      - "All tool count ranges correct"
+      - "Performance targets met"
+
+  - id: T2.2.4
+    title: "Create manual validation script"
+    description: "Create bash script for manual testing of all namespace endpoints"
+    file: "scripts/test-namespace-routing.sh"
+    estimatedHours: 0.5
+    priority: MEDIUM
+    dependencies: ["T2.2.1"]
+    acceptance:
+      - "Script tests /mcp/platform, /mcp/domain, /mcp/domain/creative, /mcp"
+      - "Uses curl + jq to extract tool counts"
+      - "Tests invalid namespace path"
+      - "Clear output showing expected vs actual tool counts"
+    validation:
+      - "Script runs successfully in agent-dev"
+      - "Tool counts match expected ranges"
+
+  # Task 2.3: Namespace-Filtered MCP Server Creation
+  - id: T2.3.1
+    title: "Implement getMcpServerForNamespaces() method"
+    description: "Create method that generates MCP server with namespace-filtered tool list"
+    file: "src/apps/tool-orchestrator-service.ts"
+    estimatedHours: 3.0
+    priority: HIGH
+    dependencies: ["T2.1.1", "T2.1.2"]
+    acceptance:
+      - "Accepts namespaces array and includeSubnamespaces option"
+      - "Empty namespaces array → all tools with 200-tool limit (legacy)"
+      - "includeSubnamespaces=true → uses queryToolsByNamespacePrefix()"
+      - "includeSubnamespaces=false → uses queryToolsByNamespaces()"
+      - "Creates McpServer with filtered tools"
+      - "Registers filtered tools with executeToolById handler"
+      - "Logs namespaces, tool count, includeSubnamespaces, maxToolsLimit"
+      - "Server name includes namespace paths"
+    validation:
+      - "Legacy endpoint applies 200-tool limit"
+      - "Namespace endpoints have NO tool limit"
+      - "Tools executable via returned server"
+
+  - id: T2.3.2
+    title: "Implement prioritizeTools() method"
+    description: "Extract and preserve existing prioritization logic for legacy /mcp endpoint"
+    file: "src/apps/tool-orchestrator-service.ts"
+    estimatedHours: 0.5
+    priority: MEDIUM
+    dependencies: []
+    acceptance:
+      - "Prioritizes admin tools first (tool.*, model.*, composition.*)"
+      - "Prioritizes platform tools second (bit.*)"
+      - "Prioritizes domain tools last (everything else)"
+      - "Returns array in correct priority order"
+    validation:
+      - "Unit tests verify priority order"
+      - "Legacy /mcp endpoint shows admin tools first"
+
+  - id: T2.3.3
+    title: "Create unit tests for getMcpServerForNamespaces()"
+    description: "Write unit tests for namespace-filtered MCP server creation logic"
+    file: "src/apps/tool-orchestrator-service/__tests__/mcp-server-namespace-filter.test.ts"
+    estimatedHours: 1.5
+    priority: HIGH
+    dependencies: ["T2.3.1", "T2.3.2"]
+    acceptance:
+      - "Tests empty namespace array → all tools query"
+      - "Tests includeSubnamespaces=true → prefix matching"
+      - "Tests includeSubnamespaces=false → exact matching"
+      - "Tests 200-tool limit applied to legacy endpoint only"
+      - "Tests namespace endpoints have NO tool limit"
+      - "Tests prioritizeTools() order"
+      - "8+ tests total"
+    validation:
+      - "npm test -- mcp-server-namespace-filter.test.ts passes"
+      - "All priority and filtering logic covered"
+
+  # Deployment & Validation
+  - id: T2.4.1
+    title: "Deploy to agent-dev and validate functionality"
+    description: "Deploy tool-orchestrator to agent-dev context and run all validation tests"
+    file: "N/A (deployment task)"
+    estimatedHours: 2.0
+    priority: HIGH
+    dependencies: ["T2.1.3", "T2.2.3", "T2.3.3"]
+    acceptance:
+      - "agent-dev context provisioned"
+      - "tool-orchestrator deployed successfully"
+      - "Service startup confirmed (fleet.info)"
+      - "Logs show namespace filter messages"
+      - "Integration tests pass in agent-dev"
+      - "Manual validation script confirms tool counts"
+      - "Performance validation complete (< 500ms response)"
+    validation:
+      - "All success criteria met"
+      - "Zero regressions detected"
+      - "Performance targets achieved"
+
+  - id: T2.4.2
+    title: "Create verification report"
+    description: "Document all validation results, test outcomes, and performance metrics"
+    file: "planning/sprint-68-e9oklk/verification-report.md"
+    estimatedHours: 1.0
+    priority: HIGH
+    dependencies: ["T2.4.1"]
+    acceptance:
+      - "Test results summary (unit + integration)"
+      - "Performance validation results (SQL + MCP endpoints)"
+      - "Success criteria checklist"
+      - "Tool count verification per endpoint"
+      - "SQL EXPLAIN ANALYZE output"
+      - "Agent-dev deployment timeline"
+    validation:
+      - "All success criteria documented as passed"
+      - "Performance targets documented"
+
+  # Documentation
+  - id: T2.5.1
+    title: "Create retro document"
+    description: "Retrospective documenting what went well, what could improve, and action items"
+    file: "planning/sprint-68-e9oklk/retro.md"
+    estimatedHours: 0.5
+    priority: MEDIUM
+    dependencies: ["T2.4.2"]
+    acceptance:
+      - "What went well section"
+      - "What could be improved section"
+      - "Action items for Sprint 3"
+      - "Comparison to Sprint 67 outcomes"
+    validation:
+      - "Actionable insights captured"
+      - "Lessons applied to Sprint 3 planning"
+
+  - id: T2.5.2
+    title: "Create key learnings document"
+    description: "Document technical insights, patterns, and optimization techniques discovered"
+    file: "planning/sprint-68-e9oklk/key-learnings.md"
+    estimatedHours: 0.5
+    priority: MEDIUM
+    dependencies: ["T2.4.2"]
+    acceptance:
+      - "Technical insights from implementation"
+      - "Pattern reusability notes"
+      - "Performance optimization techniques"
+      - "Integration with Sprint 67 deliverables"
+    validation:
+      - "Key patterns documented for future sprints"
+      - "Performance lessons captured"
+
+  - id: T2.5.3
+    title: "Update CLAUDE.md with namespace routing pattern"
+    description: "Add Common Development Pattern entry for namespace-based MCP routing"
+    file: "CLAUDE.md"
+    estimatedHours: 0.5
+    priority: LOW
+    dependencies: ["T2.4.2"]
+    acceptance:
+      - "Pattern entry added to Common Development Patterns section"
+      - "Code examples for namespace routing"
+      - "Configuration examples"
+      - "Reference to documentation/guides/ for detailed guide"
+    validation:
+      - "Pattern is clear and actionable"
+      - "Examples are copy-pasteable"
+
+successCriteria:
+  functionality:
+    - criterion: "Wildcard route /mcp/* handles all namespace paths"
+      validation: "Integration test + manual curl test"
+      status: PENDING
+
+    - criterion: "/mcp/platform returns 220-240 tools"
+      validation: "Integration test + manual validation script"
+      status: PENDING
+
+    - criterion: "/mcp/domain returns 270-290 tools"
+      validation: "Integration test + manual validation script"
+      status: PENDING
+
+    - criterion: "/mcp/domain/creative returns 70-90 tools"
+      validation: "Integration test + manual validation script"
+      status: PENDING
+
+    - criterion: "/mcp (legacy) returns exactly 200 tools with prioritization"
+      validation: "Integration test + manual validation"
+      status: PENDING
+
+    - criterion: "Invalid namespace paths return 400 Bad Request"
+      validation: "Integration test + manual curl test"
+      status: PENDING
+
+  performance:
+    - criterion: "MCP tools/list response < 500ms for all endpoints"
+      validation: "Integration test + manual time curl"
+      status: PENDING
+
+    - criterion: "SQL array-overlap query < 50ms"
+      validation: "EXPLAIN ANALYZE in agent-dev"
+      status: PENDING
+
+    - criterion: "SQL array-prefix-match query < 100ms"
+      validation: "EXPLAIN ANALYZE in agent-dev"
+      status: PENDING
+
+    - criterion: "GIN index usage confirmed"
+      validation: "EXPLAIN ANALYZE shows Bitmap Index Scan"
+      status: PENDING
+
+  quality:
+    - criterion: "Zero regressions in existing llm-bot connections"
+      validation: "Legacy /mcp endpoint unchanged"
+      status: PENDING
+
+    - criterion: "Unit tests pass (25+ tests total)"
+      validation: "npm test passes"
+      status: PENDING
+
+    - criterion: "Integration tests pass (6+ tests)"
+      validation: "Integration tests in agent-dev"
+      status: PENDING
+
+    - criterion: "No duplicate tools within namespace endpoints"
+      validation: "Integration test verifies uniqueness"
+      status: PENDING
+
+risks:
+  - id: R2.1
+    description: "Wildcard route may conflict with existing /mcp handler"
+    mitigation: "Add wildcard route BEFORE explicit /mcp route in setup()"
+    likelihood: LOW
+    impact: MEDIUM
+
+  - id: R2.2
+    description: "Performance degradation with large namespace queries"
+    mitigation: "GIN indexes from Sprint 67 ensure <50ms query time"
+    likelihood: VERY_LOW
+    impact: LOW
+
+  - id: R2.3
+    description: "Legacy /mcp behavior inadvertently changed"
+    mitigation: "Integration test validates backward compatibility, explicit /mcp handler preserved"
+    likelihood: LOW
+    impact: HIGH
+
+  - id: R2.4
+    description: "Namespace path validation too strict or too lenient"
+    mitigation: "Pattern /^[a-z0-9\\-\\/]+$/ documented and tested"
+    likelihood: LOW
+    impact: LOW
+
+rollbackPlan:
+  - step: 1
+    action: "Revert code changes (git checkout HEAD -- <files>)"
+    validation: "Build succeeds"
+
+  - step: 2
+    action: "Remove test files"
+    validation: "No orphaned test files"
+
+  - step: 3
+    action: "Restart tool-orchestrator service"
+    validation: "Service starts successfully"
+
+  - step: 4
+    action: "Verify legacy /mcp endpoint works"
+    validation: "curl /mcp returns <= 200 tools"
+
+  - step: 5
+    action: "Monitor logs for errors"
+    validation: "No errors related to namespace routing"
+
+timeline:
+  estimatedDuration: "19 hours"
+  targetDuration: "14-15 hours (applying Sprint 67 learnings)"
+  bufferHours: 4
+  milestones:
+    - name: "Task 2.1 Complete"
+      tasks: ["T2.1.1", "T2.1.2", "T2.1.3", "T2.1.4"]
+      estimatedCompletion: "4 hours"
+
+    - name: "Task 2.2 Complete"
+      tasks: ["T2.2.1", "T2.2.2", "T2.2.3", "T2.2.4"]
+      estimatedCompletion: "9 hours (cumulative)"
+
+    - name: "Task 2.3 Complete"
+      tasks: ["T2.3.1", "T2.3.2", "T2.3.3"]
+      estimatedCompletion: "14 hours (cumulative)"
+
+    - name: "Deployment & Validation Complete"
+      tasks: ["T2.4.1", "T2.4.2"]
+      estimatedCompletion: "17 hours (cumulative)"
+
+    - name: "Documentation Complete"
+      tasks: ["T2.5.1", "T2.5.2", "T2.5.3"]
+      estimatedCompletion: "19 hours (cumulative)"
+
+dependencies:
+  external:
+    - dependency: "Sprint 67 deliverables (namespaces populated, GIN index created)"
+      status: COMPLETE
+      blocksStart: false
+
+    - dependency: "Agent-dev environment accessible"
+      status: AVAILABLE
+      blocksStart: false
+
+    - dependency: "DATABASE_URL for integration tests"
+      status: AVAILABLE
+      blocksStart: false
+
+  internal:
+    - dependency: "Task 2.1 complete before Task 2.3"
+      critical: true
+
+    - dependency: "All implementation tasks complete before deployment"
+      critical: true
+
+notes:
+  - "Apply Sprint 67 learnings: DocumentStore interface, unit tests first, agent-dev validation"
+  - "Prioritize unit tests over integration tests for fast feedback"
+  - "Use manual validation script alongside integration tests"
+  - "Deploy to agent-dev early to catch integration issues"
+  - "Performance validation MUST include SQL EXPLAIN ANALYZE"
+  - "Zero tolerance for regressions in legacy /mcp endpoint"
