@@ -8,12 +8,13 @@
 # To regenerate from scratch: Use the regenerate-sprint-index tool
 #
 # Generated: 2026-11-09T19:11:26.018Z
+# Updated: 2026-11-30T14:55:00.000Z (manual update - MCP tool unavailable)
 #
 
 version: "1.0"
-generatedAt: 2026-11-09T19:14:09.703Z
-totalSprints: 56
-activeSprints: 0
+generatedAt: 2026-11-30T14:55:00.000Z
+totalSprints: 57
+activeSprints: 1
 completedSprints: 56
 sprints:
   - id: sprint-1-9ih2e3
@@ -529,12 +530,21 @@ sprints:
     completedAt: 2026-11-09T20:15:00.000Z
     completionMode: normal
     worktreePath: .worktrees/sprint-56-rqadsk
+  - id: sprint-69-jgzfwu
+    title: Tool Lifecycle Architecture - Event-Driven Synchronization & Ownership Model
+    status: ready-for-handoff
+    owner: christophernavta
+    createdAt: 2026-11-30T13:49:01.832Z
+    manifestPath: planning/sprint-69-jgzfwu/sprint-manifest.yaml
+    branch: feature/sprint-69-jgzfwu-tool-lifecycle-architecture-ev
+    worktreePath: .worktrees/sprint-69-jgzfwu
 statistics:
   byStatus:
     planning: 0
     in-progress: 0
     validating: 0
     verifying: 0
+    ready-for-handoff: 1
     published: 0
     complete: 56
   byCompletionMode:
