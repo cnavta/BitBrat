@@ -108,3 +108,12 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Not done: migration 033 not applied to staging (applied during BL-010 after deploy-plan confirmation)
 
 **Note**: Main repo working tree shows modified `planning/sprint-index.yaml` and several older sprint manifests. These come from the sprint-index tooling, not from sprint-70 work; left untouched.
+
+### REQ-005 (continued): BL-001 + BL-002
+**Timestamp**: 2026-11-30T23:00:00Z
+- BL-012 committed: `cec9cf77`
+- BL-001: lifecycle topic constants, interfaces, `isBitLifecycleEventV1` guard (`src/types/events.ts`); topic registry entries (`architecture.yaml`); payload JSON Schema; topic-catalog section. 13 contract tests.
+- BL-002: manifest flags plus key constants; `env/local/global.yaml` defaults (false); architecture.yaml comments. 7 tests.
+- **BL-002 acceptance revised (safety)**: the approved criterion said to add the flags to `architecture.yaml` env lists. Every listed key is required (`Bit.ensureRequiredEnv` exits(1) when missing in persistence, scheduler, query-analyzer, disposition-service). Verified on staging (container env names only) that undeclared overlay keys reach containers, so the flags are delivered via env overlays instead. Same intent, no crash risk. A test asserts the flags are not required keys.
+- Validation: tsc clean; eslint clean; `brat config validate` valid; full jest 461 suites passed, 0 failed (4855 passed, 316 skipped, 42 todo)
+- **Finding (pre-existing, not fixed)**: `tools/brat/src/dev-mcp/agent-dev-e2e.test.ts` provisions real agent-dev contexts against the real repo root and leaves residue (`.brat/ephemeral-contexts.yaml` entry, `env/agent-dev-*`, compose file). A full `npx jest` run created `agent-dev-1796095565920-c3a58ba7`. Residue removed (no Docker resources were created). Likely contributes to the agent-dev confusion reported this session.

@@ -366,3 +366,126 @@ export const INTERNAL_CONTEXT_V1 = 'internal.context.v1';
 export const INTERNAL_CONTEXTUALIZATION_V1 = 'internal.contextualization.v1';
 export const INTERNAL_ANALYSIS_V1 = 'internal.analysis.v1';
 export const INTERNAL_REFLEX_V1 = 'internal.reflex.v1';
+
+// ---------------------------------------------------------------------------------------------
+// Sprint 70: Bit lifecycle events (event-driven tool discovery)
+// Architecture: planning/sprint-69-jgzfwu/technical-architecture.md §3.2
+// Plan/decisions: planning/sprint-70-5nkkqh/execution-plan.md (D2, D6, D8)
+//
+// Bit lifecycle events are plain JSON payloads (not Envelope v1 / InternalEventV2).
+// Producers: every Bit (base class), gated by feature flag `bit.lifecycle.events.enabled`.
+// Consumer: tool-orchestrator, gated by `tool.lifecycle.discovery.enabled`.
+// ---------------------------------------------------------------------------------------------
+
+/** Published once by a Bit after it starts listening (and after its MCP registration). */
+export const INTERNAL_BIT_STARTED_V1 = 'internal.bit.started.v1';
+/** Published once by a Bit at the start of graceful shutdown, before resources are released. */
+export const INTERNAL_BIT_STOPPED_V1 = 'internal.bit.stopped.v1';
+/**
+ * Reserved; NOT emitted in Sprint 70. A restarted container is a new process and cannot know it
+ * restarted, so tool-orchestrator detects restarts by comparing `instanceId` against bit_registry (D2).
+ */
+export const INTERNAL_BIT_RESTARTED_V1 = 'internal.bit.restarted.v1';
+/** Reserved for Sprint 71 heartbeat monitoring; NOT emitted in Sprint 70. */
+export const INTERNAL_BIT_HEARTBEAT_V1 = 'internal.bit.heartbeat.v1';
+
+export type BitLifecycleEventType = 'started' | 'restarted' | 'stopped' | 'heartbeat';
+export type BitCategory = 'platform' | 'domain';
+/** MCP exposure as advertised on the wire; 'none' means the Bit serves no MCP control plane. */
+export type BitMcpExposure = 'platform-only' | 'platform+domain' | 'none';
+
+/** Base shape shared by all Bit lifecycle events. */
+export interface BitLifecycleEventV1 {
+  v: '1';
+  eventType: BitLifecycleEventType;
+  /** `bit-<bitName>-<instanceId>-<eventType>`; stable per (process, eventType) for idempotent handling. */
+  correlationId: string;
+  /** Random UUID generated once per Bit process. Distinguishes restarts and stale events (D2, D6). */
+  instanceId: string;
+
+  bitName: string;              // Service name, e.g. 'llm-bot'
+  bitCategory: BitCategory;
+  bitProfile: string;           // 'core' | 'gateway' | 'llm' | 'mcp-server'
+  mcpExposure: BitMcpExposure;
+
+  // Service discovery
+  host: string;                 // e.g. 'llm-bot.bitbrat.local'
+  port: number;
+  /** Present only when MCP is enabled. Byte-identical to the internal.mcp.registration.v1 `url` (D8). */
+  mcpEndpoint?: string;
+  healthEndpoint: string;       // e.g. 'http://llm-bot:3000/healthz'
+
+  timestamp: string;            // ISO 8601
+  metadata?: {
+    reason?: string;
+    graceful?: boolean;
+    uptime?: number;
+    previousStatus?: string;
+    [key: string]: unknown;
+  };
+}
+
+export interface BitStartedEventV1 extends BitLifecycleEventV1 {
+  eventType: 'started';
+  /** Counts of MCP primitives this Bit serves; absent when mcpExposure is 'none'. */
+  mcpCapabilities?: {
+    tools: number;
+    resources: number;
+    prompts: number;
+  };
+}
+
+export interface BitStoppedEventV1 extends BitLifecycleEventV1 {
+  eventType: 'stopped';
+  metadata: {
+    reason: string;             // close() reason, e.g. 'manual', 'signal:SIGTERM', 'process-exit'
+    graceful: boolean;          // false when the reason indicates an error
+    uptime?: number;            // ms since start(), when known
+    [key: string]: unknown;
+  };
+}
+
+/** Reserved; not emitted in Sprint 70 (see INTERNAL_BIT_RESTARTED_V1). */
+export interface BitRestartedEventV1 extends BitLifecycleEventV1 {
+  eventType: 'restarted';
+  metadata: {
+    reason: string;
+    previousStatus: string;     // 'running' | 'degraded' | 'stopped'
+    [key: string]: unknown;
+  };
+}
+
+/** Reserved for Sprint 71; not emitted in Sprint 70 (see INTERNAL_BIT_HEARTBEAT_V1). */
+export interface BitHeartbeatEventV1 extends BitLifecycleEventV1 {
+  eventType: 'heartbeat';
+  metadata: {
+    uptime: number;
+    health: 'healthy' | 'degraded' | 'unhealthy';
+    toolCount: number;
+    [key: string]: unknown;
+  };
+}
+
+const BIT_LIFECYCLE_EVENT_TYPES: readonly BitLifecycleEventType[] = ['started', 'restarted', 'stopped', 'heartbeat'];
+const BIT_MCP_EXPOSURES: readonly BitMcpExposure[] = ['platform-only', 'platform+domain', 'none'];
+
+/**
+ * Runtime guard for inbound lifecycle payloads (delivery is at-least-once and producers may be
+ * older/newer builds). Checks the fields consumers rely on; unknown extra fields are allowed.
+ */
+export function isBitLifecycleEventV1(value: unknown): value is BitLifecycleEventV1 {
+  if (!value || typeof value !== 'object') return false;
+  const e = value as Record<string, unknown>;
+  const nonEmpty = (x: unknown) => typeof x === 'string' && x.length > 0;
+  return (
+    e.v === '1' &&
+    BIT_LIFECYCLE_EVENT_TYPES.includes(e.eventType as BitLifecycleEventType) &&
+    nonEmpty(e.bitName) &&
+    nonEmpty(e.instanceId) &&
+    nonEmpty(e.correlationId) &&
+    nonEmpty(e.timestamp) &&
+    BIT_MCP_EXPOSURES.includes(e.mcpExposure as BitMcpExposure) &&
+    (e.mcpEndpoint === undefined || nonEmpty(e.mcpEndpoint)) &&
+    typeof e.port === 'number'
+  );
+}

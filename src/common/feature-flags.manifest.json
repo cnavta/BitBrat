@@ -2,7 +2,7 @@
   "name": "bitbrat-feature-flags",
   "version": 1,
   "description": "Canonical feature flags manifest for BitBrat. This file documents the canonical keys, their environment variable synonyms (for backward compatibility), and default values used when envs are absent or malformed.",
-  "updated": "2025-09-25T18:57:00Z",
+  "updated": "2026-11-30T22:45:00Z",
   "flags": [
     {
       "key": "eventsub.sessions.enabled",
@@ -32,6 +32,18 @@
       "key": "llm.promptLogging.enabled",
       "description": "Enable logging of full prompt text and responses to Firestore for analysis.",
       "env": ["FF_LLM_PROMPT_LOGGING"],
+      "default": false
+    },
+    {
+      "key": "bit.lifecycle.events.enabled",
+      "description": "Sprint 70: Bits publish internal.bit.started.v1 / internal.bit.stopped.v1 lifecycle events (event-driven tool discovery). Deliver via env overlay; do NOT list in architecture.yaml env (that makes it required).",
+      "env": ["ENABLE_BIT_LIFECYCLE_EVENTS"],
+      "default": false
+    },
+    {
+      "key": "tool.lifecycle.discovery.enabled",
+      "description": "Sprint 70: tool-orchestrator consumes Bit lifecycle events to discover tools on start and deprecate them on stop. Runs alongside internal.mcp.registration.v1.",
+      "env": ["ENABLE_LIFECYCLE_TOOL_DISCOVERY"],
       "default": false
     }
   ]

@@ -457,6 +457,20 @@ messaging:
       consumers:
         - persistence
       schema: documentation/schemas/envelope.v1.json
+    # Sprint 70: Bit lifecycle events (event-driven tool discovery). Plain JSON, not Envelope v1.
+    # Producers gated by bit.lifecycle.events.enabled; consumer gated by tool.lifecycle.discovery.enabled.
+    internal.bit.started.v1:
+      producers:
+        - any-service
+      consumers:
+        - tool-orchestrator
+      schema: documentation/schemas/bit-lifecycle-event.v1.json
+    internal.bit.stopped.v1:
+      producers:
+        - any-service
+      consumers:
+        - tool-orchestrator
+      schema: documentation/schemas/bit-lifecycle-event.v1.json
 conventions:
   intent: >
     Configuration follows hierarchical resolution (env var > .secure/.env > yaml > defaults) with strict separation
@@ -528,6 +542,9 @@ defaults:
         - internal.finalize.v1
     security:
       allowUnauthenticated: true
+    # NOTE: every key listed under env: is REQUIRED (Bit.ensureRequiredEnv exits if missing).
+    # Optional feature flags such as ENABLE_BIT_LIFECYCLE_EVENTS (Sprint 70, manifest key
+    # bit.lifecycle.events.enabled, default false) are delivered via env/<context>/global.yaml instead.
     env:
       - LOG_LEVEL
       - MESSAGE_BUS_DRIVER
@@ -1082,6 +1099,9 @@ services:
       - DATABASE_URL
       - POSTGRES_POOL_SIZE  # Sprint 66: Increased pool size needed for concurrent tool registration (505 tools)
       - MCP_MAX_TOOLS_LIST  # Sprint 66: Max tools to expose via MCP tools/list (default: 200, prevents SSE write buffer overflow)
+      # Sprint 70: ENABLE_LIFECYCLE_TOOL_DISCOVERY (manifest tool.lifecycle.discovery.enabled, default false) is an
+      # optional flag delivered via env/<context>/tool-orchestrator.yaml or global.yaml; intentionally not listed here
+      # because listed keys are required.
 executionContexts:
   local:
     description: Local Docker development environment

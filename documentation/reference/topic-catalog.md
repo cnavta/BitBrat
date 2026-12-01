@@ -16,6 +16,8 @@ Complete reference for all internal message bus topics in the BitBrat platform. 
 | `internal.state.mutation.v1` | State-change commands | disposition-service | state-engine | Reaction |
 | `internal.persistence.snapshot.v1` | Event snapshots for storage | ingress-egress, api-gateway | persistence | Persist |
 | `internal.deadletter.v1` | Unrecoverable failures | any-service | persistence | Error Handling |
+| `internal.bit.started.v1` | Bit finished startup (tool discovery trigger) | any Bit | tool-orchestrator | Platform Lifecycle |
+| `internal.bit.stopped.v1` | Bit began graceful shutdown (tool deprecation trigger) | any Bit | tool-orchestrator | Platform Lifecycle |
 
 ## Topic Naming Conventions
 
@@ -658,6 +660,43 @@ docker exec bitbrat-postgres-1 psql -U bitbrat -d bitbrat -c \
 - Each api-gateway instance manages its own WebSocket connections
 - Responses must be routed to the correct instance via `{instanceId}` suffix
 - Instance ID resolution: `K_REVISION` || `SERVICE_INSTANCE_ID` || `HOSTNAME`
+
+---
+
+## Platform Lifecycle Topics
+
+Bit lifecycle events drive event-driven tool discovery (Sprint 70). They are **plain JSON payloads, not Envelope v1**. Schema: `documentation/schemas/bit-lifecycle-event.v1.json`; TypeScript: `BitLifecycleEventV1` in `src/types/events.ts`.
+
+| Feature flag (manifest key) | Env var | Default | Effect |
+|---|---|---|---|
+| `bit.lifecycle.events.enabled` | `ENABLE_BIT_LIFECYCLE_EVENTS` | `false` | Bits publish started/stopped |
+| `tool.lifecycle.discovery.enabled` | `ENABLE_LIFECYCLE_TOOL_DISCOVERY` | `false` | tool-orchestrator consumes them |
+
+**Common payload fields**: `v` ("1"), `eventType`, `correlationId` (`bit-<bitName>-<instanceId>-<eventType>`), `instanceId` (UUID per process), `bitName`, `bitCategory`, `bitProfile`, `mcpExposure` (`platform-only` | `platform+domain` | `none`), `host`, `port`, `mcpEndpoint` (MCP-enabled Bits only; identical to the `internal.mcp.registration.v1` url), `healthEndpoint`, `timestamp`.
+
+### internal.bit.started.v1
+
+**Purpose**: Announces that a Bit finished startup and is listening.
+
+**Producers**: every Bit, via the `Bit` base class, once per process after `listen` and after `internal.mcp.registration.v1`.
+
+**Consumers**: `tool-orchestrator`. Records the Bit in `bit_registry`, triggers tool discovery, detects restarts (same `bitName`, new `instanceId`), and reactivates the Bit's deprecated tools. Ignores events from itself (circular-import guard).
+
+**Extra fields**: `mcpCapabilities` (`tools`, `resources`, `prompts` counts).
+
+---
+
+### internal.bit.stopped.v1
+
+**Purpose**: Announces that a Bit began graceful shutdown (SIGTERM/SIGINT/`close()`).
+
+**Producers**: every Bit, via the `Bit` base class, as the first step of `close()` before resources are released. Not sent on crashes (Sprint 71 heartbeats cover those).
+
+**Consumers**: `tool-orchestrator`. Marks the Bit's tools `deprecated` (never deletes them) and the Bit `stopped`. Ignores stale events whose `instanceId` doesn't match the Bit's current instance.
+
+**Extra fields**: `metadata.reason`, `metadata.graceful`, `metadata.uptime`.
+
+**Reserved (not emitted in Sprint 70)**: `internal.bit.restarted.v1` (restarts are detected by tool-orchestrator), `internal.bit.heartbeat.v1` (Sprint 71).
 
 ---
 

@@ -150,3 +150,9 @@ RAG_CONTEXT_TIMEOUT_MS: 5000
 DEBUG_USERS_SLACK: ""  # Add your Slack User IDs here (comma-separated)
 DEBUG_USERS_TWITCH: ""  # Add your Twitch usernames here (comma-separated)
 DEBUG_USERS_DISCORD: ""  # Add your Discord User IDs here (comma-separated)
+
+# Sprint 70: Event-driven tool discovery (feature flags; see src/common/feature-flags.manifest.json)
+# Bits publish internal.bit.started.v1 / internal.bit.stopped.v1 (manifest: bit.lifecycle.events.enabled)
+ENABLE_BIT_LIFECYCLE_EVENTS: false
+# tool-orchestrator consumes lifecycle events (manifest: tool.lifecycle.discovery.enabled)
+ENABLE_LIFECYCLE_TOOL_DISCOVERY: false

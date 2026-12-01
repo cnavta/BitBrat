@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-70-5nkkqh-backlog
-  updated_at: 2026-11-30T22:30:00Z
+  updated_at: 2026-11-30T23:00:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   source_plan: planning/sprint-70-5nkkqh/execution-plan.md
@@ -19,7 +19,7 @@ items:
   - id: BL-001
     title: Define Bit lifecycle event schemas, topic constants, and topic registry entries
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "2-3"
@@ -33,8 +33,20 @@ items:
       - architecture.yaml topics section declares internal.bit.started.v1 and internal.bit.stopped.v1 (producers any-service, consumer tool-orchestrator)
       - documentation/reference/topic-catalog.md documents both topics with payload fields
       - npm run build succeeds
-    evidence: []
-    updated_at: 2026-11-30T19:45:00Z
+    evidence:
+      - file: src/types/events.ts
+        description: INTERNAL_BIT_{STARTED,STOPPED,RESTARTED,HEARTBEAT}_V1; BitLifecycleEventV1 + Started/Stopped/Restarted/Heartbeat interfaces (instanceId, correlationId additive); reserved types documented as not emitted; isBitLifecycleEventV1 runtime guard
+      - file: src/types/__tests__/bit-lifecycle-events.test.ts
+        description: 13 tests (topic names, valid started/stopped, 10 rejection cases)
+      - file: architecture.yaml
+        description: topics registry entries internal.bit.started.v1 / internal.bit.stopped.v1 (producers any-service, consumer tool-orchestrator); brat config validate passes
+      - file: documentation/schemas/bit-lifecycle-event.v1.json
+        description: JSON Schema for the plain-JSON lifecycle payload
+      - file: documentation/reference/topic-catalog.md
+        description: Quick Reference rows + Platform Lifecycle Topics section with payload fields and flags
+      - check: npx tsc --noEmit; eslint; full jest
+        result: clean; clean; 461 suites passed, 0 failed (4855 passed)
+    updated_at: 2026-11-30T23:00:00Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -46,11 +58,21 @@ items:
         to: todo
         reason: Human approved execution plan and backlog (approval pending -> approved)
         turn_id: REQ-004
+      - at: 2026-11-30T22:40:00Z
+        from: todo
+        to: in-progress
+        reason: Next in working order; no unmet dependencies; committed together (small, related)
+        turn_id: REQ-005
+      - at: 2026-11-30T23:00:00Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified; evidence recorded
+        turn_id: REQ-005
 
   - id: BL-002
     title: Add lifecycle feature flags to manifest and plumb env vars through architecture.yaml
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "1"
@@ -61,10 +83,25 @@ items:
       - feature-flags.manifest.json contains bit.lifecycle.events.enabled (env ENABLE_BIT_LIFECYCLE_EVENTS, default false)
       - feature-flags.manifest.json contains tool.lifecycle.discovery.enabled (env ENABLE_LIFECYCLE_TOOL_DISCOVERY, default false)
       - features.enabled() returns false for both keys when env unset and true when env is 'true' (unit test)
-      - architecture.yaml defaults.services.env includes ENABLE_BIT_LIFECYCLE_EVENTS; tool-orchestrator env includes ENABLE_LIFECYCLE_TOOL_DISCOVERY
+      - Flags are delivered via env overlays, NOT architecture.yaml env lists (listed keys are required; Bit.ensureRequiredEnv exits when missing). env/local/global.yaml sets both to false; architecture.yaml documents this in comments; a unit test asserts neither flag is a required key
+      - Staging overlay values are set during BL-010 under the confirmed deploy plan (absent = false)
       - Existing architecture/config validation tests pass
-    evidence: []
-    updated_at: 2026-11-30T19:45:00Z
+    evidence:
+      - file: src/common/feature-flags.manifest.json
+        description: bit.lifecycle.events.enabled (ENABLE_BIT_LIFECYCLE_EVENTS) and tool.lifecycle.discovery.enabled (ENABLE_LIFECYCLE_TOOL_DISCOVERY), both default false
+      - file: src/common/feature-flags.ts
+        description: FF_BIT_LIFECYCLE_EVENTS / FF_TOOL_LIFECYCLE_DISCOVERY key constants
+      - file: env/local/global.yaml
+        description: both flags explicitly false with comments
+      - file: architecture.yaml
+        description: comments explaining overlay delivery (listed env keys are required); no env list changes
+      - file: src/common/__tests__/feature-flags-lifecycle.test.ts
+        description: 7 tests incl. defaults, env parsing, runtime override, and assertion that neither flag is a required key for 6 services
+      - check: staging container env inspection (names only)
+        result: undeclared overlay keys (e.g. PERSISTENCE_DRIVER, NODE_ENV) reach containers, so overlay delivery works
+      - check: brat config validate; full jest
+        result: valid; 461 suites passed, 0 failed
+    updated_at: 2026-11-30T23:00:00Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -76,6 +113,21 @@ items:
         to: todo
         reason: Human approved execution plan and backlog (approval pending -> approved)
         turn_id: REQ-004
+      - at: 2026-11-30T22:40:00Z
+        from: todo
+        to: in-progress
+        reason: Next in working order; no unmet dependencies; committed together (small, related)
+        turn_id: REQ-005
+      - at: 2026-11-30T22:50:00Z
+        from: in-progress
+        to: in-progress
+        reason: "Material revision - acceptance changed from adding flags to architecture.yaml env lists to env-overlay delivery. Listing makes keys required and would make persistence, scheduler, query-analyzer, and disposition-service exit(1) where unset. Verified on staging that undeclared overlay keys reach containers. Same intent, no crash risk."
+        turn_id: REQ-005
+      - at: 2026-11-30T23:00:00Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified; evidence recorded
+        turn_id: REQ-005
 
   - id: BL-003
     title: Publish bit.started.v1 and bit.stopped.v1 from the Bit base class (flag-gated, fail-open)
