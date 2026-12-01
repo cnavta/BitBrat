@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-70-5nkkqh-backlog
-  updated_at: 2026-12-01T01:30:00Z
+  updated_at: 2026-12-01T02:00:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   source_plan: planning/sprint-70-5nkkqh/execution-plan.md
@@ -415,7 +415,7 @@ items:
   - id: BL-008
     title: Document lifecycle discovery, feature flags, testing, and rollback
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "2-3"
@@ -426,8 +426,12 @@ items:
       - documentation/guides/tool-orchestrator.md has a Bit Lifecycle Discovery section covering event flow, flags, bit_registry schema, restart/stale-stop semantics, and rollback
       - planning/sprint-70-5nkkqh/README.md summarizes deliverables, flag configuration, test procedure, and rollback
       - Docs record deviations D1-D8 and Sprint 71 follow-ups (heartbeat, tool events, nested merge semantics)
-    evidence: []
-    updated_at: 2026-11-30T19:45:00Z
+    evidence:
+      - file: documentation/guides/tool-orchestrator.md
+        description: New "Tool Discovery & Bit Lifecycle" section (TOC entry) - discovery paths, flags and overlay delivery warning, prerequisite migrations, started/stopped outcome tables, ordering/idempotency, MCP auth, data model, log keys, enable/rollback, known limitations
+      - file: planning/sprint-70-5nkkqh/README.md
+        description: Deliverables, flags, deviation table (D1-D8, BL-002, BL-007, BL-010), testing layers, rollback, follow-ups
+    updated_at: 2026-12-01T02:00:00Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -444,11 +448,21 @@ items:
         to: todo
         reason: Human approved execution plan and backlog (approval pending -> approved)
         turn_id: REQ-004
+      - at: 2026-12-01T01:35:00Z
+        from: todo
+        to: in-progress
+        reason: Dependency BL-007 done
+        turn_id: REQ-006
+      - at: 2026-12-01T02:00:00Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified
+        turn_id: REQ-006
 
   - id: BL-009
     title: Create executable validate_deliverable.sh for Sprint 70
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "1"
@@ -459,8 +473,12 @@ items:
       - Script runs npm run build, lint on changed files, and targeted plus full Jest suites
       - Script greps events.ts and manifest for required constants/flags and exits non-zero on any failure
       - Script passes locally; output captured as evidence
-    evidence: []
-    updated_at: 2026-11-30T19:45:00Z
+    evidence:
+      - file: planning/sprint-70-5nkkqh/validate_deliverable.sh
+        description: Artifacts, contracts (constants, guard, manifest flags, topics, catalog, guide, flags-not-required, schema JSON, backlog), build, brat config validate, ESLint on sprint files, targeted suites, full jest (skippable with --quick); exits non-zero on failure; read-only
+      - check: planning/sprint-70-5nkkqh/validate_deliverable.sh (full)
+        result: "Passed 27, Failed 0, Warnings 1 (agent-dev e2e test residue from its own jest run; pre-existing issue)"
+    updated_at: 2026-12-01T02:00:00Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -472,6 +490,16 @@ items:
         to: todo
         reason: Human approved execution plan and backlog (approval pending -> approved)
         turn_id: REQ-004
+      - at: 2026-12-01T02:00:00Z
+        from: todo
+        to: in-progress
+        reason: Dependency BL-007 done
+        turn_id: REQ-006
+      - at: 2026-12-01T02:00:00Z
+        from: in-progress
+        to: done
+        reason: Script passes locally; output captured
+        turn_id: REQ-006
 
   - id: BL-010
     title: Run end-to-end lifecycle validation in the staging context
