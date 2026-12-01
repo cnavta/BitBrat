@@ -1398,6 +1398,15 @@ Returns composition metadata (id, name, version, contentHash).`,
   }
 
   /**
+   * Tools offered to MCP clients (tools/list): status `active` only. Deprecated tools (for
+   * example a stopped Bit's, Sprint 70) and disabled tools stay in the registry and in
+   * `tool.list`, but are not offered to clients such as llm-bot.
+   */
+  private servableTools(tools: ToolRegistryDocument[]): ToolRegistryDocument[] {
+    return tools.filter((tool) => tool.status === 'active');
+  }
+
+  /**
    * Clean inputSchema to conform to MCP protocol requirements.
    *
    * Sprint 61: MCP SDK v2.0 enforces strict schema validation.
@@ -1455,9 +1464,9 @@ Returns composition metadata (id, name, version, contentHash).`,
       const logger = this.getLogger();
       const baseThis = this as any; // Access private members from base class
 
-      // Load ALL tools from PostgreSQL registry (not just admin tools)
+      // Load all ACTIVE tools from the PostgreSQL registry cache (not just admin tools)
       // CRITICAL: This must include tools from all registered MCP servers and Bits
-      const allTools = this.getAllToolsFromRegistry();
+      const allTools = this.servableTools(this.getAllToolsFromRegistry());
 
       // Sprint 66 FIX: Limit tools/list response to prevent SSE write buffer overflow
       // Problem: Returning all 504 tools causes EINVAL (write buffer exceeded) and service crash
@@ -1871,8 +1880,8 @@ Returns composition metadata (id, name, version, contentHash).`,
     let tools: ToolRegistryDocument[];
 
     if (namespaces.length === 0) {
-      // No namespaces = all tools (legacy /mcp endpoint)
-      tools = this.getAllToolsFromRegistry();
+      // No namespaces = all active tools (legacy /mcp endpoint)
+      tools = this.servableTools(this.getAllToolsFromRegistry());
 
       // Apply MCP_MAX_TOOLS_LIST limit for legacy endpoint only
       const maxTools = parseInt(process.env.MCP_MAX_TOOLS_LIST || '200', 10);
@@ -1892,14 +1901,14 @@ Returns composition metadata (id, name, version, contentHash).`,
       if (!this.toolRegistry) {
         throw new Error('ToolRegistry not initialized');
       }
-      tools = await this.toolRegistry.queryToolsByNamespacePrefix(namespaces);
+      tools = this.servableTools(await this.toolRegistry.queryToolsByNamespacePrefix(namespaces));
 
     } else {
       // Exact matching (specific namespaces only)
       if (!this.toolRegistry) {
         throw new Error('ToolRegistry not initialized');
       }
-      tools = await this.toolRegistry.queryToolsByNamespaces(namespaces);
+      tools = this.servableTools(await this.toolRegistry.queryToolsByNamespaces(namespaces));
     }
 
     logger.info('mcp_server.namespace_filter', {
