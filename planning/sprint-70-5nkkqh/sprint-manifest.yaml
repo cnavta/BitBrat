@@ -1,0 +1,12 @@
+id: sprint-70-5nkkqh
+title: "Sprint 70: Event-Driven Tool Discovery Foundation"
+goal: Establish event-driven synchronization between Bits and tool-orchestrator
+  with lifecycle events (bit.started.v1, bit.stopped.v1), eliminating
+  dual-registration complexity. Includes circular import prevention and feature
+  flags for gradual rollout.
+owner: christophernavta
+createdAt: 2026-11-30T18:28:25.584Z
+status: in-progress
+links:
+  branch: feature/sprint-70-5nkkqh-sprint-70-event-driven-tool-di
+notes: Sprint initialized via MCP start-sprint tool

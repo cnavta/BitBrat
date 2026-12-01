@@ -1,0 +1,401 @@
+meta:
+  backlog_id: sprint-70-5nkkqh-backlog
+  updated_at: 2026-11-30T19:45:00Z
+  status_values: [todo, in-progress, blocked, done, deferred, cancelled]
+  approval_values: [not-required, pending, approved]
+  source_plan: planning/sprint-70-5nkkqh/execution-plan.md
+  estimate_hours: "25-40"
+
+sprint:
+  id: sprint-70-5nkkqh
+  goal: Establish event-driven synchronization between Bits and tool-orchestrator
+    with lifecycle events (bit.started.v1, bit.stopped.v1), eliminating
+    dual-registration complexity. Includes circular import prevention and feature
+    flags for gradual rollout.
+  status: in-progress
+  wip_limit: 1
+
+items:
+  - id: BL-001
+    title: Define Bit lifecycle event schemas, topic constants, and topic registry entries
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [IP Sprint 70 Task 1, TA §3.1-3.2, Execution Plan D2]
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - src/types/events.ts exports INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, INTERNAL_BIT_RESTARTED_V1, INTERNAL_BIT_HEARTBEAT_V1 with values internal.bit.<verb>.v1
+      - src/types/events.ts exports BitLifecycleEventV1, BitStartedEventV1, BitStoppedEventV1, BitRestartedEventV1, BitHeartbeatEventV1 matching TA §3.2 plus additive instanceId and correlationId fields
+      - BitRestartedEventV1/BitHeartbeatEventV1 carry a doc comment stating they are defined but not emitted in Sprint 70
+      - architecture.yaml topics section declares internal.bit.started.v1 and internal.bit.stopped.v1 (producers any-service, consumer tool-orchestrator)
+      - documentation/reference/topic-catalog.md documents both topics with payload fields
+      - npm run build succeeds
+    evidence: []
+    updated_at: 2026-11-30T19:45:00Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created from Sprint 69 implementation plan
+        turn_id: REQ-002
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+
+  - id: BL-002
+    title: Add lifecycle feature flags to manifest and plumb env vars through architecture.yaml
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "1"
+    plan_ref: [IP Rollout Phase 1, coherence-analysis §6, TA App. B]
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - feature-flags.manifest.json contains bit.lifecycle.events.enabled (env ENABLE_BIT_LIFECYCLE_EVENTS, default false)
+      - feature-flags.manifest.json contains tool.lifecycle.discovery.enabled (env ENABLE_LIFECYCLE_TOOL_DISCOVERY, default false)
+      - features.enabled() returns false for both keys when env unset and true when env is 'true' (unit test)
+      - architecture.yaml defaults.services.env includes ENABLE_BIT_LIFECYCLE_EVENTS; tool-orchestrator env includes ENABLE_LIFECYCLE_TOOL_DISCOVERY
+      - Existing architecture/config validation tests pass
+    evidence: []
+    updated_at: 2026-11-30T19:45:00Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created from Sprint 69 implementation plan
+        turn_id: REQ-002
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+
+  - id: BL-003
+    title: Publish bit.started.v1 and bit.stopped.v1 from the Bit base class (flag-gated, fail-open)
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "4-7"
+    plan_ref: [IP Sprint 70 Task 2, TA §4.1, Execution Plan D2 D8]
+    dependencies: [BL-001, BL-002]
+    blocked_reason: null
+    acceptance:
+      - With flag off, start() and close() publish no lifecycle events (unit test)
+      - With flag on, start() publishes exactly one bit.started.v1 after listen and after publishRegistration()
+      - Payload includes bitName, bitCategory, bitProfile, mcpExposure, host, port, healthEndpoint, instanceId, correlationId, timestamp, and mcpCapabilities counts when MCP enabled
+      - mcpEndpoint is produced by a shared helper and is byte-identical to the publishRegistration() url (unit test)
+      - close() publishes exactly one bit.stopped.v1 with metadata.reason and metadata.graceful, as the first step before shutdown hooks/resources; repeated close() publishes nothing further
+      - Publisher errors are caught and logged as bit_lifecycle.event_publish_failed; start()/close() still complete (unit test)
+      - Publishing uses createMessagePublisher with busPrefix (same mechanism as publishRegistration)
+      - Existing base-server test suites pass unchanged
+    evidence: []
+    updated_at: 2026-11-30T19:45:00Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created from Sprint 69 implementation plan
+        turn_id: REQ-002
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+
+  - id: BL-004
+    title: Prevent tool-orchestrator circular self-import on both registration paths
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "1-2"
+    plan_ref: [IP Sprint 70 Task 3, TA §6.1, Execution Plan D4]
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - handleMcpRegistration ignores payload.name === this.serviceName and logs bit_lifecycle.skipping_self (warn)
+      - Lifecycle handlers ignore events where bitName === this.serviceName
+      - Guard is unconditional (not flag-gated) for the old path
+      - Unit tests cover self-skip on both paths and confirm non-self events still processed
+    evidence: []
+    updated_at: 2026-11-30T19:45:00Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created; scope extended to old path per D4
+        turn_id: REQ-002
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+
+  - id: BL-005
+    title: Handle bit.started.v1 in tool-orchestrator (bit_registry, discovery via RegistryWatcher, restart detection, reactivation)
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "5-8"
+    plan_ref: [IP Sprint 70 Task 4, TA §6.1 App. A.2, Execution Plan D1 D2 D3 D7]
+    dependencies: [BL-003, BL-004, BL-012]
+    blocked_reason: null
+    acceptance:
+      - Subscription to internal.bit.started.v1 (queue tool-orchestrator) is created only when tool.lifecycle.discovery.enabled is true
+      - Handler upserts bit_registry/<bitName> via IDocumentStore with status active, instanceId, endpoints, startedAt
+      - Handler upserts McpServerDocument (discoverySource internal.bit.started.v1) so RegistryWatcher performs discovery; no direct connectServer call
+      - Events with mcpExposure none or no mcpEndpoint update bit_registry only
+      - Existing bit_registry record with different instanceId logs bit_lifecycle.restart_detected
+      - Tools with sourceMetadata.mcpServer.name == bitName and status deprecated are found via a server-side nested-path query (BL-012) and set back to active via ToolRegistry.updateTool
+      - Handler is idempotent under redelivery (same instanceId twice yields same state) and always acks; errors logged, never thrown past ack
+      - Unit tests with mocked store/registry cover all of the above
+    evidence: []
+    updated_at: 2026-11-30T19:45:00Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created from Sprint 69 implementation plan
+        turn_id: REQ-002
+      - at: 2026-11-30T19:30:00Z
+        from: todo
+        to: todo
+        reason: Material revision - origin query uses BL-012 nested-path support instead of in-memory filter (D7 revised)
+        turn_id: REQ-003
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+
+  - id: BL-006
+    title: Handle bit.stopped.v1 in tool-orchestrator (deprecate tools, stale-stop guard, watcher disconnect)
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "4-6"
+    plan_ref: [IP Sprint 70 Task 4, TA §6.1, Execution Plan D1 D5 D6 D7]
+    dependencies: [BL-005, BL-012]
+    blocked_reason: null
+    acceptance:
+      - Subscription to internal.bit.stopped.v1 is created only when tool.lifecycle.discovery.enabled is true
+      - Event whose instanceId differs from bit_registry instanceId is ignored and logged as bit_lifecycle.stale_stop_ignored
+      - Matching event sets bit_registry status stopped with stoppedAt
+      - All tools whose sourceMetadata.mcpServer.name equals bitName (selected via server-side nested-path query, BL-012) are updated to status deprecated; tools of other Bits untouched; no tools deleted
+      - McpServerDocument for the Bit is set to inactive so RegistryWatcher disconnects
+      - Orchestrator ToolRegistry adapter implements no-op unregisterTool/unregisterResource; disconnectServer no longer throws TypeError (unit test)
+      - In-memory tool cache refreshed after deprecation
+      - Unit tests cover matching stop, stale stop, unknown Bit, and other-Bit isolation
+    evidence: []
+    updated_at: 2026-11-30T19:45:00Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created from Sprint 69 implementation plan
+        turn_id: REQ-002
+      - at: 2026-11-30T19:30:00Z
+        from: todo
+        to: todo
+        reason: Material revision - origin query uses BL-012 nested-path support instead of in-memory filter (D7 revised)
+        turn_id: REQ-003
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+
+  - id: BL-007
+    title: Verify backward compatibility and dual-path parity with internal.mcp.registration.v1
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [IP Sprint 70 Task 5, TA §11.2, Execution Plan D3 D8]
+    dependencies: [BL-006]
+    blocked_reason: null
+    acceptance:
+      - publishRegistration() remains unchanged and is still called on start regardless of flags
+      - With both flags off, full npm test passes with no modifications to pre-existing tests (except D4 self-guard additions)
+      - Test proves mcp.registration.v1 and bit.started.v1 for the same Bit converge on one McpServerDocument with identical url (no flapping)
+      - Test proves no duplicate tool IDs are created when both paths fire in either order
+    evidence: []
+    updated_at: 2026-11-30T19:45:00Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created from Sprint 69 implementation plan
+        turn_id: REQ-002
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+
+  - id: BL-008
+    title: Document lifecycle discovery, feature flags, testing, and rollback
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [IP Sprint 70 Task 6]
+    dependencies: [BL-007]
+    blocked_reason: null
+    acceptance:
+      - documentation/guides/tool-orchestrator.md has a Bit Lifecycle Discovery section covering event flow, flags, bit_registry schema, restart/stale-stop semantics, and rollback
+      - planning/sprint-70-5nkkqh/README.md summarizes deliverables, flag configuration, test procedure, and rollback
+      - Docs record deviations D1-D8 and Sprint 71 follow-ups (heartbeat, tool events, nested merge semantics)
+    evidence: []
+    updated_at: 2026-11-30T19:45:00Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created from Sprint 69 implementation plan
+        turn_id: REQ-002
+      - at: 2026-11-30T19:30:00Z
+        from: todo
+        to: todo
+        reason: Material revision - follow-up list updated
+        turn_id: REQ-003
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+
+  - id: BL-009
+    title: Create executable validate_deliverable.sh for Sprint 70
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "1"
+    plan_ref: [AGENTS.md §2.6]
+    dependencies: [BL-007]
+    blocked_reason: null
+    acceptance:
+      - Script runs npm run build, lint on changed files, and targeted plus full Jest suites
+      - Script greps events.ts and manifest for required constants/flags and exits non-zero on any failure
+      - Script passes locally; output captured as evidence
+    evidence: []
+    updated_at: 2026-11-30T19:45:00Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created per sprint protocol
+        turn_id: REQ-002
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+
+  - id: BL-010
+    title: Run end-to-end lifecycle validation in agent-dev context
+    priority: P0
+    status: todo
+    approval: approved
+    owner: partnership
+    estimate_hours: "4-8"
+    plan_ref: [IP Sprint 70 Task 7, Execution Plan §8]
+    dependencies: [BL-008, BL-009]
+    blocked_reason: null
+    acceptance:
+      - Context agent-dev-sprint-70-validation provisioned and full stack deployed with both flags true
+      - Scenario 1 fresh deploy - utility, reflex, scheduler tools active and 3 bit_registry docs present
+      - Scenario 2 restart - restart_detected logged, tools active, no duplicate tool IDs
+      - Scenario 3 stop (docker stop/SIGTERM) - stopped Bit tools deprecated and still present; other Bits unaffected
+      - Scenario 4 circular import - skipping_self logged after tool-orchestrator restart; zero mcp:tool-orchestrator/* rows
+      - Scenario 5 parity - per-Bit tool counts equal across old and new paths; zero new duplicate canonical names
+      - Scenario 6 flags off - no lifecycle events observed; registration path still discovers tools
+      - Evidence (log excerpts, db_query results) recorded in verification-report.md; context destroyed afterward
+    evidence: []
+    updated_at: 2026-11-30T19:45:00Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created from Sprint 69 implementation plan
+        turn_id: REQ-002
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+
+  - id: BL-011
+    title: Complete sprint closeout artifacts and handoff
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "1-2"
+    plan_ref: [AGENTS.md §2.7-2.8]
+    dependencies: [BL-010]
+    blocked_reason: null
+    acceptance:
+      - verification-report.md reconciles every backlog item against implementation
+      - retro.md and key-learnings.md written from templates
+      - publication.yaml and sprint-manifest.yaml updated; branch pushed per execution plan §10
+      - request-log.md records all sprint turns, commits, and validation evidence
+    evidence: []
+    updated_at: 2026-11-30T19:45:00Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created per sprint protocol
+        turn_id: REQ-002
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+
+  - id: BL-012
+    title: Add nested-path query support to DocumentStore (PostgreSQL) with field validation and origin index
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "3-5"
+    plan_ref: [Execution Plan D7 (revised), REQ-003]
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - QueryFilter.field JSDoc documents dot-path semantics (a.b.c = nested path); interface signature unchanged
+      - PostgresDocumentStore compiles dotted fields to data #>> '{a,b,c}' (text) / data #> '{a,b,c}' (jsonb) for all 11 operators, orderBy, and vector field
+      - Single-segment fields emit byte-identical SQL to the pre-change baseline for every operator (snapshot test)
+      - Every field segment validated against ^[A-Za-z0-9_]+$; invalid fields (quotes, semicolons, empty segments) throw before any SQL executes
+      - Existing postgres-store.test.ts and array-operators.test.ts pass unchanged; full npm test passes
+      - user-repo searchUsers({ username }) compiles to a nested-path filter (unit test)
+      - Live platform_tool_registry schema confirmed in agent-dev; migration 033 adds CREATE INDEX IF NOT EXISTS on (data #>> '{sourceMetadata,mcpServer,name}')
+      - Nested-path == query verified against real PostgreSQL in agent-dev (evidence recorded)
+    evidence: []
+    updated_at: 2026-11-30T19:45:00Z
+    history:
+      - at: 2026-11-30T19:30:00Z
+        from: null
+        to: todo
+        reason: Human approved including DocumentStore nested-path filtering in Sprint 70; replaces in-memory origin filter (D7)
+        turn_id: REQ-003
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
