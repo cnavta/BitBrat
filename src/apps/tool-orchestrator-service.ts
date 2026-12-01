@@ -320,12 +320,7 @@ export class ToolOrchestratorServer extends Bit {
       this.getLogger().info('tool_orchestrator.registry_watcher_started');
 
       // Sprint 65: Subscribe to MCP registration events
-      await this.onMessage({
-        destination: INTERNAL_MCP_REGISTRATION_V1,
-        queue: 'tool-orchestrator' // Dedicated queue to avoid competing with tool-gateway
-      }, async (event: InternalEventV2) => {
-        await this.handleMcpRegistration(event);
-      });
+      await this.subscribeMcpRegistration();
 
       this.getLogger().info('tool_orchestrator.registration_listener_started');
 
@@ -2705,6 +2700,38 @@ Returns composition metadata (id, name, version, contentHash).`,
     if (!name || name !== this.serviceName) return false;
     this.getLogger().warn('bit_lifecycle.skipping_self', { path, name, ...context });
     return true;
+  }
+
+  /**
+   * Sprint 65 subscription to internal.mcp.registration.v1; acks explicitly since Sprint 70 (BL-013).
+   *
+   * onMessage defaults to `ack: 'explicit'`, and this handler used to never ack. JetStream redelivered
+   * every registration after NATS_ACK_WAIT_SECONDS; the in-process dedupe dropped the redelivery, until
+   * an orchestrator restart inside that window made it store the registration again (an extra write and
+   * RegistryWatcher reconnect). Always ack, fail-open like the lifecycle handlers: a nack'd redelivery
+   * would be dropped by the dedupe anyway, and Bits re-register on every start.
+   */
+  private async subscribeMcpRegistration(): Promise<void> {
+    await this.onMessage(
+      {
+        destination: INTERNAL_MCP_REGISTRATION_V1,
+        queue: 'tool-orchestrator', // Dedicated queue to avoid competing with tool-gateway
+        ack: 'explicit',
+      },
+      async (event: InternalEventV2, _attrs, ctx) => {
+        try {
+          await this.handleMcpRegistration(event);
+        } catch (err) {
+          this.getLogger().error('tool_orchestrator.registration.handler_failed', {
+            name: (event as any)?.payload?.name,
+            correlationId: event?.correlationId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        } finally {
+          await ctx.ack();
+        }
+      }
+    );
   }
 
   /**

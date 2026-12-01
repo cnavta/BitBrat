@@ -192,3 +192,10 @@ Planned commit points (one coherent commit per item, per AGENTS.md §2.5.1): BL-
 ## 14. Definition of Done
 
 AGENTS.md §3 Project-Wide DoD, with no overrides. Additionally: every backlog item is `done` with evidence (or deferred/cancelled with human direction), `validate_deliverable.sh` passes, the agent-dev E2E evidence is recorded in `verification-report.md`, and the branch is pushed per §10.
+
+## 15. Amendment A1: Ack internal.mcp.registration.v1 (REQ-009, BL-013)
+
+- **Scope change**: adds one small deliverable; the sprint goal is unchanged. Not substantial under Rule S4, so no approval pause; the human asked for the fix directly.
+- **Why**: staging E2E showed the Sprint 65 registration subscription never acks. `Bit.onMessage` defaults to `ack: 'explicit'` and the NATS driver auto-acks only in `'auto'` mode, so JetStream redelivers every registration after `NATS_ACK_WAIT_SECONDS` (60). The in-process dedupe drops the redelivery (22 `message_consumer.dedupe.drop` on staging) until an orchestrator restart inside the window re-stores it, causing an extra write and reconnect.
+- **Change**: tool-orchestrator's subscription is extracted to `subscribeMcpRegistration()` with `ack: 'explicit'` and `ctx.ack()` in `finally` (fail-open, same as the lifecycle handlers and context-pack). The same minimal fix applies to tool-gateway (inactive). A source guard requires every `onMessage` handler in `src/apps` and `src/common` to ack or use `ack: 'auto'`.
+- **Verification**: unit tests (ack on stored, unchanged, self, invalid, store failure, thrown); the guard fails before the fix and passes after; staging check that no registration dedupe drops occur and no re-store happens after an orchestrator restart.

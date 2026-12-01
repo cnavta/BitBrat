@@ -101,6 +101,9 @@ LINT_FILES=(
   src/types/__tests__/bit-lifecycle-events.test.ts
   src/common/__tests__/feature-flags-lifecycle.test.ts
   src/common/__tests__/base-server-lifecycle-events.test.ts
+  src/common/__tests__/on-message-ack-guard.test.ts
+  src/apps/api-gateway.ts
+  src/apps/tool-gateway.ts
   src/apps/tool-orchestrator-service/__tests__/bit-lifecycle.test.ts
   src/apps/tool-orchestrator-service/__tests__/bit-lifecycle-dual-path.test.ts
 )
@@ -115,6 +118,7 @@ run "Sprint 70 targeted suites" npx jest \
   src/common/__tests__/feature-flags-lifecycle.test.ts \
   src/common/feature-flags.test.ts \
   src/common/__tests__/base-server-lifecycle-events.test.ts \
+  src/common/__tests__/on-message-ack-guard.test.ts \
   src/common/__tests__/base-server-mcp-registration.test.ts \
   src/apps/tool-orchestrator-service/__tests__/bit-lifecycle.test.ts \
   src/apps/tool-orchestrator-service/__tests__/bit-lifecycle-dual-path.test.ts \

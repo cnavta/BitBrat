@@ -162,3 +162,10 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Staging end state (per REQ-007): sprint code on all Bits, both flags ON, migrations 033/034 applied. The flag overlays live in this worktree's git-excluded `env/staging/`; the human should copy them to the main checkout.
 - Handoff: branch pushed to `origin` at `22f9cc25` (2026-12-01T15:05:54Z). `publication.yaml` records it. Manifest set to `published` via `update-sprint-status` (the tool's handoff status; AGENTS.md calls it `ready-for-handoff`, which the tool rejects). BL-011 → done. PR: human-owned (REQ-004). The sprint is not complete until the human says "Sprint complete".
 - **Timestamp note**: backlog and request-log timestamps are approximate. REQ-007/REQ-008 stamps were corrected against git commit times. Earlier-session stamps (2026-11-30T19:00Z – 2026-12-01T02:00Z) are internally ordered but predate their commits (03:01–03:51Z); git commit times are authoritative.
+
+## Request 9 (REQ-009)
+**Timestamp**: 2026-12-01T15:28:46Z
+**Prompt**: "Why are registration messages not acked? Can we fix that?"
+**Interpretation**: Explain the root cause, then fix it on the sprint branch as a small amendment (Rule S4: execution-plan §15, BL-013). This reopens the handed-off sprint; status goes back to in-progress until it is re-pushed.
+**Root cause**: `Bit.onMessage` defaults to `ack: 'explicit'` (`src/common/base-server.ts`), and the NATS driver auto-acks only in `'auto'` mode (`nats-driver.ts`). The Sprint 65 tool-orchestrator subscription passed no ack option and its handler ignored `ctx`. `onMessage` acks only on handler errors or dedupe drops, so a successful registration was never acked and JetStream redelivered it after 60 s. The driver's in-process dedupe (10 min TTL) dropped and acked the redelivery, which hid the problem until an orchestrator restart.
+**Scan**: 26 `onMessage` subscriptions in `src/apps`/`src/common`; only 2 never ack, both on `internal.mcp.registration.v1` (tool-orchestrator, active; tool-gateway, inactive). context-pack's subscription to the same topic acks correctly.

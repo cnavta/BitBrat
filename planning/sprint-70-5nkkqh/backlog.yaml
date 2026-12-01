@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-70-5nkkqh-backlog
-  updated_at: 2026-12-01T15:05:54Z
+  updated_at: 2026-12-01T15:28:46Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   source_plan: planning/sprint-70-5nkkqh/execution-plan.md
@@ -12,7 +12,7 @@ sprint:
     with lifecycle events (bit.started.v1, bit.stopped.v1), eliminating
     dual-registration complexity. Includes circular import prevention and feature
     flags for gradual rollout.
-  status: published
+  status: in-progress
   wip_limit: 1
 
 items:
@@ -701,3 +701,27 @@ items:
         reason: All acceptance criteria verified; evidence recorded
         turn_id: REQ-005
 
+  - id: BL-013
+    title: Ack internal.mcp.registration.v1 in tool-orchestrator (and tool-gateway); guard all onMessage subscriptions
+    priority: P1
+    status: in-progress
+    approval: approved
+    owner: llm
+    estimate_hours: "1-2"
+    plan_ref: [Execution Plan §15 Amendment A1, REQ-009]
+    dependencies: [BL-010]
+    blocked_reason: null
+    acceptance:
+      - tool-orchestrator registration subscription uses ack explicit and acks exactly once on stored, unchanged, self-skip, invalid payload, store failure and unexpected throw (unit tests)
+      - tool-gateway registration subscription acks (inactive service; same minimal fix)
+      - Source guard test fails on the pre-fix code (flags exactly the two registration subscriptions) and passes after; it covers every onMessage handler in src/apps and src/common
+      - Staging after redeploy - no message_consumer.dedupe.drop on staging.internal.mcp.registration.v1 more than 60s after registrations, and no registration re-store after a tool-orchestrator restart inside the ack window
+      - tsc, eslint, validate_deliverable.sh and full jest pass
+    evidence: []
+    updated_at: 2026-12-01T15:28:46Z
+    history:
+      - at: 2026-12-01T15:28:46Z
+        from: null
+        to: in-progress
+        reason: "Human asked why registration messages are not acked and whether it can be fixed (REQ-009); small amendment per Rule S4, approved by the request"
+        turn_id: REQ-009

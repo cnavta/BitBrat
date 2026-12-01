@@ -232,3 +232,83 @@ describe('tool-orchestrator registry adapter (BL-006, D5)', () => {
     expect(s.toolRegistry.updateTool).not.toHaveBeenCalled();
   });
 });
+
+describe('tool-orchestrator internal.mcp.registration.v1 subscription acks (BL-013)', () => {
+  const savedServiceName = process.env.SERVICE_NAME;
+  let server: ToolOrchestratorServer;
+  let s: any;
+  let handler: (event: unknown, attrs: any, ctx: any) => Promise<void>;
+  let ctx: { ack: jest.Mock; nack: jest.Mock };
+
+  const reg = (name: string, extra: Record<string, unknown> = {}) => ({
+    v: '2',
+    correlationId: `reg-${name}-1`,
+    type: INTERNAL_MCP_REGISTRATION_V1,
+    payload: { name, transport: 'sse', url: `http://${name}.bitbrat.local:3000/mcp`, status: 'active', ...extra },
+  });
+
+  beforeEach(async () => {
+    process.env.SERVICE_NAME = SELF;
+    features.reset();
+    server = new ToolOrchestratorServer();
+    s = server as any;
+    s.mcpServerStore = { upsert: jest.fn().mockResolvedValue(undefined) };
+    s.onMessage = jest.fn(async (_cfg: any, h: any) => { handler = h; });
+    ctx = { ack: jest.fn().mockResolvedValue(undefined), nack: jest.fn() };
+    await s.subscribeMcpRegistration();
+  });
+
+  afterEach(async () => {
+    await server.close('test');
+    features.reset();
+    if (savedServiceName === undefined) delete process.env.SERVICE_NAME;
+    else process.env.SERVICE_NAME = savedServiceName;
+  });
+
+  it('subscribes with explicit ack on the dedicated tool-orchestrator queue', () => {
+    expect(s.onMessage).toHaveBeenCalledWith(
+      { destination: INTERNAL_MCP_REGISTRATION_V1, queue: 'tool-orchestrator', ack: 'explicit' },
+      expect.any(Function)
+    );
+  });
+
+  it('acks a stored registration exactly once', async () => {
+    await handler(reg('utility'), {}, ctx);
+    expect(s.mcpServerStore.upsert).toHaveBeenCalledTimes(1);
+    expect(ctx.ack).toHaveBeenCalledTimes(1);
+    expect(ctx.nack).not.toHaveBeenCalled();
+  });
+
+  it('acks an unchanged re-registration (no write)', async () => {
+    await handler(reg('utility'), {}, ctx);
+    await handler(reg('utility'), {}, ctx);
+    expect(s.mcpServerStore.upsert).toHaveBeenCalledTimes(1);
+    expect(ctx.ack).toHaveBeenCalledTimes(2);
+  });
+
+  it('acks its own registration (self-import skipped) and invalid payloads', async () => {
+    await handler(reg(SELF), {}, ctx);
+    await handler({ correlationId: 'bad', payload: { name: 'x' } }, {}, ctx);
+    expect(s.mcpServerStore.upsert).not.toHaveBeenCalled();
+    expect(ctx.ack).toHaveBeenCalledTimes(2);
+  });
+
+  it('acks when the store write fails (fail-open; logged by handleMcpRegistration)', async () => {
+    s.mcpServerStore.upsert.mockRejectedValueOnce(new Error('db down'));
+    const error = jest.spyOn(s.getLogger(), 'error');
+    await handler(reg('utility'), {}, ctx);
+    expect(error).toHaveBeenCalledWith('tool_orchestrator.registration.store_failed', expect.objectContaining({ name: 'utility' }));
+    expect(ctx.ack).toHaveBeenCalledTimes(1);
+  });
+
+  it('acks and logs when the handler throws unexpectedly', async () => {
+    s.handleMcpRegistration = jest.fn().mockRejectedValue(new Error('boom'));
+    const error = jest.spyOn(s.getLogger(), 'error');
+    await handler(reg('utility'), {}, ctx);
+    expect(error).toHaveBeenCalledWith(
+      'tool_orchestrator.registration.handler_failed',
+      expect.objectContaining({ name: 'utility', error: 'boom' })
+    );
+    expect(ctx.ack).toHaveBeenCalledTimes(1);
+  });
+});
