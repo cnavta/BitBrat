@@ -39,6 +39,8 @@ Never list them under `env:` in `architecture.yaml`. Listed keys are required, a
 | BL-002 | Flags in `architecture.yaml` env lists | Env overlays | Listing makes them required (crash risk) |
 | BL-007 | (not covered) | `mcpAuth: 'bearer'` on started | Staging Bits require `MCP_AUTH_TOKEN` |
 | BL-010 | Agent-dev E2E | Staging E2E | Agent-dev unreliable (REQ-005) |
+| BL-010 | `bit deploy <svc> --no-deps` (4 Bits) | `bit deploy --all --loki` | Single-service deploys to remote hosts are broken in brat (REQ-008) |
+| BL-003 | (not covered) | `publishLifecycleStarted()` hook + source guard | Staging found api-gateway bypasses `Bit.start()` |
 
 ## Testing
 
@@ -47,7 +49,7 @@ Never list them under `env:` in `architecture.yaml`. Listed keys are required, a
 | Unit + integration | `npx jest` | Full suite; new suites: `nested-path-query`, `bit-lifecycle-events`, `feature-flags-lifecycle`, `base-server-lifecycle-events`, `bit-lifecycle`, `bit-lifecycle-coordinator`, `bit-lifecycle-dual-path` |
 | Real PostgreSQL | Staging, read-only + `BEGIN/ROLLBACK` dry runs | Nested SQL vs hand-written queries, index usage, migrations 033/034 |
 | Sprint gate | `planning/sprint-70-5nkkqh/validate_deliverable.sh` | Build, lint, targeted and full tests, contract checks |
-| End-to-end | Staging (BL-010) | Six scenarios in `execution-plan.md` §8 |
+| End-to-end | Staging (BL-010), `bit deploy --all --loki --context staging` | Scenarios 1–5 passed plus a mass restart; scenario 6 waived on staging (REQ-007). See [verification-report.md](verification-report.md) §3 |
 
 ## Rollback
 
@@ -61,3 +63,7 @@ Set both flags to `false` and redeploy. The registration path is unchanged, and 
 - Nested-path **merge** semantics for `set(..., merge=true)`
 - Fix `tools/brat/src/dev-mcp/agent-dev-e2e.test.ts`, which provisions real contexts into the repo during `npx jest`
 - `bid_results` scope filters match nothing (`metadata` is always `{}`)
+- brat: single-service `bit deploy <svc>` to remote ssh hosts (temp compose not synced, no `bitbrat-base`, wrong build context)
+- tool-orchestrator: ack `internal.mcp.registration.v1` (never acked today; redelivered every 60 s and masked by dedupe)
+- Bits do not exit after SIGTERM (`close()` leaves the HTTP server open), so every stop waits 10 s for SIGKILL
+- MCP resource discovery errors for scheduler and event-router

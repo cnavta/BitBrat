@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-70-5nkkqh-backlog
-  updated_at: 2026-12-01T15:05:00Z
+  updated_at: 2026-12-01T15:20:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   source_plan: planning/sprint-70-5nkkqh/execution-plan.md
@@ -513,7 +513,7 @@ items:
   - id: BL-010
     title: Run end-to-end lifecycle validation in the staging context
     priority: P0
-    status: in-progress
+    status: done
     approval: approved
     owner: partnership
     estimate_hours: "4-8"
@@ -525,12 +525,30 @@ items:
       - Scenario 1 fresh deploy - utility, reflex, scheduler tools active and 3 bit_registry docs present
       - Scenario 2 restart - restart_detected logged, tools active, no duplicate tool IDs
       - Scenario 3 stop (docker stop/SIGTERM) - stopped Bit tools deprecated and still present; other Bits unaffected
-      - Scenario 4 circular import - skipping_self logged after tool-orchestrator restart; count of tool-orchestrator-origin rows does not increase and none have updated lastUpdatedAt (staging already holds 367 such rows from pre-existing self-import; cleanup out of scope)
+      - Scenario 4 circular import - skipping_self logged after tool-orchestrator restart; count of tool-orchestrator-origin rows does not increase and none has a new importedAt (lastUpdatedAt is rewritten on all rows by the pre-existing HealthUpdater; criterion corrected, REQ-008). Staging already holds 367 such rows from pre-existing self-import; cleanup out of scope
       - Scenario 5 parity - per-Bit tool counts equal across old and new paths; zero new duplicate canonical names
       - Scenario 6 flags off - covered by unit/dual-path tests only; staging flags-off run waived by human (REQ-007)
       - Evidence (log excerpts, query results) recorded in verification-report.md; staging left on sprint code with both flags ON (human: no rollback / flags-off needed, REQ-007)
-    evidence: []
-    updated_at: 2026-12-01T14:40:00Z
+    evidence:
+      - file: planning/sprint-70-5nkkqh/verification-report.md
+        description: "§3 scenario table with timestamps, log keys and SQL results; §3.1 api-gateway defect and re-verification; §6 staging end state"
+      - check: npm run brat -- bit deploy --all --loki --context staging (x2, 14:38-14:47Z and 14:57-15:01Z)
+        result: "19 succeeded, 0 failed both times; flags verified in container env (names and flag values only)"
+      - check: migrations 033/034 on staging (psql ON_ERROR_STOP)
+        result: bit_registry, idx_bit_registry_status, idx_platform_tool_registry_origin_server present
+      - check: scenario 1 fresh deploy
+        result: "17 started_received, 17 bit_registry docs; api-gateway gap found -> fixed in 59d71221 -> 18 docs after redeploy"
+      - check: scenario 2 docker restart utility
+        result: "stopped -> 25 deprecated -> started -> restart_detected (restartCount 1) -> forced server upsert -> 25 reactivated -> watcher reconnect; no TypeError"
+      - check: scenario 3 docker stop/start scheduler
+        result: "16 deprecated (lifecycle.deprecatedBy=bit.stopped, still present), other 610 active, bit stopped, server inactive; start -> 16 reactivated"
+      - check: scenario 4 docker restart tool-orchestrator
+        result: "skipping_self on registry-watcher, internal.mcp.registration.v1, internal.bit.started.v1 (and own stopped); 0 self connections; 367 self rows, max importedAt 2026-11-30T04:23:52Z"
+      - check: scenario 5 parity
+        result: "per-origin counts for 21 origins identical to pre-deploy baseline after both deploys; 626 tools / 626 ids; 0 new imports"
+      - check: mass restart (second --all deploy)
+        result: "18 started (17 restart_detected + api-gateway first sighting), 3 stopped retained by JetStream across orchestrator replacement; all 17 Bits deprecated->reactivated with matching counts; 626/626 active; 0 handler errors"
+    updated_at: 2026-12-01T15:20:00Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -562,11 +580,16 @@ items:
         to: in-progress
         reason: gcloud re-auth done (hook passes). Single-service remote deploy found broken in brat (temp compose not synced, no bitbrat-base, ../.. build context); human directed a full `bit deploy --all --loki --context staging`. Acceptance revised from the 4-service plan to all services.
         turn_id: REQ-008
+      - at: 2026-12-01T15:20:00Z
+        from: in-progress
+        to: done
+        reason: "Scenarios 1-5 passed on staging (plus mass restart); scenario 6 waived on staging by human (REQ-007); scenario 4 criterion corrected to importedAt; api-gateway defect fixed and re-verified"
+        turn_id: REQ-008
 
   - id: BL-011
     title: Complete sprint closeout artifacts and handoff
     priority: P0
-    status: todo
+    status: in-progress
     approval: approved
     owner: llm
     estimate_hours: "1-2"
@@ -579,7 +602,7 @@ items:
       - publication.yaml and sprint-manifest.yaml updated; branch pushed per execution plan §10
       - request-log.md records all sprint turns, commits, and validation evidence
     evidence: []
-    updated_at: 2026-11-30T19:45:00Z
+    updated_at: 2026-12-01T15:20:00Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -591,6 +614,11 @@ items:
         to: todo
         reason: Human approved execution plan and backlog (approval pending -> approved)
         turn_id: REQ-004
+      - at: 2026-12-01T15:20:00Z
+        from: todo
+        to: in-progress
+        reason: BL-010 done; closeout artifacts (verification-report, retro, key-learnings, publication) in progress
+        turn_id: REQ-008
 
   - id: BL-012
     title: Add nested-path query support to DocumentStore (PostgreSQL) with field validation and origin index

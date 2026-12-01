@@ -123,6 +123,8 @@ The Tool Orchestrator (`tool-orchestrator-service`) is the **single source of tr
 
 > ⚠️ Do **not** add these to `env:` lists in `architecture.yaml`. Every listed key is required, and `Bit.ensureRequiredEnv` exits when one is missing. Env-overlay values reach containers without being listed.
 
+> ℹ️ On docker-compose contexts (local, staging), `brat bit deploy` merges **every** `env/<ctx>/*.yaml` overlay into one shared `.env.brat` that all containers load. A flag in `reflex.yaml` reaches every container recreated afterward, so per-service overlay files do not scope a flag to one Bit. Only redeployed containers pick up a change.
+
 **Prerequisite migrations** (apply before enabling discovery): `migrations/033-add-tool-registry-origin-server-index.sql` (origin index) and `migrations/034-create-bit-registry.sql` (`bit_registry` table). The DocumentStore does not create tables.
 
 ### Event Handling
@@ -180,6 +182,10 @@ Origin lookups use DocumentStore nested-path filters (`{ field: 'sourceMetadata.
 2. Set `ENABLE_LIFECYCLE_TOOL_DISCOVERY=true` for tool-orchestrator and redeploy it.
 3. Set `ENABLE_BIT_LIFECYCLE_EVENTS=true` for the Bits to include, then redeploy them.
 4. Verify: `restart_detected` on a Bit restart, `tools_deprecated` on `docker stop`, `skipping_self` on a tool-orchestrator restart.
+
+**Bits that override `start()`**: `Bit.start()` publishes `started` after `publishRegistration()`. A Bit that overrides `start()` with its own listener and never calls `super.start()` (api-gateway) must call `this.publishLifecycleStarted()` right after `publishRegistration()`. A source-guard test in `src/common/__tests__/base-server-lifecycle-events.test.ts` enforces this for `src/apps`.
+
+**Verifying "no new self-imports"**: use `importedAt`, not `lastUpdatedAt`. The HealthUpdater rewrites every tool at startup and every `HEALTH_UPDATE_INTERVAL_MS` (default 300000), so `lastUpdatedAt` moves on all rows.
 
 **Rollback**: set both flags to `false` and redeploy. The registration path is unchanged. The migrations are additive and can stay. Tools left `deprecated` by lifecycle handling can be found with `lifecycle.deprecatedBy = 'bit.stopped'`.
 

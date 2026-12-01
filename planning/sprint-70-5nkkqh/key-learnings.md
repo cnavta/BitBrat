@@ -1,0 +1,75 @@
+# Key Learnings – sprint-70-5nkkqh
+
+## Learning Records
+
+### LEARN-001 – Base-class hooks need a subclass guard
+
+- Statement: A behavior added to `Bit.start()` or `Bit.close()` does not reach Bits that override those methods without calling `super`; base-class unit tests cannot detect this.
+- Kind: technical
+- Derived from: OBS-001; commit `59d71221`
+- Applies when: adding startup or shutdown behavior to the Bit base class.
+- Does not apply when: the behavior lives in a resource manager or profile hook that every Bit runs regardless of overrides.
+- Recommended action: expose the behavior as a protected method, and add a source-guard test that every `src/apps` Bit overriding the method calls `super` or the protected method.
+- Confidence: high
+- Tags: [bit-base-class, lifecycle, testing]
+- Supersedes: none
+
+### LEARN-002 – Use `importedAt`, not `lastUpdatedAt`, to detect tool imports
+
+- Statement: In `platform_tool_registry`, `lastUpdatedAt` changes on every row at orchestrator startup and every `HEALTH_UPDATE_INTERVAL_MS` because of the HealthUpdater; only `importedAt` marks an import.
+- Kind: technical
+- Derived from: OBS-002
+- Applies when: verifying that no tools were (re)imported, e.g. self-import checks.
+- Does not apply when: measuring health-check freshness.
+- Recommended action: write pass conditions against `importedAt` (and row counts and ids).
+- Confidence: high
+- Tags: [tool-orchestrator, tool-registry, verification]
+- Supersedes: none
+
+### LEARN-003 – On docker contexts, env overlays are global
+
+- Statement: `brat bit deploy` on docker-compose contexts merges all `env/<ctx>/*.yaml` into one `.env.brat` loaded by every container, so per-service overlay files do not scope values to a service.
+- Kind: tooling
+- Derived from: OBS-004
+- Applies when: enabling a flag for a subset of Bits on local or staging docker contexts.
+- Does not apply when: Cloud Run or other platforms resolve env per service (not verified this sprint).
+- Recommended action: put cross-Bit flags in `global.yaml`, and control exposure by which containers are redeployed, or by flag logic keyed on service name.
+- Confidence: high
+- Tags: [brat, env-overlays, feature-flags, staging]
+- Supersedes: none
+
+### LEARN-004 – Staging deploys go through `bit deploy --all`
+
+- Statement: Single-service `bit deploy <svc>` fails against remote ssh docker hosts; `bit deploy --all --context staging` works and recreates infrastructure whenever `.env.brat` changes.
+- Kind: tooling
+- Derived from: OBS-003; PART-003
+- Applies when: planning staging validation until FOLLOW-001 is fixed.
+- Does not apply when: deploying to the local docker context, or after the single-service remote path is fixed.
+- Recommended action: plan staging E2E as a full-stack deploy, warn about infrastructure restarts, and confirm `gcloud auth print-access-token` works before starting (the staging pre-deploy hook needs it).
+- Confidence: high
+- Tags: [brat, staging, deployment]
+- Supersedes: none
+
+### LEARN-005 – Probe the live environment read-only before finalizing design
+
+- Statement: Read-only inspection of staging (schema, persisted records, container env names) found three design-affecting facts before deployment: watcher-path self-import, the required MCP auth reference, and the real tool-registry schema.
+- Kind: process
+- Derived from: OBS-006; PART-002
+- Applies when: a feature consumes or writes data and configuration that already exist in a shared environment.
+- Does not apply when: the environment is empty or the feature is purely additive with no reads.
+- Recommended action: schedule read-only probes (`PGOPTIONS=default_transaction_read_only=on`, env var names only, DDL dry runs in BEGIN/ROLLBACK) during planning.
+- Confidence: medium
+- Tags: [staging, verification, planning]
+- Supersedes: none
+
+### LEARN-006 – JetStream consumers without an ack are masked by dedupe
+
+- Statement: A BitBrat `onMessage` handler defaults to `explicit` ack; one that never acks gets every message redelivered after `NATS_ACK_WAIT_SECONDS` (60), which the in-process dedupe silently drops until the consumer restarts.
+- Kind: technical
+- Derived from: OBS-007
+- Applies when: adding or reviewing `onMessage` subscriptions without an `ack` option.
+- Does not apply when: the subscription sets `ack: 'auto'` or the handler always calls `ctx.ack()`.
+- Recommended action: always ack in a `finally` (as the lifecycle handlers do), and check logs for `message_consumer.dedupe.drop` on the subject.
+- Confidence: high
+- Tags: [nats, jetstream, message-bus, idempotency]
+- Supersedes: none

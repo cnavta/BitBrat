@@ -1,0 +1,18 @@
+branch: feature/sprint-70-5nkkqh-sprint-70-event-driven-tool-di
+remote: origin
+headCommit: null # set after the handoff push
+pushStatus: pending # pending | succeeded | failed | waived
+pushedAt: null
+validation:
+  script: planning/sprint-70-5nkkqh/validate_deliverable.sh
+  result: "Passed 27, Failed 0, Warnings 0 (2026-12-01)"
+  fullSuite: "465 suites passed, 0 failed; 4911 tests passed (316 skipped, 42 todo)"
+  staging: "BL-010 scenarios 1-5 passed plus mass restart; scenario 6 waived on staging (REQ-007). See verification-report.md §3"
+pr:
+  desired: true
+  owner: human # REQ-004: human creates the PR against main after the handoff push
+  timing: after handoff push
+  status: planned # not-planned | planned | created | failed | waived
+  url: null
+release:
+  decision: human # no version bump or release performed by the LLM (execution-plan §11)

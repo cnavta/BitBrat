@@ -1,0 +1,87 @@
+# Verification Report: sprint-70-5nkkqh (Event-Driven Tool Discovery Foundation)
+
+**Result**: All 12 backlog items reconciled. The sprint branch is deployed to staging with both flags ON (`bit deploy --all --loki --context staging`, REQ-008). Lifecycle scenarios 1–5 passed on live staging. Scenario 6 (flags off) was waived on staging by the human (REQ-007) and is covered by tests. One defect found by staging E2E (api-gateway emitted no `started`) was fixed, unit-tested, and re-verified on staging.
+**Branch**: `feature/sprint-70-5nkkqh-sprint-70-event-driven-tool-di` · **Validation**: `planning/sprint-70-5nkkqh/validate_deliverable.sh` (see §2)
+
+## 1. Backlog Reconciliation
+
+| ID | Title (short) | Status | Evidence | Notes |
+|---|---|---|---|---|
+| BL-012 | DocumentStore nested-path queries + origin index | done | `cec9cf77`; 52 tests; staging SQL parity; migration 033 applied | Single-segment SQL byte-identical |
+| BL-001 | Lifecycle event contract, guard, topics, schema | done | `c3284b15`; 13 tests | Restarted/heartbeat types reserved, not emitted |
+| BL-002 | Feature flags | done | `c3284b15`; 7 tests | Delivered via env overlays (listing in `architecture.yaml` env makes keys required) |
+| BL-003 | Bit base class publishes started/stopped | done | `7d10b78c`, `59d71221`; 13 tests + source guard | `59d71221` fixes the api-gateway gap found on staging (§3.1) |
+| BL-004 | Circular self-import guard (all paths) | done | `6379787f`; staging: `skipping_self` on all 3 paths, 0 new self rows | |
+| BL-005 | `bit.started` handling, `bit_registry`, restart detection, reactivation | done | `bedb424f`; 20 coordinator tests; migration 034 applied; staging scenarios 1–3 | |
+| BL-006 | `bit.stopped` handling, deprecation, adapter no-op unregister | done | `45aaf243`; staging scenarios 2–3 (no TypeError on disconnect) | |
+| BL-007 | Dual-path parity; `mcpAuth` on started | done | `3a12fecc`; 8 parity tests; staging scenario 5 | |
+| BL-008 | Docs | done | `f0172915` | Guide updated in this closeout for staging findings |
+| BL-009 | `validate_deliverable.sh` | done | `f0172915`; §2 | |
+| BL-010 | Staging end-to-end validation | done | §3 | Deploy path changed to `--all --loki` (REQ-008); scenario 6 waived (REQ-007) |
+| BL-011 | Closeout artifacts and handoff | done | this report, `retro.md`, `key-learnings.md`, `publication.yaml` | Branch push is recorded in `publication.yaml` |
+
+Every `done` item has acceptance evidence in `backlog.yaml`. No items are `blocked`, `deferred` or `cancelled`.
+
+## 2. Validation (`validate_deliverable.sh`)
+
+Run 2026-12-01 at head `59d71221` plus closeout docs: **Passed 27, Failed 0, Warnings 0**. The checks cover artifacts (8), contracts (12: event constants, runtime guard, manifest flags, topic registry, topic catalog, guide, flags not required, JSON schema valid, backlog statuses valid), build (`npm run build`), `brat config validate`, ESLint on all Sprint 70 files, the targeted Sprint 70 suites, and the full `npx jest`.
+
+Full suite at head (`npx jest --maxWorkers=4`): **465 suites passed, 0 failed** (38 skipped); **4911 tests passed** (316 skipped, 42 todo). Agent-dev e2e residue was removed afterward (FOLLOW-006).
+
+The script's §2.6 steps "start local runtime / health checks / deploy dry-run" are replaced by the staging E2E (§3). `bit deploy --dry-run` is not side-effect-free on remote contexts (§5), so it is deliberately excluded.
+
+## 3. Staging End-to-End (BL-010)
+
+**Environment**: staging (`ssh root@staging.bitbrat.lan`), 19 Bits plus infrastructure, NATS JetStream, PostgreSQL (`bitbrat-staging-postgres-1`).
+**Setup**: migrations 033/034 applied via psql (no migration tracking on staging). `env/staging/global.yaml` sets `ENABLE_BIT_LIFECYCLE_EVENTS: true`; new `env/staging/tool-orchestrator.yaml` sets `ENABLE_LIFECYCLE_TOOL_DISCOVERY: true`. Deployed with `npm run brat -- bit deploy --all --loki --context staging` (2026-12-01 14:38–14:47Z: 19 succeeded, 0 failed). Flags verified in container env for tool-orchestrator, utility, reflex and scheduler.
+**Baseline (pre-deploy, read-only)**: 626 tools, all active, 21 origins. 367 rows have origin `tool-orchestrator` (pre-existing self-import corruption). 22 `service_registry` records. No `bit_registry` table.
+
+| # | Scenario | Result | Evidence |
+|---|---|---|---|
+| 1 | Fresh deploy | **Pass** (after fix §3.1) | 17 `started_received`, 17 `bit_registry` docs (all active, `restartCount` 0). `server_record_current` ×17, so no redundant reconnects. All tools active. The first run showed api-gateway missing (§3.1). |
+| 2 | Restart utility (`docker restart`) | **Pass** | Timeline: shutdown 14:51:04.553 → `stopped` published .588 → `tools_deprecated` count 25 (.600) → watcher disconnect via no-op unregister (no TypeError) → new process `started` 14:51:15.490 → `restart_detected` (`restartCount` 1, `previousInstanceId` d4bce7eb) → `server_record_upserted` forced → `tools_reactivated` 25 (.502) → watcher reconnect 14:51:19. Old path logged `registration.unchanged` (correctly skipped). DB: 25/25 active with `lifecycle.instanceId` = new instance; server record active with the `Authorization` reference; 626 tools / 626 ids. |
+| 3 | Stop scheduler (`docker stop`) | **Pass** | `stopped` published 27 ms into shutdown → `tools_deprecated` 16. DB while stopped: 16 scheduler tools `deprecated`, `lifecycle.deprecatedBy=bit.stopped`, still present (626 total); the other 610 active; `bit_registry` stopped; server record inactive. `docker start`: `restart_detected`, `tools_reactivated` 16, reconnected; 626/626 active. |
+| 4 | Circular import (restart tool-orchestrator) | **Pass** | Old process: `stopped` published, then its own consumer logged `skipping_self`. New process: `skipping_self` on `registry-watcher`, `internal.mcp.registration.v1`, `internal.bit.started.v1`; 0 connection attempts to itself. Self rows remain 367; max `importedAt` 2026-11-30T04:23:52Z (0 self imports since deploy); no `bit_registry` doc for tool-orchestrator. |
+| 5 | Dual-path parity | **Pass** | Per-origin counts for all 21 origins identical to the pre-deploy baseline; 626 tools, 626 unique ids, 0 new imports. All 14 duplicate canonical-name groups predate the deploy (no imports since 2026-11-30). |
+| 6 | Flags off | **Waived on staging** (REQ-007) | Covered by unit tests: flag-off publishes nothing (`base-server-lifecycle-events`), no lifecycle subscriptions (`bit-lifecycle.test.ts`), registration unchanged (`base-server-mcp-registration.test.ts`). |
+
+**Scenario 4 criterion corrected**: the plan said "no `lastUpdatedAt` bumped" on self rows. On staging, the pre-existing `HealthUpdater` rewrites every tool (`updateHealth` → `updateTool`) at startup and every `HEALTH_UPDATE_INTERVAL_MS` (default 300000), so all 626 rows' `lastUpdatedAt` changes regardless. `importedAt`, written only on import, is the correct signal and was used instead.
+
+### 3.1 Defect found and fixed: api-gateway emitted no lifecycle events
+
+- **Observed**: after the first deploy, `bit_registry` had 17 docs for 18 non-orchestrator Bits; api-gateway logged `mcp_server.registration.published` but no `bit_lifecycle.*`.
+- **Cause**: `ApiGatewayServer.start()` overrides `Bit.start()` with its own listener and never calls `super.start()`, so the `started` publication (and therefore `stopped`) never ran.
+- **Fix** (`59d71221`): the started publication is extracted to a protected, idempotent `publishLifecycleStarted()`, which api-gateway calls after `publishRegistration()`. A source-guard test fails if any `src/apps` Bit overrides `start()` without `super.start()` or `publishLifecycleStarted()`; it fails on the pre-fix code (flags `api-gateway.ts` only) and passes after. Other overrides (tool-gateway, llm-bot, context-pack, stream-analyst) already delegate to `super.start()`.
+- **Staging re-verification** (second `bit deploy --all --loki --context staging`, 14:57–15:01Z, 19 succeeded): api-gateway logged `mcp_server.registration.published` then `bit_lifecycle.event_published started`. `bit_registry` now holds 18 docs (all non-orchestrator Bits), all active.
+- **Mass-restart result (bonus scenario)**: every Bit's old container published `stopped` and each new one `started`. The new orchestrator processed 18 `started` (17 `restart_detected` + api-gateway first sighting with `server_record_current`) and 3 `stopped` that were published while the orchestrator itself was being replaced (retained by JetStream, delivered in order). Each restarted Bit's full tool set was deprecated, then reactivated (for example utility 25/25, scheduler 16/16). End state: 626/626 tools active, per-origin counts identical to baseline, self rows 367 with no new imports, 0 handler errors.
+
+## 4. Deviations From the Execution Plan
+
+| Plan | Actual | Approval |
+|---|---|---|
+| Agent-dev E2E | Staging E2E | REQ-005 |
+| Deploy 4 services with `bit deploy <svc> --no-deps` | `bit deploy --all --loki --context staging` (single-service remote deploys are broken in brat, §5) | REQ-008 (human-directed) |
+| Flags per test Bit (utility, reflex, scheduler) | `ENABLE_BIT_LIFECYCLE_EVENTS` in `env/staging/global.yaml` (docker contexts pool all overlays into one `.env.brat`, so per-service files are effectively global) | REQ-007 ("update the staging configs as needed") |
+| Scenario 6 on staging, then restore flags | Waived; staging left with flags ON | REQ-007 |
+| Scenario 4: no `lastUpdatedAt` bump | `importedAt` used (HealthUpdater rewrites all rows) | Recorded here |
+| D1–D8, BL-002 env overlays, BL-007 `mcpAuth` | As recorded in `README.md` and backlog history | REQ-004/005 |
+
+## 5. Findings Not Fixed (pre-existing; follow-ups)
+
+| Finding | Impact | Evidence |
+|---|---|---|
+| `bit deploy <service>` cannot target remote (ssh) docker hosts: the temp compose file is neither synced nor path-mapped, contains no `bitbrat-base` for the base build, and keeps `build.context: ../..` relative to the repo root | Single-service staging deploys fail; only `--all` works | REQ-008; `docker-compose-strategy.ts` single-service path vs bulk scp of `.docker-compose.merged.yaml` |
+| `bit deploy --dry-run` still rsyncs hooks and scp's secure files to remote hosts | Not a safe preview | REQ-006 |
+| `internal.mcp.registration.v1` handler never acks (default `explicit` ack). Every registration is redelivered after 60 s and dropped by in-process dedupe (22 drops observed). After an orchestrator restart inside that window, the redelivery is stored again | One redundant server-record write and reconnect per recently registered Bit after an orchestrator restart (observed for scheduler at 14:55:23); it also overwrites `discoverySource` | Staging logs `message_consumer.dedupe.drop` ×22 |
+| Bits do not exit on SIGTERM: the signal handler calls `close()` but neither closes the HTTP server nor exits | Every `docker stop`/`restart` waits 10 s and SIGKILLs (scheduler exit 137). Lifecycle is unaffected (`stopped` is published within ~30 ms) | Staging scenario 3 |
+| MCP resource discovery fails for scheduler and event-router (`discovery_error`, `type: resources`, empty error) | Tools unaffected; resources from those servers not listed | Staging orchestrator logs |
+| Restart reactivation restores all lifecycle-deprecated tools, including ones a new Bit version may have removed | Possible stale tools after an upgrade that removes tools | Known limitation (BL-006) |
+| 367 self-imported `tool-orchestrator` rows and a stale `tool-gateway` server record remain on staging | Noise in the registry; RegistryWatcher retries `tool-gateway` and `obs-mcp` | Baseline |
+| `agent-dev-e2e.test.ts` provisions real contexts during `npx jest` | Repo residue after full test runs | REQ-005 |
+| `bid_results` scope filters match nothing | Pre-existing persistence bug | BL-012 investigation |
+
+## 6. Staging End State
+
+- Sprint branch code on all 19 Bits; `ENABLE_BIT_LIFECYCLE_EVENTS=true` and `ENABLE_LIFECYCLE_TOOL_DISCOVERY=true` (human: no rollback, REQ-007).
+- Migrations 033 and 034 applied. `bit_registry` populated.
+- The flag overlays live in the worktree's git-excluded `env/staging/`. Copy `env/staging/global.yaml` (lifecycle flag block) and `env/staging/tool-orchestrator.yaml` to the main checkout so future deploys from `main` keep the flags.
