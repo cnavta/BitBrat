@@ -1472,7 +1472,7 @@ Returns composition metadata (id, name, version, contentHash).`,
       const logger = this.getLogger();
       const baseThis = this as any; // Access private members from base class
 
-      // Load all ACTIVE tools from the PostgreSQL registry cache (not just admin tools)
+      // Load servable tools (see servableTools) from the PostgreSQL registry cache (not just admin tools)
       // CRITICAL: This must include tools from all registered MCP servers and Bits
       const allTools = this.servableTools(this.getAllToolsFromRegistry());
 
@@ -1888,7 +1888,7 @@ Returns composition metadata (id, name, version, contentHash).`,
     let tools: ToolRegistryDocument[];
 
     if (namespaces.length === 0) {
-      // No namespaces = all active tools (legacy /mcp endpoint)
+      // No namespaces = all servable tools (legacy /mcp endpoint)
       tools = this.servableTools(this.getAllToolsFromRegistry());
 
       // Apply MCP_MAX_TOOLS_LIST limit for legacy endpoint only
