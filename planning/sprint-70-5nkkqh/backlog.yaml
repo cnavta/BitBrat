@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-70-5nkkqh-backlog
-  updated_at: 2026-12-01T00:30:00Z
+  updated_at: 2026-12-01T01:00:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   source_plan: planning/sprint-70-5nkkqh/execution-plan.md
@@ -308,7 +308,7 @@ items:
   - id: BL-006
     title: Handle bit.stopped.v1 in tool-orchestrator (deprecate tools, stale-stop guard, watcher disconnect)
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "4-6"
@@ -324,8 +324,19 @@ items:
       - Orchestrator ToolRegistry adapter implements no-op unregisterTool/unregisterResource; disconnectServer no longer throws TypeError (unit test)
       - In-memory tool cache refreshed after deprecation
       - Unit tests cover matching stop, stale stop, unknown Bit, and other-Bit isolation
-    evidence: []
-    updated_at: 2026-11-30T19:45:00Z
+    evidence:
+      - file: src/apps/tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator.ts
+        description: handleStopped - validation, self skip, unknown-Bit no-op, stale (instanceId mismatch) and duplicate guards, bit_registry merge to stopped, deprecateActiveTools (nested-path query origin + status active; batch merge with lifecycle tag; never deletes), service_registry record set inactive (merge) for MCP Bits, tool cache reload
+      - file: src/apps/tool-orchestrator-service.ts
+        description: internal.bit.stopped.v1 subscription (flag-gated, fail-open, always acks); registry adapter extracted to createToolRegistryAdapter() (verified line-identical to HEAD apart from additions) with no-op unregisterTool/Resource/Prompt
+      - file: src/apps/tool-orchestrator-service/modules/lifecycle/__tests__/bit-lifecycle-coordinator.test.ts
+        description: +8 tests - invalid, self, unknown Bit, current-instance stop (only active tools deprecated; manual/disabled/other-Bit untouched; nothing deleted; server record inactive preserving url/env), stale stop during rolling restart, duplicate, MCP-off Bit, full start-stop-restart cycle
+      - file: src/apps/tool-orchestrator-service/__tests__/bit-lifecycle.test.ts
+        description: +4 tests - stopped subscription, delegation/ack/fail-open, baseline proof that the legacy adapter makes disconnectServer throw TypeError, fixed adapter keeps persisted tools
+      - check: tsc; eslint; full jest
+        result: clean; clean; 464 suites passed, 0 failed (4898 passed)
+      - note: "Known limitation (Sprint 71 follow-up): reactivation on restart restores all lifecycle-deprecated tools of the Bit, including any the new Bit version no longer exposes; reactivating on actual re-import would be more precise"
+    updated_at: 2026-12-01T01:00:00Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -342,6 +353,16 @@ items:
         to: todo
         reason: Human approved execution plan and backlog (approval pending -> approved)
         turn_id: REQ-004
+      - at: 2026-12-01T00:35:00Z
+        from: todo
+        to: in-progress
+        reason: Dependencies BL-005 and BL-012 done
+        turn_id: REQ-006
+      - at: 2026-12-01T01:00:00Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified; evidence recorded
+        turn_id: REQ-006
 
   - id: BL-007
     title: Verify backward compatibility and dual-path parity with internal.mcp.registration.v1

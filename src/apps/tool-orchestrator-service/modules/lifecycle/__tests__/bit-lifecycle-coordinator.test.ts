@@ -1,6 +1,7 @@
 /**
  * BitLifecycleCoordinator tests (Sprint 70).
  * BL-005: internal.bit.started.v1 handling.
+ * BL-006: internal.bit.stopped.v1 handling (+ full start/stop/restart cycles).
  */
 import {
   BitLifecycleCoordinator,
@@ -9,7 +10,7 @@ import {
   TOOL_REGISTRY_COLLECTION,
 } from '../bit-lifecycle-coordinator';
 import { FakeDocumentStore } from '../__fixtures__/fake-document-store';
-import { INTERNAL_BIT_STARTED_V1, type BitStartedEventV1 } from '../../../../../types/events';
+import { INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, type BitStartedEventV1, type BitStoppedEventV1 } from '../../../../../types/events';
 
 const SELF = 'tool-orchestrator';
 
@@ -31,6 +32,16 @@ function started(bitName: string, instanceId: string, timestamp: string, over: P
     mcpCapabilities: { tools: 3, resources: 0, prompts: 0 },
     ...over,
   };
+}
+
+function stopped(bitName: string, instanceId: string, timestamp: string, reason = 'signal:SIGTERM'): BitStoppedEventV1 {
+  return {
+    ...started(bitName, instanceId, timestamp),
+    eventType: 'stopped',
+    correlationId: `bit-${bitName}-${instanceId}-stopped`,
+    mcpCapabilities: undefined,
+    metadata: { reason, graceful: true, uptime: 1000 },
+  } as BitStoppedEventV1;
 }
 
 function tool(id: string, origin: string, status: string, lifecycle?: Record<string, unknown>) {
@@ -201,6 +212,111 @@ describe('BitLifecycleCoordinator', () => {
       expect(store.peek(BIT_REGISTRY_COLLECTION, 'oauth-flow')).toEqual(expect.objectContaining({ mcpExposure: 'none', status: 'active' }));
       expect(store.peek(BIT_REGISTRY_COLLECTION, 'oauth-flow')).not.toHaveProperty('mcpEndpoint');
       expect(upsert).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('BL-006 handleStopped', () => {
+    const seedTools = () => {
+      store.seed(TOOL_REGISTRY_COLLECTION, 'mcp:utility/bit.health', tool('mcp:utility/bit.health', 'utility', 'active'));
+      store.seed(TOOL_REGISTRY_COLLECTION, 'mcp:counter.get', tool('mcp:counter.get', 'utility', 'active'));
+      store.seed(TOOL_REGISTRY_COLLECTION, 'mcp:legacy.thing', tool('mcp:legacy.thing', 'utility', 'deprecated')); // manual
+      store.seed(TOOL_REGISTRY_COLLECTION, 'mcp:utility.off', tool('mcp:utility.off', 'utility', 'disabled'));
+      store.seed(TOOL_REGISTRY_COLLECTION, 'mcp:reflex/bit.health', tool('mcp:reflex/bit.health', 'reflex', 'active'));
+    };
+
+    it('rejects invalid payloads (missing metadata.reason)', async () => {
+      const bad: any = stopped('utility', 'i1', '2026-11-30T10:30:00Z');
+      delete bad.metadata.reason;
+      expect(await coordinator.handleStopped(bad)).toBe('invalid');
+      expect(await coordinator.handleStopped(started('utility', 'i1', '2026-11-30T10:30:00Z'))).toBe('invalid');
+    });
+
+    it('skips its own stop (circular-import guard)', async () => {
+      expect(await coordinator.handleStopped(stopped(SELF, 'i1', '2026-11-30T10:30:00Z'))).toBe('self');
+    });
+
+    it('unknown Bit: changes nothing (instance cannot be verified)', async () => {
+      seedTools();
+      expect(await coordinator.handleStopped(stopped('utility', 'i1', '2026-11-30T10:30:00Z'))).toBe('unknown');
+      expect(store.peek(TOOL_REGISTRY_COLLECTION, 'mcp:counter.get').status).toBe('active');
+      expect(upsert).not.toHaveBeenCalled();
+    });
+
+    it("current instance: marks Bit stopped, deprecates only its ACTIVE tools, never deletes, deactivates server record", async () => {
+      await coordinator.handleStarted(started('utility', 'i1', '2026-11-30T10:00:00Z'));
+      store.seed(SERVER_REGISTRY_COLLECTION, 'utility', {
+        name: 'utility', url: 'http://utility.bitbrat.local:3000/mcp', status: 'active', env: { Authorization: 'Bearer ${MCP_AUTH_TOKEN}' },
+      });
+      seedTools();
+      upsert.mockClear();
+      reloadTools.mockClear();
+      const toolCountBefore = store.collections.get(TOOL_REGISTRY_COLLECTION)!.size;
+
+      expect(await coordinator.handleStopped(stopped('utility', 'i1', '2026-11-30T10:30:00Z'))).toBe('stopped');
+
+      expect(store.peek(BIT_REGISTRY_COLLECTION, 'utility')).toEqual(expect.objectContaining({
+        instanceId: 'i1', status: 'stopped', stoppedAt: '2026-11-30T10:30:00Z', stopReason: 'signal:SIGTERM',
+        mcpEndpoint: 'http://utility.bitbrat.local:3000/mcp', // merge preserved
+      }));
+
+      const lifecycle = { deprecatedBy: 'bit.stopped', deprecatedAt: NOW.toISOString(), deprecatedReason: 'Source Bit stopped: signal:SIGTERM', instanceId: 'i1' };
+      expect(store.peek(TOOL_REGISTRY_COLLECTION, 'mcp:utility/bit.health')).toEqual(expect.objectContaining({ status: 'deprecated', lifecycle }));
+      expect(store.peek(TOOL_REGISTRY_COLLECTION, 'mcp:counter.get')).toEqual(expect.objectContaining({ status: 'deprecated', lifecycle }));
+      expect(store.peek(TOOL_REGISTRY_COLLECTION, 'mcp:legacy.thing')).not.toHaveProperty('lifecycle'); // manual stays as-is
+      expect(store.peek(TOOL_REGISTRY_COLLECTION, 'mcp:utility.off').status).toBe('disabled');
+      expect(store.peek(TOOL_REGISTRY_COLLECTION, 'mcp:reflex/bit.health').status).toBe('active'); // other Bit
+      expect(store.collections.get(TOOL_REGISTRY_COLLECTION)!.size).toBe(toolCountBefore); // nothing deleted
+
+      expect(upsert).toHaveBeenCalledWith('utility', expect.objectContaining({
+        status: 'inactive', discoverySource: INTERNAL_BIT_STOPPED_V1, lifecycleInstanceId: 'i1',
+      }));
+      expect(store.peek(SERVER_REGISTRY_COLLECTION, 'utility')).toEqual(expect.objectContaining({
+        status: 'inactive', url: 'http://utility.bitbrat.local:3000/mcp', env: { Authorization: 'Bearer ${MCP_AUTH_TOKEN}' },
+      }));
+      expect(reloadTools).toHaveBeenCalledTimes(1);
+    });
+
+    it('stale stop from an older instance is ignored (rolling restart, D6)', async () => {
+      await coordinator.handleStarted(started('utility', 'i1', '2026-11-30T10:00:00Z'));
+      await coordinator.handleStarted(started('utility', 'i2', '2026-11-30T11:00:00Z')); // new container up first
+      seedTools();
+      upsert.mockClear();
+      expect(await coordinator.handleStopped(stopped('utility', 'i1', '2026-11-30T11:00:05Z'))).toBe('stale');
+      expect(store.peek(BIT_REGISTRY_COLLECTION, 'utility')).toEqual(expect.objectContaining({ instanceId: 'i2', status: 'active' }));
+      expect(store.peek(TOOL_REGISTRY_COLLECTION, 'mcp:counter.get').status).toBe('active');
+      expect(upsert).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith('bit_lifecycle.stale_stop_ignored', expect.objectContaining({ currentInstanceId: 'i2' }));
+    });
+
+    it('duplicate stop is a no-op', async () => {
+      await coordinator.handleStarted(started('utility', 'i1', '2026-11-30T10:00:00Z'));
+      const e = stopped('utility', 'i1', '2026-11-30T10:30:00Z');
+      expect(await coordinator.handleStopped(e)).toBe('stopped');
+      const batches = store.batches.length;
+      expect(await coordinator.handleStopped(e)).toBe('duplicate');
+      expect(store.batches.length).toBe(batches);
+    });
+
+    it('MCP-disabled Bit: no server record write', async () => {
+      await coordinator.handleStarted(started('oauth-flow', 'i1', '2026-11-30T10:00:00Z', { mcpExposure: 'none', mcpEndpoint: undefined }));
+      upsert.mockClear();
+      expect(await coordinator.handleStopped({ ...stopped('oauth-flow', 'i1', '2026-11-30T10:30:00Z'), mcpExposure: 'none', mcpEndpoint: undefined })).toBe('stopped');
+      expect(upsert).not.toHaveBeenCalled();
+    });
+
+    it('full cycle: start -> stop -> restart returns the Bit and its tools to active', async () => {
+      await coordinator.handleStarted(started('utility', 'i1', '2026-11-30T10:00:00Z'));
+      seedTools();
+      await coordinator.handleStopped(stopped('utility', 'i1', '2026-11-30T10:30:00Z'));
+      expect(store.peek(TOOL_REGISTRY_COLLECTION, 'mcp:counter.get').status).toBe('deprecated');
+
+      expect(await coordinator.handleStarted(started('utility', 'i2', '2026-11-30T11:00:00Z'))).toBe('restarted');
+      expect(store.peek(BIT_REGISTRY_COLLECTION, 'utility')).toEqual(expect.objectContaining({ instanceId: 'i2', status: 'active', restartCount: 1 }));
+      expect(store.peek(TOOL_REGISTRY_COLLECTION, 'mcp:counter.get').status).toBe('active');
+      expect(store.peek(TOOL_REGISTRY_COLLECTION, 'mcp:utility/bit.health').status).toBe('active');
+      expect(store.peek(TOOL_REGISTRY_COLLECTION, 'mcp:legacy.thing').status).toBe('deprecated'); // manual untouched
+      expect(store.peek(TOOL_REGISTRY_COLLECTION, 'mcp:utility.off').status).toBe('disabled');
+      expect(store.peek(SERVER_REGISTRY_COLLECTION, 'utility').status).toBe('active');
     });
   });
 });

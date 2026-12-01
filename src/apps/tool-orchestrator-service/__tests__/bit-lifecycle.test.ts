@@ -111,8 +111,8 @@ describe('tool-orchestrator Bit lifecycle (Sprint 70)', () => {
   });
 });
 
-describe('tool-orchestrator lifecycle subscriptions (BL-005 wiring)', () => {
-  const { INTERNAL_BIT_STARTED_V1 } = require('../../../types/events');
+describe('tool-orchestrator lifecycle subscriptions (BL-005/BL-006 wiring)', () => {
+  const { INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1 } = require('../../../types/events');
   const savedServiceName = process.env.SERVICE_NAME;
   let server: ToolOrchestratorServer;
   let s: any;
@@ -125,7 +125,10 @@ describe('tool-orchestrator lifecycle subscriptions (BL-005 wiring)', () => {
     s = server as any;
     handlers = new Map();
     s.onMessage = jest.fn(async (cfg: any, handler: any) => { handlers.set(cfg.destination, handler); });
-    s.bitLifecycle = { handleStarted: jest.fn().mockResolvedValue('registered') };
+    s.bitLifecycle = {
+      handleStarted: jest.fn().mockResolvedValue('registered'),
+      handleStopped: jest.fn().mockResolvedValue('stopped'),
+    };
   });
 
   afterEach(async () => {
@@ -169,5 +172,63 @@ describe('tool-orchestrator lifecycle subscriptions (BL-005 wiring)', () => {
     await expect(handlers.get(INTERNAL_BIT_STARTED_V1)!({ bitName: 'utility', instanceId: 'i1' }, {}, ctx)).resolves.toBeUndefined();
     expect(error).toHaveBeenCalledWith('bit_lifecycle.started_handler_failed', expect.objectContaining({ bitName: 'utility', error: 'db down' }));
     expect(ctx.ack).toHaveBeenCalledTimes(1);
+  });
+
+  it('also subscribes to internal.bit.stopped.v1 on the tool-orchestrator queue when enabled', async () => {
+    features.setOverride(FF_TOOL_LIFECYCLE_DISCOVERY, 'true');
+    await s.subscribeBitLifecycle();
+    expect(s.onMessage).toHaveBeenCalledWith(
+      { destination: INTERNAL_BIT_STOPPED_V1, queue: 'tool-orchestrator', ack: 'explicit' },
+      expect.any(Function)
+    );
+    expect([...handlers.keys()].sort()).toEqual([INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1].sort());
+  });
+
+  it('stopped: delegates to the coordinator and acks; fail-open on error', async () => {
+    features.setOverride(FF_TOOL_LIFECYCLE_DISCOVERY, 'true');
+    await s.subscribeBitLifecycle();
+    const ctx = { ack: jest.fn().mockResolvedValue(undefined), nack: jest.fn() };
+    await handlers.get(INTERNAL_BIT_STOPPED_V1)!({ bitName: 'utility' }, {}, ctx);
+    expect(s.bitLifecycle.handleStopped).toHaveBeenCalledWith({ bitName: 'utility' });
+
+    s.bitLifecycle.handleStopped.mockRejectedValue(new Error('db down'));
+    const error = jest.spyOn(s.getLogger(), 'error');
+    await handlers.get(INTERNAL_BIT_STOPPED_V1)!({ bitName: 'utility', instanceId: 'i1' }, {}, ctx);
+    expect(error).toHaveBeenCalledWith('bit_lifecycle.stopped_handler_failed', expect.objectContaining({ error: 'db down' }));
+    expect(ctx.ack).toHaveBeenCalledTimes(2);
+    expect(ctx.nack).not.toHaveBeenCalled();
+  });
+});
+
+describe('tool-orchestrator registry adapter (BL-006, D5)', () => {
+  const { McpClientManager } = require('../../../common/mcp/client-manager');
+  let server: ToolOrchestratorServer;
+  let s: any;
+
+  beforeEach(() => {
+    server = new ToolOrchestratorServer();
+    s = server as any;
+  });
+  afterEach(async () => { await server.close('test'); });
+
+  const disconnectWith = async (adapter: any) => {
+    const manager = new McpClientManager(server as any, adapter);
+    (manager as any).serverTools.set('utility', ['mcp:utility/bit.health', 'mcp:counter.get']);
+    (manager as any).serverResources?.set?.('utility', ['res://x']);
+    (manager as any).serverPrompts?.set?.('utility', ['p1']);
+    await manager.disconnectServer('utility');
+  };
+
+  it('baseline: an adapter without unregister methods makes disconnectServer throw (pre-Sprint-70 behavior)', async () => {
+    const { unregisterTool, unregisterResource, unregisterPrompt, ...legacy } = s.createToolRegistryAdapter();
+    void unregisterTool; void unregisterResource; void unregisterPrompt;
+    await expect(disconnectWith(legacy)).rejects.toThrow(TypeError);
+  });
+
+  it('disconnectServer succeeds and keeps persisted tools (no-op unregister)', async () => {
+    s.toolRegistry = { deleteTool: jest.fn(), updateTool: jest.fn(), getTool: jest.fn(), queryTools: jest.fn() };
+    await expect(disconnectWith(s.createToolRegistryAdapter())).resolves.toBeUndefined();
+    expect(s.toolRegistry.deleteTool).not.toHaveBeenCalled();
+    expect(s.toolRegistry.updateTool).not.toHaveBeenCalled();
   });
 });

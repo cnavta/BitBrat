@@ -18,10 +18,12 @@ import type { IDocumentStore, BatchOperation } from '../../../../common/persiste
 import type { IMcpServerStore, McpServerDocument } from '../../../../common/mcp/mcp-server-store';
 import {
   INTERNAL_BIT_STARTED_V1,
+  INTERNAL_BIT_STOPPED_V1,
   isBitLifecycleEventV1,
   type BitCategory,
   type BitMcpExposure,
   type BitStartedEventV1,
+  type BitStoppedEventV1,
 } from '../../../../types/events';
 import type { ToolRegistryDocument } from '../types';
 
@@ -61,6 +63,17 @@ export type StartedOutcome =
   | 'stale'
   | 'registered'   // first time this Bit is seen by the lifecycle path
   | 'restarted';   // new instance of a known Bit
+
+export type StoppedOutcome =
+  | 'invalid'
+  | 'self'
+  | 'unknown'      // no bit_registry record: cannot verify the instance, so nothing is changed
+  | 'stale'        // instanceId differs from the current instance (D6)
+  | 'duplicate'    // current instance already marked stopped
+  | 'stopped';
+
+/** Marker stored in ToolRegistryDocument.lifecycle.deprecatedBy for lifecycle-driven deprecations. */
+export const LIFECYCLE_DEPRECATED_BY = 'bit.stopped' as const;
 
 interface Logger {
   info: (msg: string, ctx?: Record<string, unknown>) => void;
@@ -176,6 +189,108 @@ export class BitLifecycleCoordinator {
   }
 
   /**
+   * Handle internal.bit.stopped.v1 (BL-006).
+   * Marks the Bit stopped, deprecates (never deletes) its active tools, and marks its service_registry
+   * record inactive so the RegistryWatcher disconnects and stops reconnect attempts.
+   * Ignores stops that don't belong to the Bit's current instance (rolling restarts, redelivery).
+   */
+  async handleStopped(raw: unknown): Promise<StoppedOutcome> {
+    const { logger } = this.deps;
+    if (!isBitLifecycleEventV1(raw) || raw.eventType !== 'stopped' || typeof (raw as any).metadata?.reason !== 'string') {
+      logger.warn('bit_lifecycle.invalid_event', { topic: INTERNAL_BIT_STOPPED_V1, eventType: (raw as any)?.eventType });
+      return 'invalid';
+    }
+    const event = raw as BitStoppedEventV1;
+    const ctx = { bitName: event.bitName, instanceId: event.instanceId, correlationId: event.correlationId };
+
+    if (this.deps.isSelf(event.bitName, INTERNAL_BIT_STOPPED_V1, ctx)) return 'self';
+
+    logger.info('bit_lifecycle.stopped_received', {
+      ...ctx,
+      reason: event.metadata.reason,
+      graceful: event.metadata.graceful,
+    });
+
+    const prev = await this.deps.store.get<BitRegistryDocument>(BIT_REGISTRY_COLLECTION, event.bitName);
+    if (!prev) {
+      logger.warn('bit_lifecycle.stop_unknown_bit', ctx);
+      return 'unknown';
+    }
+    if (prev.instanceId !== event.instanceId) {
+      logger.warn('bit_lifecycle.stale_stop_ignored', { ...ctx, currentInstanceId: prev.instanceId });
+      return 'stale';
+    }
+    if (prev.status === 'stopped') {
+      logger.debug('bit_lifecycle.duplicate_stopped_ignored', ctx);
+      return 'duplicate';
+    }
+
+    const nowIso = this.now().toISOString();
+    await this.deps.store.set(BIT_REGISTRY_COLLECTION, event.bitName, {
+      status: 'stopped',
+      stoppedAt: event.timestamp,
+      stopReason: event.metadata.reason,
+      lastEventAt: event.timestamp,
+      updatedAt: nowIso,
+    }, true);
+
+    const deprecated = await this.deprecateActiveTools(event, nowIso);
+
+    if (prev.mcpEndpoint) {
+      await this.deps.mcpServerStore.upsert(event.bitName, {
+        name: event.bitName,
+        status: 'inactive',
+        updatedAt: nowIso,
+        discoverySource: INTERNAL_BIT_STOPPED_V1,
+        correlationId: event.correlationId,
+        lifecycleInstanceId: event.instanceId,
+      });
+    }
+
+    logger.info('bit_lifecycle.bit_stopped', { ...ctx, deprecatedTools: deprecated });
+    return 'stopped';
+  }
+
+  /**
+   * Deprecate this Bit's ACTIVE tools (already-deprecated or disabled tools keep their state and
+   * reason). Tagged lifecycle.deprecatedBy so a restart can reactivate exactly these.
+   */
+  private async deprecateActiveTools(event: BitStoppedEventV1, nowIso: string): Promise<number> {
+    const tools = await this.deps.store.query<ToolRegistryDocument>(TOOL_REGISTRY_COLLECTION, {
+      filters: [
+        { field: TOOL_ORIGIN_FIELD, operator: '==', value: event.bitName },
+        { field: 'status', operator: '==', value: 'active' },
+      ],
+    });
+    if (tools.length > 0) {
+      const ops: BatchOperation[] = tools.map((tool) => ({
+        type: 'set',
+        collection: TOOL_REGISTRY_COLLECTION,
+        id: tool.id,
+        data: {
+          status: 'deprecated',
+          lifecycle: {
+            deprecatedBy: LIFECYCLE_DEPRECATED_BY,
+            deprecatedAt: nowIso,
+            deprecatedReason: `Source Bit stopped: ${event.metadata.reason}`,
+            instanceId: event.instanceId,
+          },
+          lastUpdatedAt: nowIso,
+        },
+        merge: true,
+      }));
+      await this.deps.store.batch(ops);
+    }
+    this.deps.logger.info('bit_lifecycle.tools_deprecated', {
+      bitName: event.bitName,
+      instanceId: event.instanceId,
+      count: tools.length,
+    });
+    await this.deps.reloadTools();
+    return tools.length;
+  }
+
+  /**
    * Make sure service_registry has an active record for the Bit so RegistryWatcher connects and
    * imports its tools. The watcher reconnects whenever the record's JSON changes, so we only write
    * when it matters (forced on restart/endpoint change, or when missing/inactive/different URL).
@@ -217,7 +332,7 @@ export class BitLifecycleCoordinator {
       filters: [
         { field: TOOL_ORIGIN_FIELD, operator: '==', value: bitName },
         { field: 'status', operator: '==', value: 'deprecated' },
-        { field: 'lifecycle.deprecatedBy', operator: '==', value: 'bit.stopped' },
+        { field: 'lifecycle.deprecatedBy', operator: '==', value: LIFECYCLE_DEPRECATED_BY },
       ],
     });
     if (tools.length === 0) return 0;
