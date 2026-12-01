@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-70-5nkkqh-backlog
-  updated_at: 2026-12-01T15:28:46Z
+  updated_at: 2026-12-01T15:39:10Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   source_plan: planning/sprint-70-5nkkqh/execution-plan.md
@@ -345,7 +345,11 @@ items:
       - check: tsc; eslint; full jest
         result: clean; clean; 464 suites passed, 0 failed (4898 passed)
       - note: "Known limitation (Sprint 71 follow-up): reactivation on restart restores all lifecycle-deprecated tools of the Bit, including any the new Bit version no longer exposes; reactivating on actual re-import would be more precise"
-    updated_at: 2026-12-01T01:00:00Z
+      - file: src/apps/tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator.ts
+        description: "Race fix found in BL-013 staging verification: started/stopped for the same Bit are serialized (runExclusive per bitName; different Bits stay concurrent) so the D6 stale-instance guard always sees the latest bit_registry state"
+      - file: src/apps/tool-orchestrator-service/modules/lifecycle/__tests__/bit-lifecycle-coordinator.test.ts
+        description: "+3 concurrency tests (both delivery orders of concurrent started(new)/stopped(old); failure isolation and no queue leak); all 3 fail on the pre-fix coordinator (stop processed as 'stopped' instead of 'stale', server left inactive) and pass after"
+    updated_at: 2026-12-01T15:39:10Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -372,6 +376,11 @@ items:
         to: done
         reason: All acceptance criteria verified; evidence recorded
         turn_id: REQ-006
+      - at: 2026-12-01T15:39:10Z
+        from: done
+        to: done
+        reason: "Defect found on staging (BL-013 verification deploy): concurrent started(new)/stopped(old) for query-analyzer interleaved, the stale-stop guard read pre-write state, and the running instance's 14 tools were deprecated and its server record deactivated. Fixed by per-Bit serialization; acceptance unchanged"
+        turn_id: REQ-009
 
   - id: BL-007
     title: Verify backward compatibility and dual-path parity with internal.mcp.registration.v1

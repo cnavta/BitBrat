@@ -97,9 +97,32 @@ export interface BitLifecycleCoordinatorDeps {
 
 export class BitLifecycleCoordinator {
   private readonly now: () => Date;
+  /** Tail of each Bit's processing chain (see runExclusive). Entries are removed once idle. */
+  private readonly bitQueues = new Map<string, Promise<unknown>>();
 
   constructor(private readonly deps: BitLifecycleCoordinatorDeps) {
     this.now = deps.now ?? (() => new Date());
+  }
+
+  /**
+   * Run `fn` after every earlier event for the same Bit has finished; different Bits run concurrently.
+   *
+   * The started and stopped subscriptions deliver concurrently. Without this, stopped(old instance) and
+   * started(new instance) — e.g. both queued in JetStream while tool-orchestrator restarts — interleave:
+   * both read bit_registry before either writes, the stop passes the stale-instance check, and it
+   * deprecates the running instance's tools and deactivates its server record (observed on staging).
+   * Serializing makes the D6 instanceId/timestamp guards see the latest state. A failed handler does not
+   * block later events. Guarantee is per process; tool-orchestrator runs as a single replica.
+   */
+  private runExclusive<T>(bitName: string, fn: () => Promise<T>): Promise<T> {
+    const prior = this.bitQueues.get(bitName) ?? Promise.resolve();
+    const run = prior.then(fn);
+    const tail = run.then(() => undefined, () => undefined);
+    this.bitQueues.set(bitName, tail);
+    void tail.then(() => {
+      if (this.bitQueues.get(bitName) === tail) this.bitQueues.delete(bitName);
+    });
+    return run;
   }
 
   /**
@@ -124,6 +147,11 @@ export class BitLifecycleCoordinator {
       toolCount: event.mcpCapabilities?.tools,
     });
 
+    return this.runExclusive(event.bitName, () => this.applyStarted(event, ctx));
+  }
+
+  private async applyStarted(event: BitStartedEventV1, ctx: Record<string, unknown>): Promise<StartedOutcome> {
+    const { logger } = this.deps;
     const prev = await this.deps.store.get<BitRegistryDocument>(BIT_REGISTRY_COLLECTION, event.bitName);
 
     if (prev && prev.instanceId === event.instanceId) {
@@ -213,6 +241,11 @@ export class BitLifecycleCoordinator {
       graceful: event.metadata.graceful,
     });
 
+    return this.runExclusive(event.bitName, () => this.applyStopped(event, ctx));
+  }
+
+  private async applyStopped(event: BitStoppedEventV1, ctx: Record<string, unknown>): Promise<StoppedOutcome> {
+    const { logger } = this.deps;
     const prev = await this.deps.store.get<BitRegistryDocument>(BIT_REGISTRY_COLLECTION, event.bitName);
     if (!prev) {
       logger.warn('bit_lifecycle.stop_unknown_bit', ctx);

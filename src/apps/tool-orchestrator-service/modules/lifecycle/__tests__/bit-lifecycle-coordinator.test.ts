@@ -332,3 +332,72 @@ describe('BitLifecycleCoordinator', () => {
     });
   });
 });
+
+describe('BitLifecycleCoordinator concurrency (per-Bit serialization)', () => {
+  // Found on staging: started(new) and stopped(old) for query-analyzer were queued in JetStream while
+  // tool-orchestrator restarted, then delivered 1.5 ms apart on separate subscriptions. Both handlers read
+  // bit_registry before either wrote, so the stop passed the stale-instance check and deprecated the
+  // running instance's tools and deactivated its server record.
+  let store: FakeDocumentStore;
+  let coordinator: BitLifecycleCoordinator;
+
+  beforeEach(async () => {
+    store = new FakeDocumentStore();
+    coordinator = new BitLifecycleCoordinator({
+      store,
+      mcpServerStore: { upsert: (name: string, doc: any) => store.set(SERVER_REGISTRY_COLLECTION, name, doc, true), watch: () => () => {} },
+      logger: { info: jest.fn(), warn: jest.fn(), debug: jest.fn(), error: jest.fn() },
+      isSelf: (name) => name === SELF,
+      reloadTools: jest.fn().mockResolvedValue(undefined),
+    });
+    await coordinator.handleStarted(started('query-analyzer', 'old', '2026-12-01T15:20:00Z'));
+    for (const id of ['mcp:query-analyzer/bit.health', 'mcp:analyze']) {
+      store.seed(TOOL_REGISTRY_COLLECTION, id, tool(id, 'query-analyzer', 'active'));
+    }
+  });
+
+  const expectRunningNewInstance = () => {
+    expect(store.peek(BIT_REGISTRY_COLLECTION, 'query-analyzer')).toEqual(
+      expect.objectContaining({ instanceId: 'new', status: 'active', restartCount: 1 })
+    );
+    expect(store.peek(TOOL_REGISTRY_COLLECTION, 'mcp:query-analyzer/bit.health').status).toBe('active');
+    expect(store.peek(TOOL_REGISTRY_COLLECTION, 'mcp:analyze').status).toBe('active');
+    expect(store.peek(SERVER_REGISTRY_COLLECTION, 'query-analyzer').status).toBe('active');
+  };
+
+  it('concurrent started(new) + stopped(old), started delivered first: stop is stale, Bit stays active', async () => {
+    const [s, t] = await Promise.all([
+      coordinator.handleStarted(started('query-analyzer', 'new', '2026-12-01T15:34:04Z')),
+      coordinator.handleStopped(stopped('query-analyzer', 'old', '2026-12-01T15:33:50Z')),
+    ]);
+    expect([s, t]).toEqual(['restarted', 'stale']);
+    expectRunningNewInstance();
+  });
+
+  it('concurrent stopped(old) + started(new), stop delivered first: deprecate then reactivate, Bit ends active', async () => {
+    const [t, s] = await Promise.all([
+      coordinator.handleStopped(stopped('query-analyzer', 'old', '2026-12-01T15:33:50Z')),
+      coordinator.handleStarted(started('query-analyzer', 'new', '2026-12-01T15:34:04Z')),
+    ]);
+    expect([t, s]).toEqual(['stopped', 'restarted']);
+    expectRunningNewInstance();
+  });
+
+  it('a failing handler does not block later events for the same Bit, and other Bits are independent', async () => {
+    const realGet = store.get.bind(store);
+    let failOnce = true;
+    jest.spyOn(store, 'get').mockImplementation(async (c: string, id: string) => {
+      if (failOnce && c === BIT_REGISTRY_COLLECTION && id === 'query-analyzer') { failOnce = false; throw new Error('db blip'); }
+      return realGet(c, id);
+    });
+    const results = await Promise.allSettled([
+      coordinator.handleStopped(stopped('query-analyzer', 'old', '2026-12-01T15:33:50Z')),
+      coordinator.handleStarted(started('query-analyzer', 'new', '2026-12-01T15:34:04Z')),
+      coordinator.handleStarted(started('utility', 'u1', '2026-12-01T15:34:05Z')),
+    ]);
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'fulfilled', 'fulfilled']);
+    expectRunningNewInstance();
+    expect(store.peek(BIT_REGISTRY_COLLECTION, 'utility')).toEqual(expect.objectContaining({ instanceId: 'u1', status: 'active' }));
+    expect((coordinator as any).bitQueues.size).toBe(0); // no per-Bit queue entries leak
+  });
+});
