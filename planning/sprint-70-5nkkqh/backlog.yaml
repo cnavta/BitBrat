@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-70-5nkkqh-backlog
-  updated_at: 2026-11-30T23:00:00Z
+  updated_at: 2026-11-30T23:30:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   source_plan: planning/sprint-70-5nkkqh/execution-plan.md
@@ -132,7 +132,7 @@ items:
   - id: BL-003
     title: Publish bit.started.v1 and bit.stopped.v1 from the Bit base class (flag-gated, fail-open)
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "4-7"
@@ -148,8 +148,16 @@ items:
       - Publisher errors are caught and logged as bit_lifecycle.event_publish_failed; start()/close() still complete (unit test)
       - Publishing uses createMessagePublisher with busPrefix (same mechanism as publishRegistration)
       - Existing base-server test suites pass unchanged
-    evidence: []
-    updated_at: 2026-11-30T19:45:00Z
+    evidence:
+      - file: src/common/base-server.ts
+        description: publishBitLifecycleEvent (flag-gated, fail-open, bounded by BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS default 3000); per-process lifecycleInstanceId; started after publishRegistration in start(); stopped as first step of close(), only when started was published; resolveAdvertisedMcpUrl shared with publishRegistration
+      - file: src/common/__tests__/base-server-lifecycle-events.test.ts
+        description: "10 tests: flag off (no events, registration unchanged); started once after registration with valid payload; mcpEndpoint == registration url (default and MCP_EXTERNAL_URL); MCP-off Bit (none, no endpoint); stopped once before shutdown hooks with same instanceId; graceful=false on error reasons; no stopped without started; distinct instanceIds; throwing publisher fail-open; stalled publish times out"
+      - check: existing base-server suites incl. base-server-mcp-registration.test.ts
+        result: pass unchanged
+      - check: tsc; eslint; full jest
+        result: clean; clean; 462 suites passed, 0 failed (4865 passed)
+    updated_at: 2026-11-30T23:30:00Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -161,6 +169,16 @@ items:
         to: todo
         reason: Human approved execution plan and backlog (approval pending -> approved)
         turn_id: REQ-004
+      - at: 2026-11-30T23:10:00Z
+        from: todo
+        to: in-progress
+        reason: Dependencies BL-001 and BL-002 done
+        turn_id: REQ-006
+      - at: 2026-11-30T23:30:00Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified; evidence recorded. Design notes - stopped only paired with a published started; publish bounded by timeout so close() cannot hang
+        turn_id: REQ-006
 
   - id: BL-004
     title: Prevent tool-orchestrator circular self-import on both registration paths
