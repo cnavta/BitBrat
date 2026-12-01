@@ -199,6 +199,24 @@ describe('Bit lifecycle events (BL-003)', () => {
       expect(warn).toHaveBeenCalledWith('bit_lifecycle.event_publish_failed', expect.objectContaining({ eventType: 'started' }));
     });
 
+    it('start() overrides that own their listener announce via publishLifecycleStarted (api-gateway pattern)', async () => {
+      // Found in staging E2E (BL-010): api-gateway overrides start() and never calls super.start().
+      class OwnListenerBit extends Bit {
+        async start(port: number): Promise<void> {
+          this.getApp().locals.port = port;
+          await this.publishRegistration();
+          await this.publishLifecycleStarted();
+          await this.publishLifecycleStarted(); // idempotent
+        }
+      }
+      const bit = new OwnListenerBit({ serviceName: 'lifecycle-test-own-listener', mcpExposure: 'platform-only' });
+      bits.push(bit);
+      await bit.start(3112);
+      expect(published.map((p) => p.attrs?.type)).toEqual([INTERNAL_MCP_REGISTRATION_V1, INTERNAL_BIT_STARTED_V1]);
+      await bit.close('signal:SIGTERM');
+      expect(lifecycle().map((p) => p.payload.eventType)).toEqual(['started', 'stopped']);
+    });
+
     it('a stalled publish times out so close() cannot hang', async () => {
       const bit = makeBit('lifecycle-test-stall');
       await bit.start(3110);
@@ -213,5 +231,39 @@ describe('Bit lifecycle events (BL-003)', () => {
         expect.objectContaining({ eventType: 'stopped', error: expect.stringMatching(/timed out/) })
       );
     });
+  });
+});
+
+describe('Bit start() overrides announce lifecycle (source guard)', () => {
+  /** Body of the first `start(` method in a class source, found by brace matching. */
+  function startBody(src: string): string | null {
+    const m = /^\s+(?:public\s+|protected\s+)?(?:override\s+)?async\s+start\s*\(/m.exec(src);
+    if (!m) return null;
+    let depth = 0;
+    let seen = false;
+    for (let i = src.indexOf('{', m.index + m[0].length); i < src.length; i++) {
+      if (src[i] === '{') { depth++; seen = true; }
+      else if (src[i] === '}') { depth--; if (seen && depth === 0) return src.slice(m.index, i + 1); }
+    }
+    return null;
+  }
+
+  it('every Bit in src/apps that overrides start() calls super.start() or publishLifecycleStarted()', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const appsDir = path.join(__dirname, '..', '..', 'apps');
+    const offenders: string[] = [];
+    let overrides = 0;
+    for (const file of fs.readdirSync(appsDir)) {
+      if (!file.endsWith('.ts') || file.endsWith('.test.ts')) continue;
+      const src: string = fs.readFileSync(path.join(appsDir, file), 'utf8');
+      if (!/extends\s+(Bit|BaseServer)\b/.test(src)) continue;
+      const body = startBody(src);
+      if (!body) continue;
+      overrides++;
+      if (!/super\.start\(|this\.publishLifecycleStarted\(/.test(body)) offenders.push(file);
+    }
+    expect(overrides).toBeGreaterThan(0);
+    expect(offenders).toEqual([]);
   });
 });

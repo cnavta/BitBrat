@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-70-5nkkqh-backlog
-  updated_at: 2026-12-01T02:00:00Z
+  updated_at: 2026-12-01T15:05:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   source_plan: planning/sprint-70-5nkkqh/execution-plan.md
@@ -157,7 +157,11 @@ items:
         result: pass unchanged
       - check: tsc; eslint; full jest
         result: clean; clean; 462 suites passed, 0 failed (4865 passed)
-    updated_at: 2026-11-30T23:30:00Z
+      - file: src/common/base-server.ts, src/apps/api-gateway.ts
+        description: "Staging E2E (BL-010) gap fix: started publication extracted to protected publishLifecycleStarted(); api-gateway (overrides start(), never calls super.start()) now calls it after publishRegistration()"
+      - file: src/common/__tests__/base-server-lifecycle-events.test.ts
+        description: "+2 tests: own-listener override pattern publishes started once after registration and stopped on close; source guard that every src/apps Bit overriding start() calls super.start() or publishLifecycleStarted() (fails on pre-fix api-gateway.ts, passes after)"
+    updated_at: 2026-12-01T15:05:00Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -179,6 +183,11 @@ items:
         to: done
         reason: All acceptance criteria verified; evidence recorded. Design notes - stopped only paired with a published started; publish bounded by timeout so close() cannot hang
         turn_id: REQ-006
+      - at: 2026-12-01T15:05:00Z
+        from: done
+        to: done
+        reason: "Defect found in staging E2E (BL-010 scenario 1): api-gateway emitted no started event because it overrides start(). Fixed with a protected publishLifecycleStarted() hook plus a source guard test; acceptance unchanged"
+        turn_id: REQ-008
 
   - id: BL-004
     title: Prevent tool-orchestrator circular self-import on both registration paths
@@ -504,15 +513,15 @@ items:
   - id: BL-010
     title: Run end-to-end lifecycle validation in the staging context
     priority: P0
-    status: blocked
+    status: in-progress
     approval: approved
     owner: partnership
     estimate_hours: "4-8"
     plan_ref: [IP Sprint 70 Task 7, Execution Plan §8]
     dependencies: [BL-008, BL-009]
-    blocked_reason: "Staging pre-deploy hook (.brat/hooks/staging/pre-deploy-gcp-auth.sh) needs a GCP access token; local gcloud session (chris@ix-n.com) requires interactive re-authentication (gcloud auth login). No containers changed."
+    blocked_reason: null
     acceptance:
-      - Sprint branch deployed to staging (bit deploy --context staging) with both flags true and migrations 033/034 applied; deploy plan confirmed with human before execution (shared environment)
+      - Sprint branch deployed to staging with `bit deploy --all --loki --context staging` (human-directed, REQ-008) with both flags true and migrations 033/034 applied
       - Scenario 1 fresh deploy - utility, reflex, scheduler tools active and 3 bit_registry docs present
       - Scenario 2 restart - restart_detected logged, tools active, no duplicate tool IDs
       - Scenario 3 stop (docker stop/SIGTERM) - stopped Bit tools deprecated and still present; other Bits unaffected
@@ -521,7 +530,7 @@ items:
       - Scenario 6 flags off - covered by unit/dual-path tests only; staging flags-off run waived by human (REQ-007)
       - Evidence (log excerpts, query results) recorded in verification-report.md; staging left on sprint code with both flags ON (human: no rollback / flags-off needed, REQ-007)
     evidence: []
-    updated_at: 2026-12-01T04:20:00Z
+    updated_at: 2026-12-01T14:40:00Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -548,6 +557,11 @@ items:
         to: blocked
         reason: First deploy (tool-orchestrator) failed in the staging pre-deploy GCP auth hook before any build; local gcloud needs interactive re-auth
         turn_id: REQ-007
+      - at: 2026-12-01T14:40:00Z
+        from: blocked
+        to: in-progress
+        reason: gcloud re-auth done (hook passes). Single-service remote deploy found broken in brat (temp compose not synced, no bitbrat-base, ../.. build context); human directed a full `bit deploy --all --loki --context staging`. Acceptance revised from the 4-service plan to all services.
+        turn_id: REQ-008
 
   - id: BL-011
     title: Complete sprint closeout artifacts and handoff

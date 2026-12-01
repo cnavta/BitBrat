@@ -319,6 +319,17 @@ export class Bit {
     }
     // Sprint 70 (BL-003): announce startup after registration so both discovery paths see the same
     // endpoint. Flag-gated and fail-open; never blocks or fails startup.
+    await this.publishLifecycleStarted();
+  }
+
+  /**
+   * Sprint 70: publish internal.bit.started.v1 once per process (flag-gated, fail-open, idempotent).
+   * Bit.start() calls this after publishRegistration(). Subclasses that override start() with their
+   * own listener and never call super.start() (e.g. api-gateway) MUST call this once listening, right
+   * after publishRegistration(); otherwise tool-orchestrator never sees the Bit on the lifecycle path
+   * and close() does not publish stopped.
+   */
+  protected async publishLifecycleStarted(): Promise<void> {
     this.lifecycleStartedAt = Date.now();
     if (!this.lifecycleStartedPublished) {
       this.lifecycleStartedPublished = await this.publishBitLifecycleEvent('started');
