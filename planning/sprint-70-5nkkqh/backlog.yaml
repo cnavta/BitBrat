@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-70-5nkkqh-backlog
-  updated_at: 2026-11-30T23:30:00Z
+  updated_at: 2026-11-30T23:55:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   source_plan: planning/sprint-70-5nkkqh/execution-plan.md
@@ -183,7 +183,7 @@ items:
   - id: BL-004
     title: Prevent tool-orchestrator circular self-import on both registration paths
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "1-2"
@@ -193,10 +193,18 @@ items:
     acceptance:
       - handleMcpRegistration ignores payload.name === this.serviceName and logs bit_lifecycle.skipping_self (warn)
       - Lifecycle handlers ignore events where bitName === this.serviceName
+      - RegistryWatcher onServerActive skips config.name === this.serviceName (persisted service_registry/tool-orchestrator record found active on staging would otherwise reconnect to itself on every boot)
       - Guard is unconditional (not flag-gated) for the old path
       - Unit tests cover self-skip on both paths and confirm non-self events still processed
-    evidence: []
-    updated_at: 2026-11-30T19:45:00Z
+    evidence:
+      - file: src/apps/tool-orchestrator-service.ts
+        description: isSelfImport() guard (warn bit_lifecycle.skipping_self) applied in handleMcpRegistration and in new handleRegistryServerActive (RegistryWatcher callbacks extracted from setup() without behavior change); unconditional
+      - file: src/apps/tool-orchestrator-service/__tests__/bit-lifecycle.test.ts
+        description: 6 tests - guard active with flag off; own registration not stored; other registrations stored; watcher skips persisted self record; watcher connects others and refreshes cache; isSelfImport edge cases
+      - check: tsc; eslint; full jest
+        result: clean; clean; 463 suites passed, 0 failed (4871 passed)
+      - note: Lifecycle-handler use of isSelfImport is exercised by BL-005/BL-006 tests
+    updated_at: 2026-11-30T23:55:00Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -208,6 +216,21 @@ items:
         to: todo
         reason: Human approved execution plan and backlog (approval pending -> approved)
         turn_id: REQ-004
+      - at: 2026-11-30T23:35:00Z
+        from: todo
+        to: todo
+        reason: Material revision - added RegistryWatcher guard; staging service_registry holds an active tool-orchestrator record
+        turn_id: REQ-006
+      - at: 2026-11-30T23:35:00Z
+        from: todo
+        to: in-progress
+        reason: Dependency BL-001 done
+        turn_id: REQ-006
+      - at: 2026-11-30T23:55:00Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified for registration and watcher paths; lifecycle handlers reuse isSelfImport (verified in BL-005/006)
+        turn_id: REQ-006
 
   - id: BL-005
     title: Handle bit.started.v1 in tool-orchestrator (bit_registry, discovery via RegistryWatcher, restart detection, reactivation)

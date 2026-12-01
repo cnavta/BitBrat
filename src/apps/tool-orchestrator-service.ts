@@ -427,26 +427,8 @@ export class ToolOrchestratorServer extends Bit {
       // Sprint 65: Initialize RegistryWatcher for automatic MCP server discovery
       this.registryWatcher = new RegistryWatcher(this as any, {
         store: this.mcpServerStore,
-        onServerActive: async (config) => {
-          this.getLogger().info('tool_orchestrator.server_discovered', {
-            name: config.name,
-            url: config.url,
-          });
-
-          // Connect to discovered MCP server
-          await this.mcpClientManager!.connectServer(config);
-
-          // Tools are automatically registered via McpClientManager → ToolRegistry adapter
-          // After connection, reload tool cache to include newly discovered tools
-          await this.loadToolsFromRegistry();
-        },
-        onServerInactive: async (name) => {
-          this.getLogger().info('tool_orchestrator.server_inactive', { name });
-          await this.mcpClientManager!.disconnectServer(name);
-
-          // Reload tool cache to remove tools from disconnected server
-          await this.loadToolsFromRegistry();
-        },
+        onServerActive: (config) => this.handleRegistryServerActive(config),
+        onServerInactive: (name) => this.handleRegistryServerInactive(name),
       });
 
       this.registryWatcher.start();
@@ -2679,6 +2661,51 @@ Returns composition metadata (id, name, version, contentHash).`,
   }
 
   /**
+   * Sprint 70 (BL-004): circular-import guard.
+   *
+   * tool-orchestrator must never import tools from its own MCP endpoint: doing so re-imports its
+   * aggregated registry into itself (Sprint 68 namespace corruption; on staging 367 of 626 registry
+   * tools originated from tool-orchestrator). Applied on every discovery path:
+   * internal.mcp.registration.v1, the RegistryWatcher (persisted service_registry records), and
+   * Bit lifecycle events. Unconditional (not feature-flagged).
+   *
+   * @returns true when `name` is this service and the caller must skip it.
+   */
+  private isSelfImport(name: string | undefined, path: string, context: Record<string, unknown> = {}): boolean {
+    if (!name || name !== this.serviceName) return false;
+    this.getLogger().warn('bit_lifecycle.skipping_self', { path, name, ...context });
+    return true;
+  }
+
+  /** RegistryWatcher callback: a server record became active (new, changed, or seen at boot). */
+  private async handleRegistryServerActive(config: { name: string; url?: string; [key: string]: any }): Promise<void> {
+    if (this.isSelfImport(config.name, 'registry-watcher', { url: config.url })) {
+      return;
+    }
+
+    this.getLogger().info('tool_orchestrator.server_discovered', {
+      name: config.name,
+      url: config.url,
+    });
+
+    // Connect to discovered MCP server
+    await this.mcpClientManager!.connectServer(config as any);
+
+    // Tools are automatically registered via McpClientManager → ToolRegistry adapter
+    // After connection, reload tool cache to include newly discovered tools
+    await this.loadToolsFromRegistry();
+  }
+
+  /** RegistryWatcher callback: a server record became inactive or was removed. */
+  private async handleRegistryServerInactive(name: string): Promise<void> {
+    this.getLogger().info('tool_orchestrator.server_inactive', { name });
+    await this.mcpClientManager!.disconnectServer(name);
+
+    // Reload tool cache to remove tools from disconnected server
+    await this.loadToolsFromRegistry();
+  }
+
+  /**
    * Sprint 65: Handle incoming MCP registration events by upserting the server configuration
    * into PostgreSQL. The RegistryWatcher will then automatically pick up the change
    * and establish/update the connection.
@@ -2690,6 +2717,11 @@ Returns composition metadata (id, name, version, contentHash).`,
         payload,
         correlationId: event.correlationId
       });
+      return;
+    }
+
+    // Sprint 70 (BL-004): never store our own registration; the RegistryWatcher would connect to it
+    if (this.isSelfImport(payload.name, INTERNAL_MCP_REGISTRATION_V1, { correlationId: event.correlationId })) {
       return;
     }
 
