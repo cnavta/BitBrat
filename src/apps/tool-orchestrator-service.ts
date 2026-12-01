@@ -13,7 +13,9 @@ import { CompositionExecutor } from '../common/composition/executor';
 import { PostgresCompositionStore } from '../common/composition/postgres-composition-store';
 import { z } from 'zod';
 // Sprint 65: MCP server automatic registration
-import { INTERNAL_MCP_REGISTRATION_V1, InternalEventV2 } from '../types/events';
+import { INTERNAL_MCP_REGISTRATION_V1, INTERNAL_BIT_STARTED_V1, InternalEventV2 } from '../types/events';
+import { features, FF_TOOL_LIFECYCLE_DISCOVERY } from '../common/feature-flags';
+import { BitLifecycleCoordinator } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
 import { RegistryWatcher } from '../common/mcp/registry-watcher';
 import {
   createMcpServerStore,
@@ -115,6 +117,9 @@ export class ToolOrchestratorServer extends Bit {
   private mcpServerStore!: IMcpServerStore;
   private registryWatcher?: RegistryWatcher;
   private registrationSignatures: Map<string, string> = new Map();
+
+  // Sprint 70: Bit lifecycle-driven discovery (runs alongside internal.mcp.registration.v1)
+  private bitLifecycle?: BitLifecycleCoordinator;
 
   constructor() {
     super({ mcpExposure: 'platform-only' });
@@ -443,6 +448,16 @@ export class ToolOrchestratorServer extends Bit {
       });
 
       this.getLogger().info('tool_orchestrator.registration_listener_started');
+
+      // Sprint 70 (BL-005/BL-006): Bit lifecycle events, gated by tool.lifecycle.discovery.enabled
+      this.bitLifecycle = new BitLifecycleCoordinator({
+        store,
+        mcpServerStore: this.mcpServerStore,
+        logger: this.getLogger() as any,
+        isSelf: (name, path, ctx) => this.isSelfImport(name, path, ctx),
+        reloadTools: () => this.loadToolsFromRegistry(),
+      });
+      await this.subscribeBitLifecycle();
 
       // Register MCP tools
       this.registerMcpTools();
@@ -2674,6 +2689,42 @@ Returns composition metadata (id, name, version, contentHash).`,
   private isSelfImport(name: string | undefined, path: string, context: Record<string, unknown> = {}): boolean {
     if (!name || name !== this.serviceName) return false;
     this.getLogger().warn('bit_lifecycle.skipping_self', { path, name, ...context });
+    return true;
+  }
+
+  /**
+   * Sprint 70 (BL-005/BL-006): subscribe to Bit lifecycle events when
+   * tool.lifecycle.discovery.enabled (ENABLE_LIFECYCLE_TOOL_DISCOVERY) is on. Handlers are fail-open
+   * and always ack: the internal.mcp.registration.v1 path remains the fallback during rollout.
+   * @returns true when subscriptions were created.
+   */
+  private async subscribeBitLifecycle(): Promise<boolean> {
+    if (!features.enabled(FF_TOOL_LIFECYCLE_DISCOVERY)) {
+      this.getLogger().info('tool_orchestrator.lifecycle_discovery.disabled', { flag: FF_TOOL_LIFECYCLE_DISCOVERY });
+      return false;
+    }
+
+    await this.onMessage(
+      { destination: INTERNAL_BIT_STARTED_V1, queue: 'tool-orchestrator', ack: 'explicit' },
+      async (event: unknown, _attrs, ctx) => {
+        try {
+          await this.bitLifecycle?.handleStarted(event);
+        } catch (err) {
+          this.getLogger().error('bit_lifecycle.started_handler_failed', {
+            bitName: (event as any)?.bitName,
+            instanceId: (event as any)?.instanceId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        } finally {
+          await ctx.ack();
+        }
+      }
+    );
+
+    this.getLogger().info('tool_orchestrator.lifecycle_discovery.enabled', {
+      flag: FF_TOOL_LIFECYCLE_DISCOVERY,
+      topics: [INTERNAL_BIT_STARTED_V1],
+    });
     return true;
   }
 

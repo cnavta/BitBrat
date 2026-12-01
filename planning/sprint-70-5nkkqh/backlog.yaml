@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-70-5nkkqh-backlog
-  updated_at: 2026-11-30T23:55:00Z
+  updated_at: 2026-12-01T00:30:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   source_plan: planning/sprint-70-5nkkqh/execution-plan.md
@@ -235,7 +235,7 @@ items:
   - id: BL-005
     title: Handle bit.started.v1 in tool-orchestrator (bit_registry, discovery via RegistryWatcher, restart detection, reactivation)
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "5-8"
@@ -252,8 +252,27 @@ items:
       - Tools with sourceMetadata.mcpServer.name == bitName and status deprecated are found via a server-side nested-path query (BL-012) and set back to active via ToolRegistry.updateTool
       - Handler is idempotent under redelivery (same instanceId twice yields same state) and always acks; errors logged, never thrown past ack
       - Unit tests with mocked store/registry cover all of the above
-    evidence: []
-    updated_at: 2026-11-30T22:30:00Z
+    evidence:
+      - file: src/apps/tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator.ts
+        description: BitLifecycleCoordinator.handleStarted - guard-validated payload, self skip, bit_registry full-replace upsert, duplicate/stale (D6) guards, restart detection (restart_detected), conditional service_registry upsert (forced on restart; skipped when registration path already produced a matching active record), reactivation of lifecycle-deprecated tools via nested-path query + store.batch merge
+      - file: src/apps/tool-orchestrator-service.ts
+        description: coordinator wired in setup(); subscribeBitLifecycle() subscribes internal.bit.started.v1 (queue tool-orchestrator) only when tool.lifecycle.discovery.enabled; fail-open, always acks
+      - file: src/apps/tool-orchestrator-service/modules/types/tool-registry-document.ts
+        description: optional ToolLifecycleInfo (lifecycle) field so reactivation only undoes lifecycle-driven deprecations
+      - file: migrations/034-create-bit-registry.sql
+        description: bit_registry generic DocumentStore table + status index (idempotent)
+      - file: src/apps/tool-orchestrator-service/modules/lifecycle/__tests__/bit-lifecycle-coordinator.test.ts
+        description: 10 tests incl. first sighting, no double-write vs registration path, inactive record reactivation preserving registration fields, idempotent redelivery, restart with selective reactivation, stop-field clearing, stale start, MCP-off Bit
+      - file: src/apps/tool-orchestrator-service/__tests__/bit-lifecycle.test.ts
+        description: +5 tests - self guard via coordinator; subscription gated by flag; topic/queue; delegation + ack; fail-open ack on handler error
+      - check: staging dry run of 034 in BEGIN/ROLLBACK + store upsert SQL (replace and merge)
+        result: table/index created, upserts behave as expected; table absent after ROLLBACK
+      - check: staging execution of generated reactivation SQL (3 filters incl. 2 nested paths)
+        result: prepares/executes, 0 rows (no lifecycle tags yet)
+      - check: tsc; eslint; npm run build; full jest
+        result: clean; clean; fixtures/tests excluded from dist; 464 suites passed, 0 failed (4886 passed)
+      - note: "Reactivation uses store.batch (TA batch guidance) rather than ToolRegistry.updateTool per tool; limited to tools tagged lifecycle.deprecatedBy=bit.stopped"
+    updated_at: 2026-12-01T00:30:00Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -275,6 +294,16 @@ items:
         to: todo
         reason: Material revision - added migration 034 for bit_registry table (staging inspection found it absent; DocumentStore does not auto-create tables)
         turn_id: REQ-005
+      - at: 2026-12-01T00:00:00Z
+        from: todo
+        to: in-progress
+        reason: Dependencies BL-003, BL-004, BL-012 done
+        turn_id: REQ-006
+      - at: 2026-12-01T00:30:00Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified; evidence recorded
+        turn_id: REQ-006
 
   - id: BL-006
     title: Handle bit.stopped.v1 in tool-orchestrator (deprecate tools, stale-stop guard, watcher disconnect)

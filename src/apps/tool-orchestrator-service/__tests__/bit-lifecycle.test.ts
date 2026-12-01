@@ -85,11 +85,89 @@ describe('tool-orchestrator Bit lifecycle (Sprint 70)', () => {
       expect(s.loadToolsFromRegistry).toHaveBeenCalled();
     });
 
+    it('lifecycle coordinator is wired with the same self guard', async () => {
+      const { BitLifecycleCoordinator } = require('../modules/lifecycle/bit-lifecycle-coordinator');
+      const store = { get: jest.fn(), set: jest.fn() };
+      const coord = new BitLifecycleCoordinator({
+        store, mcpServerStore: s.mcpServerStore, logger: s.getLogger(),
+        isSelf: (n: string, p: string, c: any) => s.isSelfImport(n, p, c), reloadTools: jest.fn(),
+      });
+      const self = {
+        v: '1', eventType: 'started', correlationId: 'c', instanceId: 'i', bitName: SELF, bitCategory: 'platform',
+        bitProfile: 'core', mcpExposure: 'platform-only', host: 'h', port: 3000, healthEndpoint: 'x',
+        timestamp: '2026-11-30T00:00:00Z', mcpEndpoint: 'http://tool-orchestrator.bitbrat.local:3000/mcp',
+      };
+      expect(await coord.handleStarted(self)).toBe('self');
+      expect(store.get).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith('bit_lifecycle.skipping_self', expect.objectContaining({ path: 'internal.bit.started.v1' }));
+    });
+
     it('isSelfImport is false for empty/other names', () => {
       expect(s.isSelfImport(undefined, 'x')).toBe(false);
       expect(s.isSelfImport('', 'x')).toBe(false);
       expect(s.isSelfImport('tool-orchestrator-2', 'x')).toBe(false);
       expect(s.isSelfImport(SELF, 'x')).toBe(true);
     });
+  });
+});
+
+describe('tool-orchestrator lifecycle subscriptions (BL-005 wiring)', () => {
+  const { INTERNAL_BIT_STARTED_V1 } = require('../../../types/events');
+  const savedServiceName = process.env.SERVICE_NAME;
+  let server: ToolOrchestratorServer;
+  let s: any;
+  let handlers: Map<string, (event: unknown, attrs: any, ctx: any) => Promise<void>>;
+
+  beforeEach(() => {
+    process.env.SERVICE_NAME = SELF;
+    features.reset();
+    server = new ToolOrchestratorServer();
+    s = server as any;
+    handlers = new Map();
+    s.onMessage = jest.fn(async (cfg: any, handler: any) => { handlers.set(cfg.destination, handler); });
+    s.bitLifecycle = { handleStarted: jest.fn().mockResolvedValue('registered') };
+  });
+
+  afterEach(async () => {
+    await server.close('test');
+    features.reset();
+    if (savedServiceName === undefined) delete process.env.SERVICE_NAME;
+    else process.env.SERVICE_NAME = savedServiceName;
+  });
+
+  it('does not subscribe when tool.lifecycle.discovery.enabled is off (default)', async () => {
+    expect(await s.subscribeBitLifecycle()).toBe(false);
+    expect(s.onMessage).not.toHaveBeenCalled();
+  });
+
+  it('subscribes to internal.bit.started.v1 on the tool-orchestrator queue when enabled', async () => {
+    features.setOverride(FF_TOOL_LIFECYCLE_DISCOVERY, 'true');
+    expect(await s.subscribeBitLifecycle()).toBe(true);
+    expect(s.onMessage).toHaveBeenCalledWith(
+      { destination: INTERNAL_BIT_STARTED_V1, queue: 'tool-orchestrator', ack: 'explicit' },
+      expect.any(Function)
+    );
+  });
+
+  it('delegates to the coordinator and acks', async () => {
+    features.setOverride(FF_TOOL_LIFECYCLE_DISCOVERY, 'true');
+    await s.subscribeBitLifecycle();
+    const ctx = { ack: jest.fn().mockResolvedValue(undefined), nack: jest.fn() };
+    const event = { bitName: 'utility' };
+    await handlers.get(INTERNAL_BIT_STARTED_V1)!(event, {}, ctx);
+    expect(s.bitLifecycle.handleStarted).toHaveBeenCalledWith(event);
+    expect(ctx.ack).toHaveBeenCalledTimes(1);
+    expect(ctx.nack).not.toHaveBeenCalled();
+  });
+
+  it('fail-open: logs handler errors and still acks', async () => {
+    features.setOverride(FF_TOOL_LIFECYCLE_DISCOVERY, 'true');
+    await s.subscribeBitLifecycle();
+    s.bitLifecycle.handleStarted.mockRejectedValue(new Error('db down'));
+    const error = jest.spyOn(s.getLogger(), 'error');
+    const ctx = { ack: jest.fn().mockResolvedValue(undefined), nack: jest.fn() };
+    await expect(handlers.get(INTERNAL_BIT_STARTED_V1)!({ bitName: 'utility', instanceId: 'i1' }, {}, ctx)).resolves.toBeUndefined();
+    expect(error).toHaveBeenCalledWith('bit_lifecycle.started_handler_failed', expect.objectContaining({ bitName: 'utility', error: 'db down' }));
+    expect(ctx.ack).toHaveBeenCalledTimes(1);
   });
 });

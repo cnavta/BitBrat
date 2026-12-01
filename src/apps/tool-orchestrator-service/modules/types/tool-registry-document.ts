@@ -8,6 +8,20 @@ export type ToolSource = 'internal' | 'mcp' | 'composition';
 
 export type ToolStatus = 'active' | 'deprecated' | 'disabled';
 
+/**
+ * Sprint 70: lifecycle bookkeeping written by tool-orchestrator's Bit lifecycle handlers.
+ * Lets reactivation undo ONLY lifecycle-driven deprecations (never manual/admin ones).
+ */
+export interface ToolLifecycleInfo {
+  /** Set when a tool was deprecated because its source Bit stopped. */
+  deprecatedBy?: 'bit.stopped';
+  deprecatedAt?: string;       // ISO 8601
+  deprecatedReason?: string;   // e.g. 'Source Bit stopped: signal:SIGTERM'
+  /** Bit process instance that triggered the last lifecycle transition. */
+  instanceId?: string;
+  reactivatedAt?: string;      // ISO 8601
+}
+
 export interface ToolSourceMetadata {
   mcpServer?: {
     name: string;
@@ -86,6 +100,7 @@ export interface ToolRegistryDocument {
   category?: string;
   relatedTools: string[];
   namespaces?: string[]; // Sprint 67: Hierarchical namespace paths for tool categorization
+  lifecycle?: ToolLifecycleInfo; // Sprint 70: Bit lifecycle bookkeeping (see ToolLifecycleInfo)
   importedAt: Date;
   lastHealthCheckAt?: Date;
   lastUpdatedAt: Date;
