@@ -15,7 +15,7 @@ import { z } from 'zod';
 // Sprint 65: MCP server automatic registration
 import { INTERNAL_MCP_REGISTRATION_V1, INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, InternalEventV2 } from '../types/events';
 import { features, FF_TOOL_LIFECYCLE_DISCOVERY } from '../common/feature-flags';
-import { BitLifecycleCoordinator } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
+import { BitLifecycleCoordinator, LIFECYCLE_DEPRECATED_BY } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
 import { RegistryWatcher } from '../common/mcp/registry-watcher';
 import {
   createMcpServerStore,
@@ -1398,12 +1398,20 @@ Returns composition metadata (id, name, version, contentHash).`,
   }
 
   /**
-   * Tools offered to MCP clients (tools/list): status `active` only. Deprecated tools (for
-   * example a stopped Bit's, Sprint 70) and disabled tools stay in the registry and in
-   * `tool.list`, but are not offered to clients such as llm-bot.
+   * Tools offered to MCP clients (tools/list). Hidden: `disabled` tools, and tools deprecated for
+   * any reason other than their Bit stopping (e.g. the self-import cleanup). They stay in the
+   * registry and in `tool.list`.
+   *
+   * Lifecycle deprecations (`lifecycle.deprecatedBy = bit.stopped`) stay visible: the Bit is
+   * expected back, and clients such as llm-bot only list tools when they connect (no
+   * tools/list_changed is sent). Hiding them left llm-bot with 74 of 278 tools after a staging
+   * deploy, because it connected while other Bits were between stop and restart.
    */
   private servableTools(tools: ToolRegistryDocument[]): ToolRegistryDocument[] {
-    return tools.filter((tool) => tool.status === 'active');
+    return tools.filter((tool) =>
+      tool.status === 'active' ||
+      (tool.status === 'deprecated' && tool.lifecycle?.deprecatedBy === LIFECYCLE_DEPRECATED_BY)
+    );
   }
 
   /**

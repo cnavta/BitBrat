@@ -1,16 +1,19 @@
 /**
- * Sprint 70 (BL-014): tool-orchestrator offers only ACTIVE registry tools to MCP clients.
+ * Sprint 70 (BL-014): which registry tools tool-orchestrator offers to MCP clients.
  *
- * Before this, every row was served regardless of status, so a stopped Bit's deprecated tools
- * (and deprecated self-import rows on staging) still reached llm-bot.
+ * Before this, every row was served regardless of status, so deprecated self-import rows still
+ * reached llm-bot. Hidden now: disabled tools and non-lifecycle deprecations. Tools deprecated
+ * because their Bit stopped stay visible, because llm-bot lists tools only when it connects and
+ * would otherwise keep a partial list after a deploy (seen on staging: 74 of 278).
  */
 
 import { McpServer } from '@modelcontextprotocol/server';
 import { ToolOrchestratorServer } from '../../tool-orchestrator-service';
-import { ToolRegistryDocument, ToolStatus } from '../modules/types';
+import { ToolRegistryDocument, ToolStatus, ToolLifecycleInfo } from '../modules/types';
 
-function doc(name: string, status: ToolStatus): ToolRegistryDocument {
+function doc(name: string, status: ToolStatus, lifecycle?: ToolLifecycleInfo): ToolRegistryDocument {
   return {
+    ...(lifecycle && { lifecycle }),
     id: `mcp:reflex/${name}`,
     canonicalName: name,
     namespaces: ['reflex'],
@@ -33,9 +36,16 @@ function doc(name: string, status: ToolStatus): ToolRegistryDocument {
   } as ToolRegistryDocument;
 }
 
-const TOOLS = [doc('kept.one', 'active'), doc('stopped.bit', 'deprecated'), doc('turned.off', 'disabled'), doc('kept.two', 'active')];
+const TOOLS = [
+  doc('kept.active', 'active'),
+  doc('kept.bit_stopped', 'deprecated', { deprecatedBy: 'bit.stopped', instanceId: 'old' }),
+  doc('hidden.manual', 'deprecated'),
+  doc('hidden.self_import', 'deprecated', { deprecatedBy: 'cleanup.self-import' }),
+  doc('hidden.disabled', 'disabled'),
+];
+const SERVED = ['reflex.kept.active', 'reflex.kept.bit_stopped'];
 
-describe('tool-orchestrator serves only active tools over MCP (BL-014)', () => {
+describe('tool-orchestrator MCP tool exposure by status (BL-014)', () => {
   let server: ToolOrchestratorServer;
   let s: any;
   let registered: string[];
@@ -62,23 +72,23 @@ describe('tool-orchestrator serves only active tools over MCP (BL-014)', () => {
 
   const reflexTools = () => registered.filter((n) => n.startsWith('reflex.')).sort();
 
-  it('getMcpServer (SSE clients such as llm-bot) omits deprecated and disabled tools', () => {
+  it('getMcpServer (SSE clients such as llm-bot) serves active and Bit-stopped tools only', () => {
     s.getMcpServer();
-    expect(reflexTools()).toEqual(['reflex.kept.one', 'reflex.kept.two']);
+    expect(reflexTools()).toEqual(SERVED);
   });
 
-  it('legacy /mcp (no namespace) omits deprecated and disabled tools', async () => {
+  it('legacy /mcp (no namespace) serves active and Bit-stopped tools only', async () => {
     await s.getMcpServerForNamespaces([], { includeSubnamespaces: false });
-    expect(reflexTools()).toEqual(['reflex.kept.one', 'reflex.kept.two']);
+    expect(reflexTools()).toEqual(SERVED);
   });
 
-  it('namespace endpoints (prefix and exact) omit deprecated and disabled tools', async () => {
+  it('namespace endpoints (prefix and exact) serve active and Bit-stopped tools only', async () => {
     await s.getMcpServerForNamespaces(['reflex'], { includeSubnamespaces: true });
-    expect(reflexTools()).toEqual(['reflex.kept.one', 'reflex.kept.two']);
+    expect(reflexTools()).toEqual(SERVED);
 
     registered = [];
     await s.getMcpServerForNamespaces(['reflex'], { includeSubnamespaces: false });
-    expect(reflexTools()).toEqual(['reflex.kept.one', 'reflex.kept.two']);
+    expect(reflexTools()).toEqual(SERVED);
   });
 
   it('keeps every row in the cache (tool.list and execution still see deprecated tools)', () => {

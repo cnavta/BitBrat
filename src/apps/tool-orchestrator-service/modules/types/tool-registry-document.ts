@@ -13,8 +13,12 @@ export type ToolStatus = 'active' | 'deprecated' | 'disabled';
  * Lets reactivation undo ONLY lifecycle-driven deprecations (never manual/admin ones).
  */
 export interface ToolLifecycleInfo {
-  /** Set when a tool was deprecated because its source Bit stopped. */
-  deprecatedBy?: 'bit.stopped';
+  /**
+   * Why the tool was deprecated. `bit.stopped`: its source Bit stopped (reactivated on restart).
+   * `cleanup.self-import`: a circular self-import row deprecated by a one-off data cleanup
+   * (Sprint 70 BL-014); never reactivated.
+   */
+  deprecatedBy?: 'bit.stopped' | 'cleanup.self-import';
   deprecatedAt?: string;       // ISO 8601
   deprecatedReason?: string;   // e.g. 'Source Bit stopped: signal:SIGTERM'
   /** Bit process instance that triggered the last lifecycle transition. */
