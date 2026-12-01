@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-70-5nkkqh-backlog
-  updated_at: 2026-12-01T15:20:00Z
+  updated_at: 2026-12-01T15:05:54Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   source_plan: planning/sprint-70-5nkkqh/execution-plan.md
@@ -12,7 +12,7 @@ sprint:
     with lifecycle events (bit.started.v1, bit.stopped.v1), eliminating
     dual-registration complexity. Includes circular import prevention and feature
     flags for gradual rollout.
-  status: in-progress
+  status: published
   wip_limit: 1
 
 items:
@@ -161,7 +161,7 @@ items:
         description: "Staging E2E (BL-010) gap fix: started publication extracted to protected publishLifecycleStarted(); api-gateway (overrides start(), never calls super.start()) now calls it after publishRegistration()"
       - file: src/common/__tests__/base-server-lifecycle-events.test.ts
         description: "+2 tests: own-listener override pattern publishes started once after registration and stopped on close; source guard that every src/apps Bit overriding start() calls super.start() or publishLifecycleStarted() (fails on pre-fix api-gateway.ts, passes after)"
-    updated_at: 2026-12-01T15:05:00Z
+    updated_at: 2026-12-01T14:49:50Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -183,7 +183,7 @@ items:
         to: done
         reason: All acceptance criteria verified; evidence recorded. Design notes - stopped only paired with a published started; publish bounded by timeout so close() cannot hang
         turn_id: REQ-006
-      - at: 2026-12-01T15:05:00Z
+      - at: 2026-12-01T14:49:50Z
         from: done
         to: done
         reason: "Defect found in staging E2E (BL-010 scenario 1): api-gateway emitted no started event because it overrides start(). Fixed with a protected publishLifecycleStarted() hook plus a source guard test; acceptance unchanged"
@@ -548,7 +548,7 @@ items:
         result: "per-origin counts for 21 origins identical to pre-deploy baseline after both deploys; 626 tools / 626 ids; 0 new imports"
       - check: mass restart (second --all deploy)
         result: "18 started (17 restart_detected + api-gateway first sighting), 3 stopped retained by JetStream across orchestrator replacement; all 17 Bits deprecated->reactivated with matching counts; 626/626 active; 0 handler errors"
-    updated_at: 2026-12-01T15:20:00Z
+    updated_at: 2026-12-01T15:05:30Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -565,12 +565,12 @@ items:
         to: todo
         reason: Material revision - E2E moved from agent-dev to staging per human direction; scenario 4 adjusted for pre-existing self-import rows on staging
         turn_id: REQ-005
-      - at: 2026-12-01T04:10:00Z
+      - at: 2026-12-01T13:58:00Z
         from: todo
         to: in-progress
         reason: Human approved staging validation (no rollback, flags stay on). Baseline captured; migrations 033/034 applied to staging; env/staging overlays updated (global.yaml ENABLE_BIT_LIFECYCLE_EVENTS, new tool-orchestrator.yaml ENABLE_LIFECYCLE_TOOL_DISCOVERY)
         turn_id: REQ-007
-      - at: 2026-12-01T04:20:00Z
+      - at: 2026-12-01T14:02:30Z
         from: in-progress
         to: blocked
         reason: First deploy (tool-orchestrator) failed in the staging pre-deploy GCP auth hook before any build; local gcloud needs interactive re-auth
@@ -580,7 +580,7 @@ items:
         to: in-progress
         reason: gcloud re-auth done (hook passes). Single-service remote deploy found broken in brat (temp compose not synced, no bitbrat-base, ../.. build context); human directed a full `bit deploy --all --loki --context staging`. Acceptance revised from the 4-service plan to all services.
         turn_id: REQ-008
-      - at: 2026-12-01T15:20:00Z
+      - at: 2026-12-01T15:05:30Z
         from: in-progress
         to: done
         reason: "Scenarios 1-5 passed on staging (plus mass restart); scenario 6 waived on staging by human (REQ-007); scenario 4 criterion corrected to importedAt; api-gateway defect fixed and re-verified"
@@ -589,7 +589,7 @@ items:
   - id: BL-011
     title: Complete sprint closeout artifacts and handoff
     priority: P0
-    status: in-progress
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "1-2"
@@ -601,8 +601,16 @@ items:
       - retro.md and key-learnings.md written from templates
       - publication.yaml and sprint-manifest.yaml updated; branch pushed per execution plan §10
       - request-log.md records all sprint turns, commits, and validation evidence
-    evidence: []
-    updated_at: 2026-12-01T15:20:00Z
+    evidence:
+      - file: planning/sprint-70-5nkkqh/verification-report.md
+        description: Reconciles all 12 backlog items; staging E2E evidence; deviations; pre-existing findings; staging end state
+      - file: planning/sprint-70-5nkkqh/retro.md, planning/sprint-70-5nkkqh/key-learnings.md
+        description: Written from documentation/reference templates (7 OBS, 4 PART, 7 FOLLOW; 6 LEARN)
+      - file: planning/sprint-70-5nkkqh/publication.yaml
+        description: "Branch pushed to origin at 22f9cc25 (2026-12-01T15:05:54Z); PR owner human (REQ-004)"
+      - check: sprint-manifest.yaml status via update-sprint-status
+        result: "published (the tool's handoff status; AGENTS.md ready-for-handoff). Completion awaits the human's 'Sprint complete'"
+    updated_at: 2026-12-01T15:05:54Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -614,10 +622,15 @@ items:
         to: todo
         reason: Human approved execution plan and backlog (approval pending -> approved)
         turn_id: REQ-004
-      - at: 2026-12-01T15:20:00Z
+      - at: 2026-12-01T15:05:30Z
         from: todo
         to: in-progress
         reason: BL-010 done; closeout artifacts (verification-report, retro, key-learnings, publication) in progress
+        turn_id: REQ-008
+      - at: 2026-12-01T15:05:54Z
+        from: in-progress
+        to: done
+        reason: Closeout artifacts written; branch pushed; manifest set to published
         turn_id: REQ-008
 
   - id: BL-012

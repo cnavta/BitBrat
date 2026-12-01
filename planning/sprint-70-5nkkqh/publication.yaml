@@ -1,8 +1,8 @@
 branch: feature/sprint-70-5nkkqh-sprint-70-event-driven-tool-di
 remote: origin
-headCommit: null # set after the handoff push
-pushStatus: pending # pending | succeeded | failed | waived
-pushedAt: null
+headCommit: 22f9cc25c2e929251b300386f8f04a2d7b3c52cb # handoff push (sprint work); later commits only record publication/status
+pushStatus: succeeded # pending | succeeded | failed | waived
+pushedAt: "2026-12-01T15:05:54Z"
 validation:
   script: planning/sprint-70-5nkkqh/validate_deliverable.sh
   result: "Passed 27, Failed 0, Warnings 0 (2026-12-01)"

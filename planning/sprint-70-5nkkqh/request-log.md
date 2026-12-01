@@ -133,7 +133,7 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - BL-010 preparation (read-only): found that `brat bit deploy --dry-run` still calls `strategy.execute()`. For remote contexts it rsyncs `.brat/hooks` and scp's secure files to the host; only compose operations and the hook executor honor dry-run. **Not safe as a staging preview.** Logged as a follow-up. Staging overlays: no `env/staging/tool-orchestrator.yaml` or `utility.yaml` exist. A staging deploy plan was prepared for human confirmation (BL-010 not started).
 
 ## Request 7 (REQ-007)
-**Timestamp**: 2026-12-01T04:00:00Z
+**Timestamp**: 2026-12-01T13:55:00Z
 **Prompt**: "Move forward with testing and validating in staging, being sure to update the staging configs as needed. Don't worry about rolling back or turning flags off there."
 **Interpretation**: Deploy plan approved (migrations, overlays, 4-service deploy, scenarios 1-5). Post-validation state is sprint code with both flags ON. The scenario 6 flags-off run on staging is waived; it stays covered by tests.
 **Actions**:
@@ -160,3 +160,5 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Validation: `validate_deliverable.sh` passed 27, failed 0, warnings 0. Full jest: 465 suites passed, 0 failed; 4911 tests passed (316 skipped, 42 todo). Agent-dev e2e residue removed again (`.brat/ephemeral-contexts.yaml` restored; `env/agent-dev-*`, `docker-compose.agent-dev-*`, `.env.brat` deleted; all gitignored).
 - BL-010 → done. BL-011 closeout: verification-report.md, retro.md, key-learnings.md, publication.yaml; guide updated with staging operational notes.
 - Staging end state (per REQ-007): sprint code on all Bits, both flags ON, migrations 033/034 applied. The flag overlays live in this worktree's git-excluded `env/staging/`; the human should copy them to the main checkout.
+- Handoff: branch pushed to `origin` at `22f9cc25` (2026-12-01T15:05:54Z). `publication.yaml` records it. Manifest set to `published` via `update-sprint-status` (the tool's handoff status; AGENTS.md calls it `ready-for-handoff`, which the tool rejects). BL-011 → done. PR: human-owned (REQ-004). The sprint is not complete until the human says "Sprint complete".
+- **Timestamp note**: backlog and request-log timestamps are approximate. REQ-007/REQ-008 stamps were corrected against git commit times. Earlier-session stamps (2026-11-30T19:00Z – 2026-12-01T02:00Z) are internally ordered but predate their commits (03:01–03:51Z); git commit times are authoritative.
