@@ -21,6 +21,47 @@ function isVectorOrderBy(orderBy: any): orderBy is VectorOrderBy {
   return orderBy && 'vector' in orderBy && 'distanceMeasure' in orderBy;
 }
 
+/**
+ * Allowed characters for a single field-path segment. Segments are embedded in SQL, so this
+ * allow-list is the injection guard (Sprint 70, BL-012).
+ */
+const FIELD_SEGMENT_PATTERN = /^[A-Za-z0-9_]+$/;
+
+/**
+ * Split a field path ("status" or "sourceMetadata.mcpServer.name") into validated segments.
+ * Throws before any SQL is built if any segment is empty or contains disallowed characters.
+ */
+function parseFieldPath(field: string): string[] {
+  const segments = typeof field === 'string' ? field.split('.') : [];
+  if (segments.length === 0 || !segments.every((s) => FIELD_SEGMENT_PATTERN.test(s))) {
+    throw new Error(
+      `Invalid field path: ${JSON.stringify(field)}. ` +
+        'Use dot-separated segments containing only letters, digits, and underscores.'
+    );
+  }
+  return segments;
+}
+
+/**
+ * SQL expression extracting a field as text.
+ * Single segment: data->>'status' (unchanged from pre-Sprint-70 SQL, so expression indexes still match).
+ * Nested path:    data#>>'{sourceMetadata,mcpServer,name}'
+ */
+function jsonTextExpr(field: string): string {
+  const segments = parseFieldPath(field);
+  return segments.length === 1 ? `data->>'${segments[0]}'` : `data#>>'{${segments.join(',')}}'`;
+}
+
+/**
+ * SQL expression extracting a field as JSONB (for boolean casts, array and vector operators).
+ * Single segment: data->'tags'
+ * Nested path:    data#>'{a,b}'
+ */
+function jsonValueExpr(field: string): string {
+  const segments = parseFieldPath(field);
+  return segments.length === 1 ? `data->'${segments[0]}'` : `data#>'{${segments.join(',')}}'`;
+}
+
 export interface PostgresStoreConfig {
   connectionString: string;
   poolSize?: number;
@@ -171,7 +212,7 @@ export class PostgresDocumentStore implements IDocumentStore {
         const distanceOp = this.getDistanceOperator(vectorOrder.distanceMeasure);
 
         paramCount++;
-        sql = `SELECT id, data, (data->'${vectorOrder.field}' ${distanceOp} $${paramCount}::vector) AS distance
+        sql = `SELECT id, data, (${jsonValueExpr(vectorOrder.field)} ${distanceOp} $${paramCount}::vector) AS distance
                FROM ${this.sanitizeCollectionName(collection)}`;
         params.push(JSON.stringify(vectorOrder.vector));
       } else {
@@ -198,7 +239,7 @@ export class PostgresDocumentStore implements IDocumentStore {
         } else {
           // Regular field ordering
           const direction = options.orderBy.direction === 'desc' ? 'DESC' : 'ASC';
-          sql += ` ORDER BY data->>'${options.orderBy.field}' ${direction}`;
+          sql += ` ORDER BY ${jsonTextExpr(options.orderBy.field)} ${direction}`;
         }
       }
 
@@ -451,10 +492,15 @@ export class PostgresDocumentStore implements IDocumentStore {
   }
 
   /**
-   * Build WHERE clause for a single filter
+   * Build WHERE clause for a single filter.
+   *
+   * filter.field may be a single key ("status") or a dot-separated nested path
+   * ("sourceMetadata.mcpServer.name"); see jsonTextExpr/jsonValueExpr. Field paths are validated
+   * before any SQL is produced.
    */
   private buildWhereClause(filter: QueryFilter, paramIndex: number): string {
-    const field = filter.field;
+    const text = jsonTextExpr(filter.field);   // data->>'f'  |  data#>>'{a,b}'
+    const value = jsonValueExpr(filter.field); // data->'f'   |  data#>'{a,b}'
     const operator = filter.operator;
     const isDateValue = this.isDateString(filter.value);
     const isBooleanValue = typeof filter.value === 'boolean';
@@ -463,51 +509,51 @@ export class PostgresDocumentStore implements IDocumentStore {
       case '==':
         // Use -> for boolean comparisons to preserve JSONB type, ->> for text
         if (isBooleanValue) {
-          return `(data->'${field}')::boolean = $${paramIndex}`;
+          return `(${value})::boolean = $${paramIndex}`;
         }
-        return `data->>'${field}' = $${paramIndex}`;
+        return `${text} = $${paramIndex}`;
       case '!=':
         if (isBooleanValue) {
-          return `(data->'${field}')::boolean != $${paramIndex}`;
+          return `(${value})::boolean != $${paramIndex}`;
         }
-        return `data->>'${field}' != $${paramIndex}`;
+        return `${text} != $${paramIndex}`;
       case '<':
         if (isDateValue) {
-          return `(data->>'${field}')::timestamp < $${paramIndex}::timestamp`;
+          return `(${text})::timestamp < $${paramIndex}::timestamp`;
         }
-        return `(data->>'${field}')::numeric < $${paramIndex}`;
+        return `(${text})::numeric < $${paramIndex}`;
       case '<=':
         if (isDateValue) {
-          return `(data->>'${field}')::timestamp <= $${paramIndex}::timestamp`;
+          return `(${text})::timestamp <= $${paramIndex}::timestamp`;
         }
-        return `(data->>'${field}')::numeric <= $${paramIndex}`;
+        return `(${text})::numeric <= $${paramIndex}`;
       case '>':
         if (isDateValue) {
-          return `(data->>'${field}')::timestamp > $${paramIndex}::timestamp`;
+          return `(${text})::timestamp > $${paramIndex}::timestamp`;
         }
-        return `(data->>'${field}')::numeric > $${paramIndex}`;
+        return `(${text})::numeric > $${paramIndex}`;
       case '>=':
         if (isDateValue) {
-          return `(data->>'${field}')::timestamp >= $${paramIndex}::timestamp`;
+          return `(${text})::timestamp >= $${paramIndex}::timestamp`;
         }
-        return `(data->>'${field}')::numeric >= $${paramIndex}`;
+        return `(${text})::numeric >= $${paramIndex}`;
       case 'in':
-        return `data->>'${field}' = ANY($${paramIndex})`;
+        return `${text} = ANY($${paramIndex})`;
       case 'array-contains':
-        return `data->'${field}' @> $${paramIndex}::jsonb`;
+        return `${value} @> $${paramIndex}::jsonb`;
       case 'array-contains-any':
-        return `data->'${field}' ?| $${paramIndex}`;
+        return `${value} ?| $${paramIndex}`;
       case 'array-overlap':
         // Check if JSONB array overlaps with query array (PostgreSQL ?| operator)
         // Returns true if ANY element in document array matches ANY element in query array
         // Uses GIN index on data->'namespaces' for performance
-        return `data->'${field}' ?| $${paramIndex}`;
+        return `${value} ?| $${paramIndex}`;
       case 'array-prefix-match':
         // Check if any array element starts with prefix (hierarchical queries)
         // Supports namespace hierarchies: 'platform' matches 'platform', 'platform/admin', etc.
         // Uses EXISTS subquery with jsonb_array_elements_text for element extraction
         return `EXISTS (
-          SELECT 1 FROM jsonb_array_elements_text(data->'${field}') AS elem
+          SELECT 1 FROM jsonb_array_elements_text(${value}) AS elem
           WHERE elem = $${paramIndex} OR elem LIKE $${paramIndex} || '/%'
         )`;
       default:

@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-70-5nkkqh-backlog
-  updated_at: 2026-11-30T19:45:00Z
+  updated_at: 2026-11-30T22:30:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   source_plan: planning/sprint-70-5nkkqh/execution-plan.md
@@ -151,6 +151,7 @@ items:
     blocked_reason: null
     acceptance:
       - Subscription to internal.bit.started.v1 (queue tool-orchestrator) is created only when tool.lifecycle.discovery.enabled is true
+      - Migration 034 creates bit_registry in the DocumentStore generic shape (id, data JSONB, created_at, updated_at), idempotent; staging has no such table and nothing auto-creates tables
       - Handler upserts bit_registry/<bitName> via IDocumentStore with status active, instanceId, endpoints, startedAt
       - Handler upserts McpServerDocument (discoverySource internal.bit.started.v1) so RegistryWatcher performs discovery; no direct connectServer call
       - Events with mcpExposure none or no mcpEndpoint update bit_registry only
@@ -159,7 +160,7 @@ items:
       - Handler is idempotent under redelivery (same instanceId twice yields same state) and always acks; errors logged, never thrown past ack
       - Unit tests with mocked store/registry cover all of the above
     evidence: []
-    updated_at: 2026-11-30T19:45:00Z
+    updated_at: 2026-11-30T22:30:00Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -176,6 +177,11 @@ items:
         to: todo
         reason: Human approved execution plan and backlog (approval pending -> approved)
         turn_id: REQ-004
+      - at: 2026-11-30T22:30:00Z
+        from: todo
+        to: todo
+        reason: Material revision - added migration 034 for bit_registry table (staging inspection found it absent; DocumentStore does not auto-create tables)
+        turn_id: REQ-005
 
   - id: BL-006
     title: Handle bit.stopped.v1 in tool-orchestrator (deprecate tools, stale-stop guard, watcher disconnect)
@@ -306,7 +312,7 @@ items:
         turn_id: REQ-004
 
   - id: BL-010
-    title: Run end-to-end lifecycle validation in agent-dev context
+    title: Run end-to-end lifecycle validation in the staging context
     priority: P0
     status: todo
     approval: approved
@@ -316,16 +322,16 @@ items:
     dependencies: [BL-008, BL-009]
     blocked_reason: null
     acceptance:
-      - Context agent-dev-sprint-70-validation provisioned and full stack deployed with both flags true
+      - Sprint branch deployed to staging (bit deploy --context staging) with both flags true and migrations 033/034 applied; deploy plan confirmed with human before execution (shared environment)
       - Scenario 1 fresh deploy - utility, reflex, scheduler tools active and 3 bit_registry docs present
       - Scenario 2 restart - restart_detected logged, tools active, no duplicate tool IDs
       - Scenario 3 stop (docker stop/SIGTERM) - stopped Bit tools deprecated and still present; other Bits unaffected
-      - Scenario 4 circular import - skipping_self logged after tool-orchestrator restart; zero mcp:tool-orchestrator/* rows
+      - Scenario 4 circular import - skipping_self logged after tool-orchestrator restart; count of tool-orchestrator-origin rows does not increase and none have updated lastUpdatedAt (staging already holds 367 such rows from pre-existing self-import; cleanup out of scope)
       - Scenario 5 parity - per-Bit tool counts equal across old and new paths; zero new duplicate canonical names
       - Scenario 6 flags off - no lifecycle events observed; registration path still discovers tools
-      - Evidence (log excerpts, db_query results) recorded in verification-report.md; context destroyed afterward
+      - Evidence (log excerpts, query results) recorded in verification-report.md; staging left with flags restored to the agreed post-validation state
     evidence: []
-    updated_at: 2026-11-30T19:45:00Z
+    updated_at: 2026-11-30T22:30:00Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -337,6 +343,11 @@ items:
         to: todo
         reason: Human approved execution plan and backlog (approval pending -> approved)
         turn_id: REQ-004
+      - at: 2026-11-30T22:30:00Z
+        from: todo
+        to: todo
+        reason: Material revision - E2E moved from agent-dev to staging per human direction; scenario 4 adjusted for pre-existing self-import rows on staging
+        turn_id: REQ-005
 
   - id: BL-011
     title: Complete sprint closeout artifacts and handoff
@@ -370,7 +381,7 @@ items:
   - id: BL-012
     title: Add nested-path query support to DocumentStore (PostgreSQL) with field validation and origin index
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "3-5"
@@ -384,10 +395,30 @@ items:
       - Every field segment validated against ^[A-Za-z0-9_]+$; invalid fields (quotes, semicolons, empty segments) throw before any SQL executes
       - Existing postgres-store.test.ts and array-operators.test.ts pass unchanged; full npm test passes
       - user-repo searchUsers({ username }) compiles to a nested-path filter (unit test)
-      - Live platform_tool_registry schema confirmed in agent-dev; migration 033 adds CREATE INDEX IF NOT EXISTS on (data #>> '{sourceMetadata,mcpServer,name}')
-      - Nested-path == query verified against real PostgreSQL in agent-dev (evidence recorded)
-    evidence: []
-    updated_at: 2026-11-30T19:45:00Z
+      - Live platform_tool_registry schema confirmed on staging; migration 033 adds CREATE INDEX IF NOT EXISTS on (data #>> '{sourceMetadata,mcpServer,name}')
+      - Nested-path == query verified against real PostgreSQL on staging (evidence recorded)
+    evidence:
+      - file: src/common/persistence/postgres-store.ts
+        description: parseFieldPath/jsonTextExpr/jsonValueExpr; all 11 operators, orderBy, and vector field use validated path expressions; no raw field interpolation remains
+      - file: src/common/persistence/interfaces.ts
+        description: QueryFilter.field JSDoc documents dot-path semantics and validation
+      - file: src/common/persistence/__tests__/nested-path-query.test.ts
+        description: 52 tests; 20 single-segment SQL cases passed against the UNCHANGED code first (baseline proof), then all 52 pass after the change
+      - file: migrations/033-add-tool-registry-origin-server-index.sql
+        description: Guarded, idempotent expression index on data#>>'{sourceMetadata,mcpServer,name}'
+      - check: npx jest (full suite)
+        result: 459 suites passed, 0 failed; 4836 tests passed, 316 skipped, 42 todo
+      - check: npx tsc --noEmit; eslint on changed files
+        result: clean
+      - check: staging live schema (read-only)
+        result: platform_tool_registry is (id text, data jsonb, created_at, updated_at); migration 024 typed-column definition is stale; 626 rows
+      - check: staging store-generated nested SQL vs hand-written -> chain (read-only)
+        result: identical counts for all 20 origins; EXECUTE gen_eq('utility') -> 25 rows; nested ORDER BY correct
+      - check: staging single-segment regression (read-only, enable_seqscan=off)
+        result: data->>'status' query still uses idx_platform_tool_registry_status
+      - check: staging migration 033 dry run in BEGIN/ROLLBACK
+        result: index created and used (Bitmap Index Scan on idx_platform_tool_registry_origin_server); 0 indexes after ROLLBACK (no persistent change)
+    updated_at: 2026-11-30T22:30:00Z
     history:
       - at: 2026-11-30T19:30:00Z
         from: null
@@ -399,3 +430,19 @@ items:
         to: todo
         reason: Human approved execution plan and backlog (approval pending -> approved)
         turn_id: REQ-004
+      - at: 2026-11-30T19:50:00Z
+        from: todo
+        to: in-progress
+        reason: Approved; no dependencies; first in working order (execution-plan §6)
+        turn_id: REQ-004
+      - at: 2026-11-30T22:30:00Z
+        from: in-progress
+        to: in-progress
+        reason: Acceptance revised - real-PostgreSQL verification moved from agent-dev to staging per human direction
+        turn_id: REQ-005
+      - at: 2026-11-30T22:30:00Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified; evidence recorded
+        turn_id: REQ-005
+

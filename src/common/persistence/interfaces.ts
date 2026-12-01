@@ -9,6 +9,12 @@
  * Query filter for document queries
  */
 export interface QueryFilter {
+  /**
+   * Field to filter on. Either a top-level key ("status") or a dot-separated nested path
+   * ("sourceMetadata.mcpServer.name"). Segments may contain only letters, digits, and underscores;
+   * keys that literally contain a "." cannot be queried. Invalid paths throw before the query runs.
+   * The same rules apply to `QueryOptions.orderBy.field` and `VectorOrderBy.field`.
+   */
   field: string;
   operator:
     | '==' | '!=' | '<' | '<=' | '>' | '>=' | 'in'

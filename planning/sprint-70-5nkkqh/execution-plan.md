@@ -29,7 +29,9 @@ Bits announce their own lifecycle on the message bus (`internal.bit.started.v1`,
 | Disconnect | `McpClientManager.disconnectServer()` calls `registry.unregisterTool()`, which the adapter **does not implement**. This is a latent TypeError. | `src/common/mcp/client-manager.ts:347` |
 | DocumentStore nested filters | `buildWhereClause`, `orderBy`, and the vector field emit `data->>'<field>'` without splitting dot paths. Nested-field filters (`sourceMetadata.mcpServer.name`) are **not supported**. Field names are interpolated into SQL **without validation**. PostgresDocumentStore is the only real implementation (Firestore is the deprecated raw client and handles dot paths natively). Fixed by BL-012. | `src/common/persistence/postgres-store.ts:174, 201, 456` |
 | Latent nested-filter bug | `searchUsers` filters on `profile.username`. On Postgres this compares `data->>'profile.username'`, which is always null, so search by username silently returns nothing. Fixed as a side effect of BL-012. | `src/services/auth/user-repo.ts:353` |
-| Tool registry table shape | Migration 024 defines typed columns, but later migrations (031+) and the store use the generic `(id, data JSONB)` shape. Need to confirm the live shape before adding an index (BL-012). | `migrations/024-*.sql`, `migrations/031-*.sql` |
+| Tool registry table shape | **Confirmed on staging (REQ-005):** generic `(id text, data jsonb, created_at, updated_at)`, 626 rows. Migration 024's typed-column definition is stale. | staging `\d platform_tool_registry` |
+| Self-import corruption (live) | **367 of 626 staging tools (59%) have origin `tool-orchestrator`.** The circular import is active on staging today. Cleanup is out of scope; D4 stops it from growing. | staging read-only query, REQ-005 |
+| Table creation | DocumentStore does not create tables. `bit_registry` does not exist on staging, so BL-005 adds migration 034. Migrations are applied manually (`migrations/apply_migration.sh`). | staging `\dt bit_*`; `tools/brat/src/seeding/verify-schema.ts` |
 | Feature flags | Manifest-based (`feature-flags.manifest.json`) via `features.enabled(key)`. No lifecycle flags exist yet. | `src/common/feature-flags.ts` |
 | Shared env | `defaults.services.env` applies to all services | `architecture.yaml:530-535` |
 | Build/tests | `tsc --noEmit` is clean. Orchestrator and `src/common/__tests__` suites: 9/9 pass (28 pass, 2 skipped) | Baseline run REQ-002 |
@@ -136,20 +138,20 @@ Planned commit points (one coherent commit per item, per AGENTS.md §2.5.1): BL-
 
 **Regression**: full `npm test`, `npm run build`, `npm run lint`.
 
-**Agent-dev E2E (BL-010)**: context `agent-dev-sprint-70-validation`. Deploy the stack with both flags on; test Bits are `utility`, `reflex`, `scheduler`. Stop Bits with `docker stop` (SIGTERM) because `brat` has no `bit stop` command. Verify with `fleet_logs`, `db_query` (`platform_tool_registry`, `bit_registry`, MCP server store), and NATS subject observation.
+**Staging E2E (BL-010)**: *(REQ-005: agent-dev environments are unreliable, so validation uses the `staging` context.)* Before deploying, the deploy plan is confirmed with the human, because staging is shared. Steps: apply migrations 033/034, then deploy the sprint branch with `bit deploy --context staging` and both flags on. Test Bits are `utility`, `reflex`, `scheduler`. Stop Bits with `docker -H <staging> stop` (SIGTERM). Verify with `fleet_logs --context staging`, read-only `psql` against `bitbrat-staging-postgres-1` (`platform_tool_registry`, `bit_registry`, `mcp_server_registrations`), and NATS subject observation via `nats-box`.
 
 | # | Scenario | Pass condition |
 |---|----------|----------------|
 | 1 | Fresh deploy: tool-orchestrator first, then 3 Bits | 3× `started_received`; all 3 Bits' tools are `active`; 3 `bit_registry` docs |
 | 2 | Restart one Bit | `restart_detected` logged; tools return to `active`; no duplicate tool IDs |
 | 3 | Stop one Bit | Its tools are `deprecated` and still present; other Bits are unaffected |
-| 4 | Circular import | Restart tool-orchestrator → `skipping_self` logged; 0 `mcp:tool-orchestrator/*` rows |
+| 4 | Circular import | Restart tool-orchestrator → `skipping_self` logged; the count of tool-orchestrator-origin rows does not grow (baseline 367) and no `lastUpdatedAt` is bumped |
 | 5 | Dual-path parity | Per-Bit tool count via old path equals new path; 0 duplicate canonical names introduced |
 | 6 | Flags off | Redeploy with flags off → no lifecycle events on the bus; registration path still works |
 
 ## 9. Deployment Approach
 
-- No production deployment this sprint. Validation runs only in the agent-dev context, via `bit deploy --all --context agent-dev-sprint-70-validation`, which is driven by `architecture.yaml`.
+- No production deployment this sprint. Validation runs in the **staging** context (REQ-005) via `bit deploy --context staging`, which is driven by `architecture.yaml`. Migrations 033 (index) and 034 (`bit_registry`) are applied to staging during BL-010, after the human confirms the deploy plan.
 - Flags default to `false` in the manifest and in `architecture.yaml`, so merging is behavior-neutral apart from D4. The rollout itself (IP "Rollout Strategy" Phase 1, staging canary) is a human decision after merge.
 - **Rollback**: set both env flags to `false` and redeploy the affected services. No schema migration exists to undo. The `bit_registry` docs are inert when the flag is off.
 
@@ -169,8 +171,8 @@ Planned commit points (one coherent commit per item, per AGENTS.md §2.5.1): BL-
 | Dependency | Needed by | Status |
 |------------|-----------|--------|
 | Sprint 69 architecture and plan | All | Available |
-| NATS + PostgreSQL in agent-dev | BL-010 | `bitbrat-dev` MCP server must be connected (it failed earlier this session and now appears available) |
-| Docker access for `docker stop` in agent-dev | BL-010 | Assumed available locally |
+| Staging environment (`staging.bitbrat.lan`, remote Docker over SSH) | BL-010 | Reachable; read-only access verified (REQ-005) |
+| Human confirmation of the staging deploy plan | BL-010 | Requested when BL-010 starts |
 | Human approval of D1–D8 | BL-001+ | Approved (REQ-004) |
 
 ## 13. Risks
@@ -184,7 +186,8 @@ Planned commit points (one coherent commit per item, per AGENTS.md §2.5.1): BL-
 | Nested-path change regresses one of ~20 repositories on the shared store | High | Single-segment SQL must be byte-identical (snapshot-tested per operator); BL-012 runs and is committed first; full `npm test` before moving on; real-Postgres check in agent-dev |
 | A stored document uses a literal dotted key, which would now be interpreted as a path | Low | No such keys found in the code survey (REQ-003). Documented in the `QueryFilter.field` JSDoc. |
 | Live `platform_tool_registry` shape differs from what the index migration expects | Medium | BL-012 confirms the live schema in agent-dev before writing migration 033; `CREATE INDEX IF NOT EXISTS` |
-| Agent-dev unavailable | Medium | Unit and integration coverage first. If E2E can't run, log it in the verification report and require explicit human acceptance (§2.7). |
+| Staging is shared; a deploy affects others | Medium | Flags default off; deploy plan confirmed before BL-010; rollback = flags off + redeploy previous images; migrations are additive and idempotent |
+| Agent-dev unavailable (REQ-005) | Resolved | Validation moved to staging |
 
 ## 14. Definition of Done
 

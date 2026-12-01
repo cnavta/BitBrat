@@ -76,3 +76,35 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - sprint-manifest.yaml: status planning -> in-progress (via update-sprint-status)
 
 **Next**: Commit planning artifacts; begin BL-012 (DocumentStore nested-path queries) per execution-plan §6 working order.
+
+## Request 5 (REQ-005)
+**Timestamp**: 2026-11-30T22:30:00Z
+**Prompt**: (Interrupted the agent-dev Postgres start) "There seem to be issues with the agent-dev environments. Use the staging environment if one is needed"
+**Interpretation**: Stop using agent-dev. Use the `staging` context for any live-environment validation (BL-012 real-PostgreSQL checks, BL-010 E2E).
+
+**BL-012 implementation (before interruption)**:
+- Wrote `src/common/persistence/__tests__/nested-path-query.test.ts` first; ran against UNCHANGED code: 20 single-segment cases passed (baseline proof), 32 nested/validation cases failed as expected (also showed `x' OR '1'='1` reached SQL unvalidated)
+- Implemented parseFieldPath/jsonTextExpr/jsonValueExpr in `postgres-store.ts`; JSDoc in `interfaces.ts`
+- Results: persistence tests 76 passed; `tsc --noEmit` clean; eslint clean; full `npx jest`: 459 suites passed, 0 failed (4836 passed, 316 skipped, 42 todo)
+
+**Agent-dev attempt and cleanup**:
+- `agent_dev_provision(name: agent-dev-sprint-70-validation)` ignored the name and created `agent-dev-1796094283479-f4af7939` while reporting the requested name; start by either name failed
+- Interrupted command created no Docker resources (verified: no containers/volumes/networks)
+- Restored tracked `.brat/ephemeral-contexts.yaml`; removed generated (gitignored) compose file, `env/agent-dev-1796094283479-f4af7939/`, and empty `.env.brat`
+
+**Staging verification (no persistent changes)**:
+- Read-only sessions (`default_transaction_read_only=on`) via `docker -H <staging> exec bitbrat-staging-postgres-1 psql`
+- `platform_tool_registry` live shape is generic (id text, data jsonb, created_at, updated_at); 626 rows; migration 024 is stale
+- Store-generated nested SQL vs hand-written `->` chain: identical counts for all 20 origins; `EXECUTE gen_eq('utility')` → 25 rows; nested ORDER BY correct
+- Single-segment `data->>'status'` still uses `idx_platform_tool_registry_status`
+- Migration 033 dry run in BEGIN/ROLLBACK: index created and used by the planner (Bitmap Index Scan); 0 indexes after ROLLBACK
+- Findings: 367/626 tools have origin `tool-orchestrator` (live self-import corruption); `bit_registry` table absent; DocumentStore does not auto-create tables
+
+**Backlog/plan changes**:
+- BL-012 → done (evidence recorded); acceptance revised agent-dev → staging
+- BL-005 revised: add migration 034 to create `bit_registry`
+- BL-010 revised: E2E on staging, deploy plan confirmed with human first; scenario 4 adjusted for 367 pre-existing self-import rows
+- execution-plan.md: §2 findings, §8, §9, §12, §13 updated for staging
+- Not done: migration 033 not applied to staging (applied during BL-010 after deploy-plan confirmation)
+
+**Note**: Main repo working tree shows modified `planning/sprint-index.yaml` and several older sprint manifests. These come from the sprint-index tooling, not from sprint-70 work; left untouched.
