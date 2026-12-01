@@ -148,6 +148,18 @@ describe('BitLifecycleCoordinator', () => {
       }));
     });
 
+    it('mcpAuth=bearer: writes the same Authorization reference as the registration path (never a value)', async () => {
+      await coordinator.handleStarted(started('utility', 'i1', '2026-11-30T10:00:00Z', { mcpAuth: 'bearer' }));
+      expect(store.peek(SERVER_REGISTRY_COLLECTION, 'utility').env).toEqual({ Authorization: 'Bearer ${MCP_AUTH_TOKEN}' });
+    });
+
+    it('mcpAuth=bearer: rewrites a matching record that lacks the Authorization reference', async () => {
+      store.seed(SERVER_REGISTRY_COLLECTION, 'utility', { name: 'utility', url: 'http://utility.bitbrat.local:3000/mcp', status: 'active' });
+      await coordinator.handleStarted(started('utility', 'i1', '2026-11-30T10:00:00Z', { mcpAuth: 'bearer' }));
+      expect(upsert).toHaveBeenCalledTimes(1);
+      expect(store.peek(SERVER_REGISTRY_COLLECTION, 'utility').env).toEqual({ Authorization: 'Bearer ${MCP_AUTH_TOKEN}' });
+    });
+
     it('redelivery of the same instance is a no-op (idempotent)', async () => {
       const e = started('utility', 'i1', '2026-11-30T10:00:00Z');
       await coordinator.handleStarted(e);

@@ -20,6 +20,7 @@
     "mcpEndpoint": { "type": "string", "minLength": 1, "description": "Present only when MCP is enabled; identical to the internal.mcp.registration.v1 url." },
     "healthEndpoint": { "type": "string" },
     "timestamp": { "type": "string", "format": "date-time" },
+    "mcpAuth": { "const": "bearer", "description": "started only; present when the MCP endpoint requires a bearer token. Consumers reference ${MCP_AUTH_TOKEN}; the value is never sent." },
     "mcpCapabilities": {
       "type": "object",
       "description": "started only; counts of MCP primitives served.",

@@ -427,6 +427,12 @@ export interface BitLifecycleEventV1 {
 
 export interface BitStartedEventV1 extends BitLifecycleEventV1 {
   eventType: 'started';
+  /**
+   * Present ('bearer') when the Bit's MCP endpoint requires a bearer token (the Bit has MCP_AUTH_TOKEN).
+   * Consumers must use the variable reference `Bearer ${MCP_AUTH_TOKEN}` (as internal.mcp.registration.v1
+   * does); the token value is never sent.
+   */
+  mcpAuth?: 'bearer';
   /** Counts of MCP primitives this Bit serves; absent when mcpExposure is 'none'. */
   mcpCapabilities?: {
     tools: number;

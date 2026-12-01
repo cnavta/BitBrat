@@ -113,6 +113,23 @@ describe('Bit lifecycle events (BL-003)', () => {
       expect(registration()!.payload.payload.url).toBe('http://external.example:9999/mcp');
     });
 
+    it('advertises mcpAuth=bearer (never the token) exactly when registration sends an Authorization reference', async () => {
+      process.env.MCP_AUTH_TOKEN = 'super-secret-token-value';
+      const a = makeBit('lifecycle-test-auth');
+      await a.start(3111);
+      const e = lifecycle()[0].payload;
+      expect(e.mcpAuth).toBe('bearer');
+      expect(registration()!.payload.payload.env).toEqual({ Authorization: 'Bearer ${MCP_AUTH_TOKEN}' });
+      expect(JSON.stringify(published)).not.toContain('super-secret-token-value');
+
+      published.length = 0;
+      delete process.env.MCP_AUTH_TOKEN;
+      const b = makeBit('lifecycle-test-noauth');
+      await b.start(3112);
+      expect(lifecycle()[0].payload).not.toHaveProperty('mcpAuth');
+      expect(registration()!.payload.payload.env).toEqual({});
+    });
+
     it('MCP-disabled Bit publishes started with mcpExposure none, no endpoint, no capabilities', async () => {
       const bit = makeBit('lifecycle-test-no-mcp', false);
       await bit.start(3105);

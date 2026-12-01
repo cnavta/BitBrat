@@ -31,6 +31,8 @@ export const BIT_REGISTRY_COLLECTION = 'bit_registry';
 export const TOOL_REGISTRY_COLLECTION = 'platform_tool_registry';
 /** Collection backing DocumentStoreMcpServerStore (createMcpServerStore default). */
 export const SERVER_REGISTRY_COLLECTION = 'service_registry';
+/** Auth reference identical to internal.mcp.registration.v1 (resolved by McpClientManager; never the value). */
+export const MCP_AUTH_ENV_REFERENCE = { Authorization: 'Bearer ${MCP_AUTH_TOKEN}' } as const;
 /** Field path identifying which MCP server (Bit) a tool came from. */
 export const TOOL_ORIGIN_FIELD = 'sourceMetadata.mcpServer.name';
 
@@ -302,7 +304,9 @@ export class BitLifecycleCoordinator {
 
     if (!force) {
       const existing = await this.deps.store.get<McpServerDocument>(SERVER_REGISTRY_COLLECTION, event.bitName);
-      if (existing && (existing.status ?? 'active') === 'active' && existing.url === event.mcpEndpoint) {
+      const authSatisfied = event.mcpAuth !== 'bearer'
+        || existing?.env?.Authorization === MCP_AUTH_ENV_REFERENCE.Authorization;
+      if (existing && (existing.status ?? 'active') === 'active' && existing.url === event.mcpEndpoint && authSatisfied) {
         logger.debug('bit_lifecycle.server_record_current', ctx);
         return;
       }
@@ -314,6 +318,7 @@ export class BitLifecycleCoordinator {
       transport: 'sse',
       url: event.mcpEndpoint,
       status: 'active',
+      ...(event.mcpAuth === 'bearer' && { env: { ...MCP_AUTH_ENV_REFERENCE } }),
       updatedAt: nowIso,
       discoverySource: INTERNAL_BIT_STARTED_V1,
       correlationId: event.correlationId,

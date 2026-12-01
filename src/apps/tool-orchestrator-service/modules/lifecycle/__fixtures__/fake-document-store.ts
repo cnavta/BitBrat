@@ -4,6 +4,7 @@
  * Mirrors the PostgresDocumentStore semantics the lifecycle code relies on:
  * - set(merge=true) is a TOP-LEVEL merge (Postgres `data || $2::jsonb`), not a deep merge
  * - query '==' supports dot-separated nested paths and compares as text (Postgres `->>` / `#>>`)
+ * - query 'array-overlap' (used by ToolRegistry namespace counting)
  * - query results include `id`
  */
 import type { BatchOperation, IDocumentStore, QueryOptions } from '../../../../../common/persistence/interfaces';
@@ -47,8 +48,11 @@ export class FakeDocumentStore implements IDocumentStore {
     return [...this.col(collection).entries()]
       .filter(([, doc]) =>
         filters.every((f) => {
-          if (f.operator !== '==') throw new Error(`FakeDocumentStore: unsupported operator ${f.operator}`);
           const v = f.field.split('.').reduce((o: any, k) => (o == null ? undefined : o[k]), doc);
+          if (f.operator === 'array-overlap') {
+            return Array.isArray(v) && Array.isArray(f.value) && f.value.some((x: unknown) => v.includes(x));
+          }
+          if (f.operator !== '==') throw new Error(`FakeDocumentStore: unsupported operator ${f.operator}`);
           return v !== undefined && v !== null && String(v) === String(f.value);
         })
       )

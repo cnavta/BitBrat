@@ -682,7 +682,7 @@ Bit lifecycle events drive event-driven tool discovery (Sprint 70). They are **p
 
 **Consumers**: `tool-orchestrator`. Records the Bit in `bit_registry`, triggers tool discovery, detects restarts (same `bitName`, new `instanceId`), and reactivates the Bit's deprecated tools. Ignores events from itself (circular-import guard).
 
-**Extra fields**: `mcpCapabilities` (`tools`, `resources`, `prompts` counts).
+**Extra fields**: `mcpCapabilities` (`tools`, `resources`, `prompts` counts); `mcpAuth: 'bearer'` when the Bit's MCP endpoint requires `MCP_AUTH_TOKEN`. Consumers use the `Bearer ${MCP_AUTH_TOKEN}` reference; the token value is never sent.
 
 ---
 

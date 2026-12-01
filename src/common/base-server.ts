@@ -2064,6 +2064,8 @@ export class Bit {
         ? {
             ...base,
             eventType: 'started',
+            // Same condition publishRegistration uses for its Authorization reference; never the value.
+            ...(mcpEnabled && process.env.MCP_AUTH_TOKEN && { mcpAuth: 'bearer' as const }),
             ...(mcpEnabled && {
               mcpCapabilities: {
                 tools: this.registeredTools.size,
