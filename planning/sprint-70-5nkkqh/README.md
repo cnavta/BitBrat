@@ -41,6 +41,8 @@ Never list them under `env:` in `architecture.yaml`. Listed keys are required, a
 | BL-010 | Agent-dev E2E | Staging E2E | Agent-dev unreliable (REQ-005) |
 | BL-010 | `bit deploy <svc> --no-deps` (4 Bits) | `bit deploy --all --loki` | Single-service deploys to remote hosts are broken in brat (REQ-008) |
 | BL-003 | (not covered) | `publishLifecycleStarted()` hook + source guard | Staging found api-gateway bypasses `Bit.start()` |
+| BL-006 | (not covered) | Per-Bit serialization of started/stopped | Staging found a concurrent started(new)/stopped(old) race |
+| BL-013 | (not planned) | Registration subscription acks; `onMessage` ack guard | REQ-009 |
 
 ## Testing
 
@@ -64,6 +66,5 @@ Set both flags to `false` and redeploy. The registration path is unchanged, and 
 - Fix `tools/brat/src/dev-mcp/agent-dev-e2e.test.ts`, which provisions real contexts into the repo during `npx jest`
 - `bid_results` scope filters match nothing (`metadata` is always `{}`)
 - brat: single-service `bit deploy <svc>` to remote ssh hosts (temp compose not synced, no `bitbrat-base`, wrong build context)
-- tool-orchestrator: ack `internal.mcp.registration.v1` (never acked today; redelivered every 60 s and masked by dedupe)
 - Bits do not exit after SIGTERM (`close()` leaves the HTTP server open), so every stop waits 10 s for SIGKILL
 - MCP resource discovery errors for scheduler and event-router

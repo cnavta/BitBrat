@@ -1,19 +1,20 @@
 # Verification Report: sprint-70-5nkkqh (Event-Driven Tool Discovery Foundation)
 
-**Result**: All 12 backlog items reconciled. The sprint branch is deployed to staging with both flags ON (`bit deploy --all --loki --context staging`, REQ-008). Lifecycle scenarios 1–5 passed on live staging. Scenario 6 (flags off) was waived on staging by the human (REQ-007) and is covered by tests. One defect found by staging E2E (api-gateway emitted no `started`) was fixed, unit-tested, and re-verified on staging.
+**Result**: All 13 backlog items reconciled (BL-013 added by REQ-009). The sprint branch is deployed to staging with both flags ON (`bit deploy --all --loki --context staging`, REQ-008). Lifecycle scenarios 1–5 passed on live staging. Scenario 6 (flags off) was waived on staging by the human (REQ-007) and is covered by tests. Two defects found on staging were fixed, unit-tested, and re-verified on staging: api-gateway emitted no `started` (§3.1), and a concurrent started/stopped race in the coordinator (§3.3). The legacy registration subscription now acks (BL-013, §3.2).
 **Branch**: `feature/sprint-70-5nkkqh-sprint-70-event-driven-tool-di` · **Validation**: `planning/sprint-70-5nkkqh/validate_deliverable.sh` (see §2)
 
 ## 1. Backlog Reconciliation
 
 | ID | Title (short) | Status | Evidence | Notes |
 |---|---|---|---|---|
+| BL-013 | Ack `internal.mcp.registration.v1`; guard all `onMessage` handlers | done | `3836cf90`; 6 handler tests + source guard; staging JetStream consumer state (§3.2) | Amendment A1 (REQ-009) |
 | BL-012 | DocumentStore nested-path queries + origin index | done | `cec9cf77`; 52 tests; staging SQL parity; migration 033 applied | Single-segment SQL byte-identical |
 | BL-001 | Lifecycle event contract, guard, topics, schema | done | `c3284b15`; 13 tests | Restarted/heartbeat types reserved, not emitted |
 | BL-002 | Feature flags | done | `c3284b15`; 7 tests | Delivered via env overlays (listing in `architecture.yaml` env makes keys required) |
 | BL-003 | Bit base class publishes started/stopped | done | `7d10b78c`, `59d71221`; 13 tests + source guard | `59d71221` fixes the api-gateway gap found on staging (§3.1) |
 | BL-004 | Circular self-import guard (all paths) | done | `6379787f`; staging: `skipping_self` on all 3 paths, 0 new self rows | |
 | BL-005 | `bit.started` handling, `bit_registry`, restart detection, reactivation | done | `bedb424f`; 20 coordinator tests; migration 034 applied; staging scenarios 1–3 | |
-| BL-006 | `bit.stopped` handling, deprecation, adapter no-op unregister | done | `45aaf243`; staging scenarios 2–3 (no TypeError on disconnect) | |
+| BL-006 | `bit.stopped` handling, deprecation, adapter no-op unregister | done | `45aaf243`, `82b8cba1`; staging scenarios 2–3 (no TypeError on disconnect) | `82b8cba1` fixes the started/stopped race found on staging (§3.3) |
 | BL-007 | Dual-path parity; `mcpAuth` on started | done | `3a12fecc`; 8 parity tests; staging scenario 5 | |
 | BL-008 | Docs | done | `f0172915` | Guide updated in this closeout for staging findings |
 | BL-009 | `validate_deliverable.sh` | done | `f0172915`; §2 | |
@@ -24,9 +25,9 @@ Every `done` item has acceptance evidence in `backlog.yaml`. No items are `block
 
 ## 2. Validation (`validate_deliverable.sh`)
 
-Run 2026-12-01 at head `59d71221` plus closeout docs: **Passed 27, Failed 0, Warnings 0**. The checks cover artifacts (8), contracts (12: event constants, runtime guard, manifest flags, topic registry, topic catalog, guide, flags not required, JSON schema valid, backlog statuses valid), build (`npm run build`), `brat config validate`, ESLint on all Sprint 70 files, the targeted Sprint 70 suites, and the full `npx jest`.
+Final run 2026-12-01 at head `82b8cba1` plus closeout docs: **Passed 27, Failed 0, Warnings 0**. The checks cover artifacts (8), contracts (12: event constants, runtime guard, manifest flags, topic registry, topic catalog, guide, flags not required, JSON schema valid, backlog statuses valid), build (`npm run build`), `brat config validate`, ESLint on all Sprint 70 files, the targeted Sprint 70 suites, and the full `npx jest`.
 
-Full suite at head (`npx jest --maxWorkers=4`): **465 suites passed, 0 failed** (38 skipped); **4911 tests passed** (316 skipped, 42 todo). Agent-dev e2e residue was removed afterward (FOLLOW-006).
+Full suite at head (`npx jest --maxWorkers=4`): **466 suites passed, 0 failed** (38 skipped); **4921 tests passed** (316 skipped, 42 todo). Agent-dev e2e residue was removed afterward (FOLLOW-006).
 
 The script's §2.6 steps "start local runtime / health checks / deploy dry-run" are replaced by the staging E2E (§3). `bit deploy --dry-run` is not side-effect-free on remote contexts (§5), so it is deliberately excluded.
 
@@ -55,6 +56,19 @@ The script's §2.6 steps "start local runtime / health checks / deploy dry-run" 
 - **Staging re-verification** (second `bit deploy --all --loki --context staging`, 14:57–15:01Z, 19 succeeded): api-gateway logged `mcp_server.registration.published` then `bit_lifecycle.event_published started`. `bit_registry` now holds 18 docs (all non-orchestrator Bits), all active.
 - **Mass-restart result (bonus scenario)**: every Bit's old container published `stopped` and each new one `started`. The new orchestrator processed 18 `started` (17 `restart_detected` + api-gateway first sighting with `server_record_current`) and 3 `stopped` that were published while the orchestrator itself was being replaced (retained by JetStream, delivered in order). Each restarted Bit's full tool set was deprecated, then reactivated (for example utility 25/25, scheduler 16/16). End state: 626/626 tools active, per-origin counts identical to baseline, self rows 367 with no new imports, 0 handler errors.
 
+### 3.2 Registration subscription now acks (BL-013, REQ-009)
+
+- **Root cause**: `Bit.onMessage` defaults to `ack: 'explicit'` and the NATS driver auto-acks only in `'auto'` mode. The Sprint 65 tool-orchestrator handler never called `ctx.ack()`; `onMessage` acks only on handler errors and dedupe drops. JetStream redelivered every registration after 60 s, and the in-process dedupe (10 min TTL) dropped and acked the redelivery. That hid the problem until an orchestrator restart inside the window re-stored the registration.
+- **Scan**: 26 `onMessage` subscriptions in `src/apps`/`src/common`. Only 2 never acked, both on this topic: tool-orchestrator (active) and tool-gateway (inactive). Both are fixed; a source guard now covers all subscriptions.
+- **Staging** (deploy 3, 15:29–15:34Z): consumer `staging-internal-mcp-registration-v1-tool-orchestrator-durable` showed ack floor = last delivered (ack ~10 µs after delivery), 0 outstanding acks, 0 redelivered. Lifetime deliveries were 1,204 vs 412 for context-pack's always-acking consumer on the same subject (historical redeliveries). Ack-window test: utility registration at 15:34:53.9Z, orchestrator restarted 15:35:09Z. At 15:36:25Z the new process had received nothing for utility and logged 0 dedupe drops; the utility record was last written by the lifecycle path at 15:34:53.97Z.
+
+### 3.3 Defect found and fixed: concurrent started/stopped race (BL-006)
+
+- **Observed** (deploy 3): query-analyzer was running, but `bit_registry` said `stopped` (with the new instance id), its 14 tools were `deprecated`, and its server record was `inactive`, so RegistryWatcher kept it disconnected.
+- **Cause**: `started` (new instance) and `stopped` (old instance) were both queued in JetStream while tool-orchestrator was being replaced. They were delivered 1.5 ms apart on separate subscriptions and handled concurrently. Both read `bit_registry` before either wrote, so the stale-stop check compared against the old instance and passed (15:34:06.066 `started_received` → .067 `stopped_received` → .073 `restart_detected` → .101 `tools_deprecated` → .119 `bit_stopped`). The second deploy's mass restart had avoided this only by timing.
+- **Fix** (`82b8cba1`): `BitLifecycleCoordinator` serializes handling per Bit (`runExclusive(bitName)`); different Bits stay concurrent, a failed handler does not block later events, and idle queues are removed. Three tests reproduce both delivery orders and failure isolation; all fail on the previous code and pass after.
+- **Staging re-verification** (deploy 4, `--all --loki`, 15:39–15:44Z, 19 succeeded): the mass restart reproduced the interleaving. For utility, `started_received` (new) came at 15:43:50.696 and `stopped_received` (old) at 15:43:51.946, while the start was still running. The stop waited for `restart_detected` (15:43:53.158), then logged `stale_stop_ignored` (15:43:54.789). The previous code would have deprecated utility. query-analyzer's leftover stopped state healed (its stop was ignored as a duplicate, then `restart_detected` and tools reactivated). Totals: 18 `restart_detected`, 5 `stopped_received` (3 applied, 1 stale, 1 duplicate), 0 handler errors. End state: 626/626 tools active, 18/18 Bits active, per-origin counts unchanged, 367 self rows with no new imports; the registration consumer has 0 outstanding and 0 redelivered.
+
 ## 4. Deviations From the Execution Plan
 
 | Plan | Actual | Approval |
@@ -65,6 +79,7 @@ The script's §2.6 steps "start local runtime / health checks / deploy dry-run" 
 | Scenario 6 on staging, then restore flags | Waived; staging left with flags ON | REQ-007 |
 | Scenario 4: no `lastUpdatedAt` bump | `importedAt` used (HealthUpdater rewrites all rows) | Recorded here |
 | D1–D8, BL-002 env overlays, BL-007 `mcpAuth` | As recorded in `README.md` and backlog history | REQ-004/005 |
+| (not planned) | Amendment A1: ack the registration subscription (BL-013) | REQ-009 |
 
 ## 5. Findings Not Fixed (pre-existing; follow-ups)
 
@@ -72,7 +87,6 @@ The script's §2.6 steps "start local runtime / health checks / deploy dry-run" 
 |---|---|---|
 | `bit deploy <service>` cannot target remote (ssh) docker hosts: the temp compose file is neither synced nor path-mapped, contains no `bitbrat-base` for the base build, and keeps `build.context: ../..` relative to the repo root | Single-service staging deploys fail; only `--all` works | REQ-008; `docker-compose-strategy.ts` single-service path vs bulk scp of `.docker-compose.merged.yaml` |
 | `bit deploy --dry-run` still rsyncs hooks and scp's secure files to remote hosts | Not a safe preview | REQ-006 |
-| `internal.mcp.registration.v1` handler never acks (default `explicit` ack). Every registration is redelivered after 60 s and dropped by in-process dedupe (22 drops observed). After an orchestrator restart inside that window, the redelivery is stored again | One redundant server-record write and reconnect per recently registered Bit after an orchestrator restart (observed for scheduler at 14:55:23); it also overwrites `discoverySource` | Staging logs `message_consumer.dedupe.drop` ×22 |
 | Bits do not exit on SIGTERM: the signal handler calls `close()` but neither closes the HTTP server nor exits | Every `docker stop`/`restart` waits 10 s and SIGKILLs (scheduler exit 137). Lifecycle is unaffected (`stopped` is published within ~30 ms) | Staging scenario 3 |
 | MCP resource discovery fails for scheduler and event-router (`discovery_error`, `type: resources`, empty error) | Tools unaffected; resources from those servers not listed | Staging orchestrator logs |
 | Restart reactivation restores all lifecycle-deprecated tools, including ones a new Bit version may have removed | Possible stale tools after an upgrade that removes tools | Known limitation (BL-006) |

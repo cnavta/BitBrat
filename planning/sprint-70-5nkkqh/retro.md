@@ -2,7 +2,7 @@
 
 ## Outcome Summary
 
-Goal: event-driven synchronization between Bits and tool-orchestrator via `internal.bit.started.v1` / `internal.bit.stopped.v1`, with circular-import prevention and feature flags. Delivered all 12 backlog items, including the human-added BL-012 (DocumentStore nested-path queries). The sprint branch runs on staging with both flags ON. Live scenarios 1–5 passed, plus an unplanned mass-restart scenario. Accepted exceptions: scenario 6 (flags off) was waived on staging (REQ-007), and the deploy path changed to `bit deploy --all --loki` (REQ-008). Completion state: ready for handoff; the human owns the PR.
+Goal: event-driven synchronization between Bits and tool-orchestrator via `internal.bit.started.v1` / `internal.bit.stopped.v1`, with circular-import prevention and feature flags. Delivered all 13 backlog items, including the human-added BL-012 (DocumentStore nested-path queries) and BL-013 (registration acks, REQ-009). The sprint branch runs on staging with both flags ON. Live scenarios 1–5 passed, plus an unplanned mass-restart scenario. Accepted exceptions: scenario 6 (flags off) was waived on staging (REQ-007), and the deploy path changed to `bit deploy --all --loki` (REQ-008). Completion state: ready for handoff; the human owns the PR.
 
 ## Observations
 
@@ -60,7 +60,15 @@ Goal: event-driven synchronization between Bits and tool-orchestrator via `inter
 - Evidence: staging logs `message_consumer.dedupe.drop` ×22; scheduler record rewritten at 14:55:23
 - Observation: `internal.mcp.registration.v1` is consumed with the default `explicit` ack and never acked; in-process dedupe masks the 60 s redelivery until the orchestrator restarts.
 - Interpretation: a latent at-least-once bug, harmless only because of the dedupe cache and the signature check.
-- Impact: one redundant record write and reconnect after an orchestrator restart. Logged, not fixed (legacy path kept unchanged during rollout).
+- Impact: one redundant record write and reconnect after an orchestrator restart. Fixed after the human asked (BL-013, `3836cf90`): explicit ack in `finally`, the same fix in tool-gateway, and a source guard over all 26 subscriptions. Staging shows 0 outstanding and 0 redelivered.
+
+### OBS-008 – Concurrent lifecycle handlers raced on the same Bit
+
+- Type: failure
+- Evidence: verification-report.md §3.3; commit `82b8cba1`
+- Observation: started(new) and stopped(old) for query-analyzer were delivered 1.5 ms apart on separate subscriptions after an orchestrator restart. The stale-stop guard read pre-write state, and a running Bit was deprecated and disconnected. The earlier mass restart had passed only by timing.
+- Interpretation: check-then-act guards on shared state need serialization per entity whenever related events arrive on independent subscriptions. Unit tests exercised each handler sequentially and could not show this.
+- Impact: a real outage mode for any rolling restart that overlaps an orchestrator restart. Fixed with per-Bit serialization and race tests, and re-verified on staging.
 
 ## Partnership Review
 
@@ -92,6 +100,13 @@ Goal: event-driven synchronization between Bits and tool-orchestrator via `inter
 - Handoff quality: effective
 - Improvement: check `gcloud auth print-access-token` before the first staging deploy.
 
+### PART-005 – Asking "why" on a logged finding
+
+- Human contribution: asked why registration messages were not acked and whether it could be fixed (REQ-009).
+- LLM contribution: root-caused the ack default, scanned all subscriptions, fixed and guarded, and verified via JetStream consumer state. The verification deploy then exposed the coordinator race, which was fixed before re-handoff.
+- Handoff quality: effective
+- Improvement: when a staging run passes partly by timing (mass restart, deploy 2), say so explicitly and test the concurrent interleaving deliberately.
+
 ## Follow-up Candidates
 
 ### FOLLOW-001 – Fix single-service docker deploys to remote hosts
@@ -101,12 +116,12 @@ Goal: event-driven synchronization between Bits and tool-orchestrator via `inter
 - Priority: high
 - Related evidence: OBS-003; verification-report.md §5
 
-### FOLLOW-002 – Ack `internal.mcp.registration.v1` in tool-orchestrator
+### FOLLOW-002 – Ack `internal.mcp.registration.v1` in tool-orchestrator (DONE in-sprint, BL-013)
 
 - Rationale: removes 60 s redeliveries and the post-restart redundant write.
 - Suggested owner: llm
-- Priority: medium
-- Related evidence: OBS-007
+- Priority: done
+- Related evidence: OBS-007; `3836cf90`
 
 ### FOLLOW-003 – Make Bits exit after SIGTERM
 

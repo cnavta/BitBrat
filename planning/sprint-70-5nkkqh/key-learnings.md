@@ -69,7 +69,19 @@
 - Derived from: OBS-007
 - Applies when: adding or reviewing `onMessage` subscriptions without an `ack` option.
 - Does not apply when: the subscription sets `ack: 'auto'` or the handler always calls `ctx.ack()`.
-- Recommended action: always ack in a `finally` (as the lifecycle handlers do), and check logs for `message_consumer.dedupe.drop` on the subject.
+- Recommended action: always ack in a `finally` (as the lifecycle handlers do); `src/common/__tests__/on-message-ack-guard.test.ts` now enforces this. To check live, read the consumer (`nats consumer info BITBRAT <durable>`: Outstanding Acks, Redelivered Messages) or grep `message_consumer.dedupe.drop`.
 - Confidence: high
 - Tags: [nats, jetstream, message-bus, idempotency]
+- Supersedes: none
+
+### LEARN-007 – Serialize per entity when related events arrive on separate subscriptions
+
+- Statement: BitBrat subscriptions deliver concurrently, so check-then-act guards (stale-instance, duplicate) on shared per-entity state race when two related topics (for example started/stopped) carry events for the same entity close together.
+- Kind: architecture
+- Derived from: OBS-008; verification-report.md §3.3; commit `82b8cba1`
+- Applies when: a consumer handles several topics that mutate the same entity's state and relies on read-compare-write guards.
+- Does not apply when: a single subscription handles all events for the entity in order, or writes are atomic compare-and-set in the store.
+- Recommended action: serialize per entity key inside the consumer (a promise chain keyed by id, as in `BitLifecycleCoordinator.runExclusive`), and add a `Promise.all` test of the conflicting pair in both orders. Revisit if the consumer is scaled past one replica.
+- Confidence: high
+- Tags: [concurrency, message-bus, tool-orchestrator, lifecycle]
 - Supersedes: none

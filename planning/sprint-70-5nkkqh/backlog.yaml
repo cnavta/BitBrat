@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-70-5nkkqh-backlog
-  updated_at: 2026-12-01T15:39:10Z
+  updated_at: 2026-12-01T15:45:05Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   source_plan: planning/sprint-70-5nkkqh/execution-plan.md
@@ -713,7 +713,7 @@ items:
   - id: BL-013
     title: Ack internal.mcp.registration.v1 in tool-orchestrator (and tool-gateway); guard all onMessage subscriptions
     priority: P1
-    status: in-progress
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "1-2"
@@ -726,11 +726,30 @@ items:
       - Source guard test fails on the pre-fix code (flags exactly the two registration subscriptions) and passes after; it covers every onMessage handler in src/apps and src/common
       - Staging after redeploy - no message_consumer.dedupe.drop on staging.internal.mcp.registration.v1 more than 60s after registrations, and no registration re-store after a tool-orchestrator restart inside the ack window
       - tsc, eslint, validate_deliverable.sh and full jest pass
-    evidence: []
-    updated_at: 2026-12-01T15:28:46Z
+    evidence:
+      - file: src/apps/tool-orchestrator-service.ts
+        description: subscribeMcpRegistration() - ack explicit, ctx.ack() in finally, handler_failed log on unexpected throw
+      - file: src/apps/tool-gateway.ts
+        description: same minimal fix (inactive service)
+      - file: src/apps/tool-orchestrator-service/__tests__/bit-lifecycle.test.ts
+        description: "+6 tests: subscription config; ack exactly once on stored, unchanged, self-skip, invalid payload, store failure, unexpected throw"
+      - file: src/common/__tests__/on-message-ack-guard.test.ts
+        description: "Source guard over every onMessage handler in src/apps and src/common (26); flagged exactly tool-gateway.ts:1590 and tool-orchestrator-service.ts:323 before the fix; passes after"
+      - check: staging JetStream consumer staging-internal-mcp-registration-v1-tool-orchestrator-durable (deploys 3 and 4)
+        result: "ack floor = last delivered, 0 outstanding acks, 0 redelivered; lifetime 1,204 deliveries vs 412 for context-pack (historical redeliveries)"
+      - check: staging ack-window test (utility registration 15:34:53.9Z, orchestrator restart 15:35:09Z, checked 15:36:25Z)
+        result: no registration delivery or store for utility in the new process; 0 dedupe drops
+      - check: validate_deliverable.sh; full jest at 82b8cba1
+        result: "27 passed, 0 failed, 0 warnings; 466 suites passed, 0 failed (4921 tests passed)"
+    updated_at: 2026-12-01T15:45:05Z
     history:
       - at: 2026-12-01T15:28:46Z
         from: null
         to: in-progress
         reason: "Human asked why registration messages are not acked and whether it can be fixed (REQ-009); small amendment per Rule S4, approved by the request"
+        turn_id: REQ-009
+      - at: 2026-12-01T15:45:05Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified locally and on staging (deploys 3 and 4)
         turn_id: REQ-009
