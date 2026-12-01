@@ -1,12 +1,13 @@
 # Verification Report: sprint-70-5nkkqh (Event-Driven Tool Discovery Foundation)
 
-**Result**: All 13 backlog items reconciled (BL-013 added by REQ-009). The sprint branch is deployed to staging with both flags ON (`bit deploy --all --loki --context staging`, REQ-008). Lifecycle scenarios 1–5 passed on live staging. Scenario 6 (flags off) was waived on staging by the human (REQ-007) and is covered by tests. Two defects found on staging were fixed, unit-tested, and re-verified on staging: api-gateway emitted no `started` (§3.1), and a concurrent started/stopped race in the coordinator (§3.3). The legacy registration subscription now acks (BL-013, §3.2).
+**Result**: All 14 backlog items reconciled (BL-013 added by REQ-009, BL-014 by REQ-010). The sprint branch is deployed to staging with both flags ON (`bit deploy --all --loki --context staging`, REQ-008). Lifecycle scenarios 1–5 passed on live staging. Scenario 6 (flags off) was waived on staging by the human (REQ-007) and is covered by tests. Two defects found on staging were fixed, unit-tested, and re-verified on staging: api-gateway emitted no `started` (§3.1), and a concurrent started/stopped race in the coordinator (§3.3). The legacy registration subscription now acks (BL-013, §3.2). llm-bot, which had failed every request on staging since 2026-11-30 (before Sprint 70), replies again: tool names are bounded at 128, tool-orchestrator hides disabled and non-lifecycle-deprecated tools, and the 367 self-import rows are deprecated (BL-014, §3.4).
 **Branch**: `feature/sprint-70-5nkkqh-sprint-70-event-driven-tool-di` · **Validation**: `planning/sprint-70-5nkkqh/validate_deliverable.sh` (see §2)
 
 ## 1. Backlog Reconciliation
 
 | ID | Title (short) | Status | Evidence | Notes |
 |---|---|---|---|---|
+| BL-014 | Restore llm-bot replies: bound LLM tool names, hide disabled/non-lifecycle-deprecated tools, deprecate self-import rows | done | `20867e81`, `a6046333`, `47c411ca`; 7 + 4 tests (fail on the old code); staging deploys 5–6 and live chat replies (§3.4) | Amendment A2 (REQ-010); outage predates Sprint 70 |
 | BL-013 | Ack `internal.mcp.registration.v1`; guard all `onMessage` handlers | done | `3836cf90`; 6 handler tests + source guard; staging JetStream consumer state (§3.2) | Amendment A1 (REQ-009) |
 | BL-012 | DocumentStore nested-path queries + origin index | done | `cec9cf77`; 52 tests; staging SQL parity; migration 033 applied | Single-segment SQL byte-identical |
 | BL-001 | Lifecycle event contract, guard, topics, schema | done | `c3284b15`; 13 tests | Restarted/heartbeat types reserved, not emitted |
@@ -25,9 +26,9 @@ Every `done` item has acceptance evidence in `backlog.yaml`. No items are `block
 
 ## 2. Validation (`validate_deliverable.sh`)
 
-Final run 2026-12-01 at head `82b8cba1` plus closeout docs: **Passed 27, Failed 0, Warnings 0**. The checks cover artifacts (8), contracts (12: event constants, runtime guard, manifest flags, topic registry, topic catalog, guide, flags not required, JSON schema valid, backlog statuses valid), build (`npm run build`), `brat config validate`, ESLint on all Sprint 70 files, the targeted Sprint 70 suites, and the full `npx jest`.
+Final run 2026-12-01 at head `47c411ca` plus closeout docs: **Passed 27, Failed 0, Warnings 0** (the earlier run at `82b8cba1` also passed 27/0/0). The checks cover artifacts (8), contracts (12: event constants, runtime guard, manifest flags, topic registry, topic catalog, guide, flags not required, JSON schema valid, backlog statuses valid), build (`npm run build`), `brat config validate`, ESLint on all Sprint 70 files, the targeted Sprint 70 suites, and the full `npx jest`.
 
-Full suite at head (`npx jest --maxWorkers=4`): **466 suites passed, 0 failed** (38 skipped); **4921 tests passed** (316 skipped, 42 todo). Agent-dev e2e residue was removed afterward (FOLLOW-006).
+Full suite at head `60f1eefe` (`npx jest --maxWorkers=4`): **468 suites passed, 0 failed** (38 skipped); **4932 tests passed** (316 skipped, 42 todo). BL-014 added 2 suites and 11 tests. Agent-dev e2e residue was removed afterward (FOLLOW-006).
 
 The script's §2.6 steps "start local runtime / health checks / deploy dry-run" are replaced by the staging E2E (§3). `bit deploy --dry-run` is not side-effect-free on remote contexts (§5), so it is deliberately excluded.
 
@@ -69,6 +70,17 @@ The script's §2.6 steps "start local runtime / health checks / deploy dry-run" 
 - **Fix** (`82b8cba1`): `BitLifecycleCoordinator` serializes handling per Bit (`runExclusive(bitName)`); different Bits stay concurrent, a failed handler does not block later events, and idle queues are removed. Three tests reproduce both delivery orders and failure isolation; all fail on the previous code and pass after.
 - **Staging re-verification** (deploy 4, `--all --loki`, 15:39–15:44Z, 19 succeeded): the mass restart reproduced the interleaving. For utility, `started_received` (new) came at 15:43:50.696 and `stopped_received` (old) at 15:43:51.946, while the start was still running. The stop waited for `restart_detected` (15:43:53.158), then logged `stale_stop_ignored` (15:43:54.789). The previous code would have deprecated utility. query-analyzer's leftover stopped state healed (its stop was ignored as a duplicate, then `restart_detected` and tools reactivated). Totals: 18 `restart_detected`, 5 `stopped_received` (3 applied, 1 stale, 1 duplicate), 0 handler errors. End state: 626/626 tools active, 18/18 Bits active, per-origin counts unchanged, 367 self rows with no new imports; the registration consumer has 0 outstanding and 0 redelivered.
 
+### 3.4 llm-bot outage found by the human and fixed (BL-014, REQ-010)
+
+- **Reported**: no llm-bot reply on staging (trace `66f16f5e-7ca4-4412-af30-3c2404080861`). `fleet_trace`: query-analyzer OK → llm-bot `llm_bot.processor.error` (`Invalid 'tools[233].name': string too long ... 129`, max 128) → `routing.next.fallback_egress` → ingress-egress `integration-bit.egress-missing-text` (Twitch; nothing sent).
+- **Not caused by Sprint 70**: Loki shows the last llm-bot success at 2026-11-30T02:51:10Z and the first failure at 03:17Z, during the Sprint 68 namespacing deploys and about 11 h before the first Sprint 70 staging deploy. All 6 llm-bot requests since then failed. llm-bot received no traffic during BL-010, so this report's earlier scenarios never exercised a chat reply (OBS-009).
+- **Cause**: tool-orchestrator caps exposed names at 128 (`namespaces.join('.') + canonicalName`), then `McpBridge` adds `mcp:` and llm-bot's `ToolRegistry` sanitizes to `mcp_` with no bound, so 125–128 becomes 129–132. All 9 over-length names (of 659 tools sent) came from the 367 self-import rows. Also found: tool-orchestrator served every registry row regardless of `status` (OBS-010).
+- **Fix**: `20867e81` bounds names at 128 in llm-bot (cut + 8 hex of sha256(id)). `a6046333` hid every non-active tool from MCP clients; deploy 5 showed this left llm-bot with 74 of 278 tools because it connected mid-deploy while other Bits' tools were lifecycle-deprecated, and llm-bot lists tools only on connect. `47c411ca` keeps serving `deprecatedBy = bit.stopped` tools and hides `disabled` and other deprecations. Tests: 7 (llm-bot names; 3 fail on the old code) and 4 (exposure by status; 3 fail on both the no-filter and the active-only versions).
+- **Staging data** (approved, about 20:27Z): one checked transaction copied the 367 rows with `sourceMetadata.mcpServer.name = tool-orchestrator` to `platform_tool_registry_backup_s70_bl014` and set them `deprecated` (`lifecycle.deprecatedBy = cleanup.self-import`). No other rows changed: 259 active + 367 deprecated. The rows stayed deprecated through deploys 5 and 6 (re-discovery merges other fields, HealthUpdater merges `health`, reactivation needs `bit.stopped`).
+- **Deploy 5** (`--all --loki`, 19 succeeded): llm-bot connected at 20:33:07 while only 45 tools were active and kept 74 tools. A live `@BitBrat` message still got a reply (78 tools sent, `basic_get_current_time` called). After a manual llm-bot restart: 278 tools sent, longest name 76, reply OK.
+- **Deploy 6** (`--all --loki`, 19 succeeded, with `47c411ca`): llm-bot connected mid-deploy at 20:43:07 and received all 288 tools, no manual restart. Live message `d69f0e5c3664b62bce85344c5a1632e5`: 292 tools sent, longest name 76, none over 128, no self-import tools; reply "Post-deploy check: it's 8:43 PM UTC on December 1, 2026. Fun Twitch fact: …", delivered (`egress.forwarded` 1/0). Lifecycle in the new orchestrator: 18 `restart_detected`, 15 `stopped_received` (5 stale), 0 handler errors; 18/18 Bits active.
+- **Note**: a message without `@BitBrat` is routed to `internal.router.dlq.v1` (rule `contextualization-reaction-bot` needs the mention, a Slack mention or a DM). This is routing configuration, not a fault.
+
 ## 4. Deviations From the Execution Plan
 
 | Plan | Actual | Approval |
@@ -90,12 +102,16 @@ The script's §2.6 steps "start local runtime / health checks / deploy dry-run" 
 | Bits do not exit on SIGTERM: the signal handler calls `close()` but neither closes the HTTP server nor exits | Every `docker stop`/`restart` waits 10 s and SIGKILLs (scheduler exit 137). Lifecycle is unaffected (`stopped` is published within ~30 ms) | Staging scenario 3 |
 | MCP resource discovery fails for scheduler and event-router (`discovery_error`, `type: resources`, empty error) | Tools unaffected; resources from those servers not listed | Staging orchestrator logs |
 | Restart reactivation restores all lifecycle-deprecated tools, including ones a new Bit version may have removed | Possible stale tools after an upgrade that removes tools | Known limitation (BL-006) |
-| 367 self-imported `tool-orchestrator` rows and a stale `tool-gateway` server record remain on staging | Noise in the registry; RegistryWatcher retries `tool-gateway` and `obs-mcp` | Baseline |
+| 367 self-imported `tool-orchestrator` rows (now `deprecated` and hidden, BL-014; not deleted) and a stale `tool-gateway` server record remain on staging | RegistryWatcher retries `tool-gateway` and `obs-mcp` | Baseline; backup `platform_tool_registry_backup_s70_bl014` |
+| llm-bot failures are silent: the empty reply reaches egress and is dropped (`integration-bit.egress-missing-text`) | The user sees nothing on any llm-bot error | REQ-010 trace |
+| tool-orchestrator never sends `tools/list_changed`; llm-bot lists tools only on connect | A client keeps the list it saw at connect; stopped Bits' tools must stay served | BL-014 deploy 5 (74 of 278 tools) |
+| context-pack container reports `unhealthy`: its health-check URL returns 404 | Health status only; the context-pack step runs | `docker inspect` health log |
 | `agent-dev-e2e.test.ts` provisions real contexts during `npx jest` | Repo residue after full test runs | REQ-005 |
 | `bid_results` scope filters match nothing | Pre-existing persistence bug | BL-012 investigation |
 
 ## 6. Staging End State
 
 - Sprint branch code on all 19 Bits; `ENABLE_BIT_LIFECYCLE_EVENTS=true` and `ENABLE_LIFECYCLE_TOOL_DISCOVERY=true` (human: no rollback, REQ-007).
-- Migrations 033 and 034 applied. `bit_registry` populated.
+- Migrations 033 and 034 applied. `bit_registry` populated (18/18 active).
+- Deployed at `47c411ca` (deploy 6). `platform_tool_registry`: 259 active, 367 self-import rows `deprecated` (`cleanup.self-import`, backup table `platform_tool_registry_backup_s70_bl014`). llm-bot receives 288 tools from tool-orchestrator and replies to `@BitBrat` messages.
 - The flag overlays live in the worktree's git-excluded `env/staging/`. Copy `env/staging/global.yaml` (lifecycle flag block) and `env/staging/tool-orchestrator.yaml` to the main checkout so future deploys from `main` keep the flags.

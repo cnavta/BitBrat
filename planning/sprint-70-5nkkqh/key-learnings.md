@@ -85,3 +85,39 @@
 - Confidence: high
 - Tags: [concurrency, message-bus, tool-orchestrator, lifecycle]
 - Supersedes: none
+
+### LEARN-008 – Include one user-visible round trip in every staging check
+
+- Statement: A sprint can pass all of its own staging checks while the platform's main path (chat in, reply out) is broken; Sprint 70 was handed off twice with llm-bot failing every request.
+- Kind: process
+- Derived from: OBS-009; REQ-010
+- Applies when: any staging validation, especially for sprints that change what feeds the LLM (tools, prompts, routing).
+- Does not apply when: the environment has no LLM path deployed.
+- Recommended action: end every staging validation with one `message.send` (platform `api`, `waitForResponse: true`) and a `fleet_trace` of its correlation id; also check Loki for the last successful `llm_bot.processed` before deploying, to separate pre-existing failures from new ones.
+- Confidence: high
+- Tags: [staging, verification, llm-bot]
+- Supersedes: none
+
+### LEARN-009 – Enforce provider limits where the provider request is built
+
+- Statement: tool-orchestrator capped tool names at OpenAI's 128 characters, but llm-bot then added `mcp_`; a cap applied upstream cannot know what downstream hops add.
+- Kind: technical
+- Derived from: REQ-010; commit `20867e81`
+- Applies when: names, sizes or counts must satisfy an external API limit after passing through several services.
+- Does not apply when: the limiting service builds the final request itself.
+- Recommended action: validate and bound at the last hop (llm-bot `ToolRegistry.getToolName`), with a stable hash suffix so names stay unique; treat upstream caps as best effort.
+- Confidence: high
+- Tags: [llm-bot, tools, openai, limits]
+- Supersedes: none
+
+### LEARN-010 – Verify a state change at the consumer, not at the row
+
+- Statement: Sprint 70 deprecated tools correctly in the registry, but tool-orchestrator served every row regardless of status, so clients never noticed.
+- Kind: technical
+- Derived from: OBS-010; commit `a6046333`
+- Applies when: a feature changes a status flag that is supposed to change what other services see.
+- Does not apply when: the flag is only read by the service that writes it.
+- Recommended action: put the consumer's view in the acceptance criteria (for tools: what `tools/list` returns to llm-bot), test the read path with mixed statuses, and check when the consumer reads (llm-bot lists tools only on connect, so a transient state at that moment sticks).
+- Confidence: high
+- Tags: [tool-orchestrator, tool-registry, verification]
+- Supersedes: none

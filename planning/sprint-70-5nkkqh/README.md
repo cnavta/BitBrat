@@ -43,12 +43,13 @@ Never list them under `env:` in `architecture.yaml`. Listed keys are required, a
 | BL-003 | (not covered) | `publishLifecycleStarted()` hook + source guard | Staging found api-gateway bypasses `Bit.start()` |
 | BL-006 | (not covered) | Per-Bit serialization of started/stopped | Staging found a concurrent started(new)/stopped(old) race |
 | BL-013 | (not planned) | Registration subscription acks; `onMessage` ack guard | REQ-009 |
+| BL-014 | (not planned) | llm-bot bounds LLM tool names at 128; tool-orchestrator hides disabled and non-lifecycle-deprecated tools from MCP clients; staging self-import rows backed up and deprecated | REQ-010: llm-bot failed every request on staging since 2026-11-30 (pre-Sprint 70) |
 
 ## Testing
 
 | Layer | Command / location | Coverage |
 |---|---|---|
-| Unit + integration | `npx jest` | Full suite; new suites: `nested-path-query`, `bit-lifecycle-events`, `feature-flags-lifecycle`, `base-server-lifecycle-events`, `bit-lifecycle`, `bit-lifecycle-coordinator`, `bit-lifecycle-dual-path` |
+| Unit + integration | `npx jest` | Full suite; new suites: `nested-path-query`, `bit-lifecycle-events`, `feature-flags-lifecycle`, `base-server-lifecycle-events`, `on-message-ack-guard`, `bit-lifecycle`, `bit-lifecycle-coordinator`, `bit-lifecycle-dual-path`, `mcp-servable-tools`, llm-bot `tools/registry` |
 | Real PostgreSQL | Staging, read-only + `BEGIN/ROLLBACK` dry runs | Nested SQL vs hand-written queries, index usage, migrations 033/034 |
 | Sprint gate | `planning/sprint-70-5nkkqh/validate_deliverable.sh` | Build, lint, targeted and full tests, contract checks |
 | End-to-end | Staging (BL-010), `bit deploy --all --loki --context staging` | Scenarios 1–5 passed plus a mass restart; scenario 6 waived on staging (REQ-007). See [verification-report.md](verification-report.md) §3 |
@@ -61,7 +62,10 @@ Set both flags to `false` and redeploy. The registration path is unchanged, and 
 
 - Heartbeat and crash detection (`bit.heartbeat.v1`), and tool lifecycle events (`tool.*.v1`)
 - Reactivate on actual re-import rather than on restart, so tools removed in a new Bit version stay deprecated
-- Clean up the 367 existing self-imported `tool-orchestrator` rows on staging; remove the stale `tool-gateway` service_registry record
+- Delete the 367 self-imported `tool-orchestrator` rows on staging (deprecated in BL-014; backup `platform_tool_registry_backup_s70_bl014`); remove the stale `tool-gateway` service_registry record
+- Push tool-list changes to connected MCP clients (`tools/list_changed`); then stopped Bits' tools can be hidden too
+- Tell the user when llm-bot fails (today egress drops the empty reply: `integration-bit.egress-missing-text`)
+- Shrink the LLM tool list (about 280 tools, including every Bit's `bit.*` admin tools)
 - Nested-path **merge** semantics for `set(..., merge=true)`
 - Fix `tools/brat/src/dev-mcp/agent-dev-e2e.test.ts`, which provisions real contexts into the repo during `npx jest`
 - `bid_results` scope filters match nothing (`metadata` is always `{}`)

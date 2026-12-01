@@ -150,6 +150,8 @@ The Tool Orchestrator (`tool-orchestrator-service`) is the **single source of tr
 | Already stopped | `duplicate` | None |
 | Current instance | `stopped` | `bit_registry.status = stopped`; the Bit's **active** tools become `deprecated` with a `lifecycle` tag (manual deprecations, disabled tools and other Bits' tools are untouched; nothing is deleted); `service_registry` record becomes `inactive`, so the watcher disconnects |
 
+**What clients see**: tool-orchestrator offers MCP clients (SSE server, `/mcp`, `/mcp/<namespace>`) `active` tools plus tools deprecated because their Bit stopped (`lifecycle.deprecatedBy = 'bit.stopped'`). `disabled` tools and other deprecations (manual, `cleanup.self-import`) are hidden; they stay in the registry and in `tool.list`. Stopped Bits' tools stay visible because clients such as llm-bot list tools only when they connect: tool-orchestrator sends no `tools/list_changed`, so hiding them during a deploy left llm-bot with a partial list (74 of 278) until it reconnected.
+
 **Ordering and idempotency**: Delivery is at-least-once and unordered. Each Bit process has a random `instanceId`, and every decision above compares it with `bit_registry`. Handlers always `ack`; failures are logged (`bit_lifecycle.*_handler_failed`) and the registration path remains the fallback.
 
 **MCP auth**: When a Bit has `MCP_AUTH_TOKEN`, `started` carries `mcpAuth: 'bearer'` and the record gets `env.Authorization = 'Bearer ${MCP_AUTH_TOKEN}'`. This is the same variable reference the registration path writes; the token value is never sent.
@@ -185,6 +187,8 @@ Origin lookups use DocumentStore nested-path filters (`{ field: 'sourceMetadata.
 
 **Bits that override `start()`**: `Bit.start()` publishes `started` after `publishRegistration()`. A Bit that overrides `start()` with its own listener and never calls `super.start()` (api-gateway) must call `this.publishLifecycleStarted()` right after `publishRegistration()`. A source-guard test in `src/common/__tests__/base-server-lifecycle-events.test.ts` enforces this for `src/apps`.
 
+**LLM tool names**: llm-bot sends each tool to the model as `mcp_<exposed name>` (sanitized). OpenAI rejects the whole request if any name exceeds 128 characters, so llm-bot's `ToolRegistry` cuts longer names and appends 8 hex characters of a sha256 of the tool id. tool-orchestrator's own 128-character cap does not account for the `mcp_` prefix.
+
 **Verifying "no new self-imports"**: use `importedAt`, not `lastUpdatedAt`. The HealthUpdater rewrites every tool at startup and every `HEALTH_UPDATE_INTERVAL_MS` (default 300000), so `lastUpdatedAt` moves on all rows.
 
 **Rollback**: set both flags to `false` and redeploy. The registration path is unchanged. The migrations are additive and can stay. Tools left `deprecated` by lifecycle handling can be found with `lifecycle.deprecatedBy = 'bit.stopped'`.
@@ -194,7 +198,7 @@ Origin lookups use DocumentStore nested-path filters (`{ field: 'sourceMetadata.
 - Crashes publish no `stopped` event; heartbeat-based detection is Sprint 71.
 - A restart reactivates *all* lifecycle-deprecated tools of the Bit, including any the new version no longer exposes. Reactivating on re-import would be more precise.
 - Domain tool ids (`mcp:<name>`) are not Bit-qualified; if two Bits expose the same domain tool name, the first registrant owns it.
-- Existing self-imported rows (origin `tool-orchestrator`) are not cleaned up; the guard only stops new ones.
+- Self-imported rows (origin `tool-orchestrator`) are not deleted; the guard only stops new ones. On staging the 367 existing rows were set `deprecated` with `lifecycle.deprecatedBy = 'cleanup.self-import'` (backup table `platform_tool_registry_backup_s70_bl014`), so they are no longer served.
 
 ---
 

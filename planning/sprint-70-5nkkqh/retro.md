@@ -2,7 +2,7 @@
 
 ## Outcome Summary
 
-Goal: event-driven synchronization between Bits and tool-orchestrator via `internal.bit.started.v1` / `internal.bit.stopped.v1`, with circular-import prevention and feature flags. Delivered all 13 backlog items, including the human-added BL-012 (DocumentStore nested-path queries) and BL-013 (registration acks, REQ-009). The sprint branch runs on staging with both flags ON. Live scenarios 1–5 passed, plus an unplanned mass-restart scenario. Accepted exceptions: scenario 6 (flags off) was waived on staging (REQ-007), and the deploy path changed to `bit deploy --all --loki` (REQ-008). Completion state: ready for handoff; the human owns the PR.
+Goal: event-driven synchronization between Bits and tool-orchestrator via `internal.bit.started.v1` / `internal.bit.stopped.v1`, with circular-import prevention and feature flags. Delivered all 14 backlog items, including the human-added BL-012 (DocumentStore nested-path queries), BL-013 (registration acks, REQ-009) and BL-014 (llm-bot outage fix and self-import cleanup, REQ-010). The sprint branch runs on staging with both flags ON. Live scenarios 1–5 passed, plus an unplanned mass-restart scenario. Accepted exceptions: scenario 6 (flags off) was waived on staging (REQ-007), and the deploy path changed to `bit deploy --all --loki` (REQ-008). Completion state: ready for handoff; the human owns the PR.
 
 ## Observations
 
@@ -70,6 +70,22 @@ Goal: event-driven synchronization between Bits and tool-orchestrator via `inter
 - Interpretation: check-then-act guards on shared state need serialization per entity whenever related events arrive on independent subscriptions. Unit tests exercised each handler sequentially and could not show this.
 - Impact: a real outage mode for any rolling restart that overlaps an orchestrator restart. Fixed with per-Bit serialization and race tests, and re-verified on staging.
 
+### OBS-009 – Staging validation never exercised a chat reply
+
+- Type: failure
+- Evidence: REQ-010; Loki llm-bot history (last success 2026-11-30T02:51Z; 6 of 6 requests failed since 03:17Z)
+- Observation: llm-bot had failed every request since the Sprint 68 namespacing deploys, before any Sprint 70 code reached staging. BL-010 verified discovery and lifecycle state only; llm-bot received no traffic during that window, so the sprint was handed off twice with the platform's main user path broken.
+- Interpretation: a plumbing sprint that changes what the LLM's tool list is built from still needs one user-visible round trip in its staging checks. "All tools active, no handler errors" does not prove the model accepts the list.
+- Impact: the human found the outage by chatting after deploy. Fixed in BL-014 together with the cleanup.
+
+### OBS-010 – Deprecation never hid tools from clients
+
+- Type: surprise
+- Evidence: `loadToolsFromRegistry()` uses `queryTools({})`; `getMcpServer()` and `getMcpServerForNamespaces()` had no status filter; BL-014 tests
+- Observation: tool-orchestrator served every registry row regardless of status. Sprint 70's stop handling deprecated a stopped Bit's tools and reloaded the cache, but llm-bot still received them. Deprecating the self-import rows would also have changed nothing for llm-bot.
+- Interpretation: the BL-006 acceptance ("cache refreshed after deprecation") checked an internal step, not what a client sees.
+- Impact: found before the staging write, reported, and the human chose filter + deprecate. Fixed in BL-014. The first filter (active only) then left llm-bot with 74 of 278 tools after a deploy: llm-bot connected while other Bits were between stop and restart, and it lists tools only on connect. The filter now keeps serving tools deprecated by a Bit stop; hiding them needs live list updates (FOLLOW-010).
+
 ## Partnership Review
 
 ### PART-001 – Scope addition: nested-path DocumentStore queries
@@ -106,6 +122,13 @@ Goal: event-driven synchronization between Bits and tool-orchestrator via `inter
 - LLM contribution: root-caused the ack default, scanned all subscriptions, fixed and guarded, and verified via JetStream consumer state. The verification deploy then exposed the coordinator race, which was fixed before re-handoff.
 - Handoff quality: effective
 - Improvement: when a staging run passes partly by timing (mass restart, deploy 2), say so explicitly and test the concurrent interleaving deliberately.
+
+### PART-006 – Outage report, trace tool, and a corrected cleanup option
+
+- Human contribution: reported the missing reply with a trace id, pointed to the BitBrat trace tool, approved the fix and cleanup, then chose the cleanup variant after the correction (REQ-010).
+- LLM contribution: traced the failure to the provider name limit, dated it before Sprint 70 from Loki history, and found during implementation that deprecation would not hide rows; asked again before writing to staging instead of acting on the earlier approval.
+- Handoff quality: mixed. The first answer offered "deprecate the rows" as an unblock without checking how tools are served; the correction came before any write.
+- Improvement: before proposing a data fix, confirm the read path the fix relies on (here, whether `status` is filtered when tools are served).
 
 ## Follow-up Candidates
 
@@ -157,3 +180,25 @@ Goal: event-driven synchronization between Bits and tool-orchestrator via `inter
 - Suggested owner: llm
 - Priority: low
 - Related evidence: verification-report.md §5
+
+### FOLLOW-008 – Tell the user when llm-bot fails
+
+- Rationale: on an llm-bot error the event reaches egress with no text and ingress-egress drops it (`integration-bit.egress-missing-text`), so the user sees silence for a hard failure.
+- Suggested owner: llm
+- Priority: medium
+- Related evidence: REQ-010 trace 66f16f5e-...
+
+### FOLLOW-009 – Shrink and budget the LLM tool list
+
+- Rationale: llm-bot sends every served tool (about 290 after BL-014) to the model, including `bit.*` admin tools of every Bit. tool-orchestrator's 128-character cap also ignores the `mcp_` prefix clients add; llm-bot now bounds names itself.
+- Suggested owner: partnership
+- Priority: medium
+- Related evidence: OBS-009; BL-014
+
+### FOLLOW-010 – Push tool-list changes to connected MCP clients
+
+- Rationale: tool-orchestrator builds a fixed tool list per MCP session and never sends `tools/list_changed`, so llm-bot keeps whatever it saw at connect (a startup race and the reason stopped Bits' tools must stay served). llm-bot's `McpClientManager` already handles the notification.
+- Suggested owner: llm
+- Priority: medium
+- Related evidence: OBS-010; BL-014 deploy 5 (74 of 278 tools)
+

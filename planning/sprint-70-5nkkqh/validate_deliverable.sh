@@ -106,6 +106,9 @@ LINT_FILES=(
   src/apps/tool-gateway.ts
   src/apps/tool-orchestrator-service/__tests__/bit-lifecycle.test.ts
   src/apps/tool-orchestrator-service/__tests__/bit-lifecycle-dual-path.test.ts
+  src/apps/tool-orchestrator-service/__tests__/mcp-servable-tools.test.ts
+  src/services/llm-bot/tools/registry.ts
+  src/services/llm-bot/tools/__tests__/registry.test.ts
 )
 run "ESLint on Sprint 70 files" npx eslint "${LINT_FILES[@]}"
 echo
@@ -123,6 +126,8 @@ run "Sprint 70 targeted suites" npx jest \
   src/apps/tool-orchestrator-service/__tests__/bit-lifecycle.test.ts \
   src/apps/tool-orchestrator-service/__tests__/bit-lifecycle-dual-path.test.ts \
   src/apps/tool-orchestrator-service/modules/lifecycle \
+  src/apps/tool-orchestrator-service/__tests__/mcp-servable-tools.test.ts \
+  src/services/llm-bot/tools/__tests__/registry.test.ts \
   src/apps/tool-orchestrator-service.test.ts
 if $QUICK; then
   warn "full jest run skipped (--quick)"

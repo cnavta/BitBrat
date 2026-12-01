@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-70-5nkkqh-backlog
-  updated_at: 2026-12-01T15:45:05Z
+  updated_at: 2026-12-01T20:46:19Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   source_plan: planning/sprint-70-5nkkqh/execution-plan.md
@@ -12,7 +12,7 @@ sprint:
     with lifecycle events (bit.started.v1, bit.stopped.v1), eliminating
     dual-registration complexity. Includes circular import prevention and feature
     flags for gradual rollout.
-  status: published
+  status: in-progress
   wip_limit: 1
 
 items:
@@ -753,3 +753,50 @@ items:
         to: done
         reason: All acceptance criteria verified locally and on staging (deploys 3 and 4)
         turn_id: REQ-009
+  - id: BL-014
+    title: Restore llm-bot replies on staging - bound LLM tool names, serve only active tools, deprecate self-import rows
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [Execution Plan §16 Amendment A2, REQ-010]
+    dependencies: [BL-010]
+    blocked_reason: null
+    acceptance:
+      - llm-bot ToolRegistry never yields a tool name over 128 characters; longer names are cut with a stable hash suffix, stay unique, and map back via getToolBySanitizedName (unit tests fail on the pre-fix code)
+      - tool-orchestrator hides disabled tools and non-lifecycle deprecations from MCP clients on the SSE server, /mcp and /mcp/<namespace>, and keeps serving tools deprecated by a Bit stop; the cache, tool.list and execution keep every row (unit tests fail on the pre-fix code and on the active-only variant)
+      - Staging - the 367 self-import rows are backed up to platform_tool_registry_backup_s70_bl014 and set deprecated (lifecycle.deprecatedBy cleanup.self-import) in one checked transaction; no other row changes
+      - Staging after redeploy - with no manual restart, llm-bot receives the full tool list, no tool name over 128 characters and no self-import tools; a live chat message gets an llm-bot reply; the self-import rows stay deprecated
+      - tsc, eslint, validate_deliverable.sh and full jest pass
+    evidence:
+      - file: src/services/llm-bot/tools/registry.ts
+        description: "getToolName bounds names at MAX_LLM_TOOL_NAME_LENGTH (128): cut + '_' + 8 hex of sha256(tool id); used by getTools() and getToolBySanitizedName (20867e81)"
+      - file: src/services/llm-bot/tools/__tests__/registry.test.ts
+        description: "7 tests incl. the real 129-character staging id; 3 fail on the old code"
+      - file: src/apps/tool-orchestrator-service.ts
+        description: "servableTools() in getMcpServer() and every getMcpServerForNamespaces() branch: hides disabled and non-lifecycle deprecations, keeps bit.stopped deprecations (a6046333, narrowed in 47c411ca; comments 60f1eefe)"
+      - file: src/apps/tool-orchestrator-service/__tests__/mcp-servable-tools.test.ts
+        description: "4 tests; 3 fail on both the no-filter and the active-only versions"
+      - file: src/apps/tool-orchestrator-service/modules/types/tool-registry-document.ts
+        description: "ToolLifecycleInfo.deprecatedBy allows 'cleanup.self-import' (matches the staging data)"
+      - check: staging data cleanup (one transaction, about 20:27Z)
+        result: "platform_tool_registry_backup_s70_bl014 = 367 rows; 367 self-import rows set deprecated (cleanup.self-import); 259 active untouched; unchanged after deploys 5 and 6"
+      - check: staging deploy 5 (a6046333)
+        result: "llm-bot connected mid-deploy with 74 tools (only 45 active at that moment) - defect in the active-only filter; live reply OK; after manual restart 278 tools, longest name 76"
+      - check: staging deploy 6 (47c411ca), no manual restart
+        result: "llm-bot received 288 tools at connect; live message d69f0e5c3664b62bce85344c5a1632e5 sent 292 tools, longest name 76, none over 128, no self-import tools; reply delivered (egress.forwarded 1/0); 18/18 Bits active; 0 lifecycle handler errors"
+      - check: validate_deliverable.sh at 47c411ca; full jest at 60f1eefe (comment-only change)
+        result: "27 passed, 0 failed, 0 warnings; 468 suites passed, 0 failed (4932 tests passed, 316 skipped, 42 todo)"
+    updated_at: 2026-12-01T20:46:19Z
+    history:
+      - at: 2026-12-01T20:18:00Z
+        from: null
+        to: in-progress
+        reason: "Human reported no llm-bot replies on staging (trace 66f16f5e-...) and approved the fix plus cleanup (REQ-010); scope of the cleanup confirmed after the serve-all-statuses finding (filter + deprecate)"
+        turn_id: REQ-010
+      - at: 2026-12-01T20:46:19Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified locally and on staging (deploy 6, live chat reply)
+        turn_id: REQ-010
