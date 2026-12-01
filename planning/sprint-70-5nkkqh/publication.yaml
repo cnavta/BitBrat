@@ -1,13 +1,13 @@
 branch: feature/sprint-70-5nkkqh-sprint-70-event-driven-tool-di
 remote: origin
-headCommit: 22f9cc25c2e929251b300386f8f04a2d7b3c52cb # handoff push (sprint work); later commits only record publication/status
+headCommit: 79b60e9be4629f38172d32e097a9ca09d927140e # re-handoff push after BL-013 and the race fix (REQ-009); later commits only record publication/status
 pushStatus: succeeded # pending | succeeded | failed | waived
-pushedAt: "2026-12-01T15:05:54Z"
+pushedAt: "2026-12-01T15:45:18Z"
 validation:
   script: planning/sprint-70-5nkkqh/validate_deliverable.sh
-  result: "Passed 27, Failed 0, Warnings 0 (2026-12-01)"
-  fullSuite: "465 suites passed, 0 failed; 4911 tests passed (316 skipped, 42 todo)"
-  staging: "BL-010 scenarios 1-5 passed plus mass restart; scenario 6 waived on staging (REQ-007). See verification-report.md §3"
+  result: "Passed 27, Failed 0, Warnings 0 (2026-12-01, at 82b8cba1)"
+  fullSuite: "466 suites passed, 0 failed; 4921 tests passed (316 skipped, 42 todo)"
+  staging: "BL-010 scenarios 1-5 passed plus mass restarts; scenario 6 waived on staging (REQ-007); BL-013 ack and race fix verified (deploys 3-4). See verification-report.md §3"
 pr:
   desired: true
   owner: human # REQ-004: human creates the PR against main after the handoff push
@@ -16,3 +16,10 @@ pr:
   url: null
 release:
   decision: human # no version bump or release performed by the LLM (execution-plan §11)
+history:
+  - pushedAt: "2026-12-01T15:05:54Z"
+    headCommit: 22f9cc25c2e929251b300386f8f04a2d7b3c52cb
+    note: first handoff
+  - pushedAt: "2026-12-01T15:45:18Z"
+    headCommit: 79b60e9be4629f38172d32e097a9ca09d927140e
+    note: re-handoff after BL-013 (registration acks) and BL-006 race fix (REQ-009)

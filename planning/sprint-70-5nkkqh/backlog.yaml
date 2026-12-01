@@ -12,7 +12,7 @@ sprint:
     with lifecycle events (bit.started.v1, bit.stopped.v1), eliminating
     dual-registration complexity. Includes circular import prevention and feature
     flags for gradual rollout.
-  status: in-progress
+  status: published
   wip_limit: 1
 
 items:
