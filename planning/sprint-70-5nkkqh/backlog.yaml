@@ -504,13 +504,13 @@ items:
   - id: BL-010
     title: Run end-to-end lifecycle validation in the staging context
     priority: P0
-    status: todo
+    status: blocked
     approval: approved
     owner: partnership
     estimate_hours: "4-8"
     plan_ref: [IP Sprint 70 Task 7, Execution Plan §8]
     dependencies: [BL-008, BL-009]
-    blocked_reason: null
+    blocked_reason: "Staging pre-deploy hook (.brat/hooks/staging/pre-deploy-gcp-auth.sh) needs a GCP access token; local gcloud session (chris@ix-n.com) requires interactive re-authentication (gcloud auth login). No containers changed."
     acceptance:
       - Sprint branch deployed to staging (bit deploy --context staging) with both flags true and migrations 033/034 applied; deploy plan confirmed with human before execution (shared environment)
       - Scenario 1 fresh deploy - utility, reflex, scheduler tools active and 3 bit_registry docs present
@@ -518,10 +518,10 @@ items:
       - Scenario 3 stop (docker stop/SIGTERM) - stopped Bit tools deprecated and still present; other Bits unaffected
       - Scenario 4 circular import - skipping_self logged after tool-orchestrator restart; count of tool-orchestrator-origin rows does not increase and none have updated lastUpdatedAt (staging already holds 367 such rows from pre-existing self-import; cleanup out of scope)
       - Scenario 5 parity - per-Bit tool counts equal across old and new paths; zero new duplicate canonical names
-      - Scenario 6 flags off - no lifecycle events observed; registration path still discovers tools
-      - Evidence (log excerpts, query results) recorded in verification-report.md; staging left with flags restored to the agreed post-validation state
+      - Scenario 6 flags off - covered by unit/dual-path tests only; staging flags-off run waived by human (REQ-007)
+      - Evidence (log excerpts, query results) recorded in verification-report.md; staging left on sprint code with both flags ON (human: no rollback / flags-off needed, REQ-007)
     evidence: []
-    updated_at: 2026-11-30T22:30:00Z
+    updated_at: 2026-12-01T04:20:00Z
     history:
       - at: 2026-11-30T19:00:00Z
         from: null
@@ -538,6 +538,16 @@ items:
         to: todo
         reason: Material revision - E2E moved from agent-dev to staging per human direction; scenario 4 adjusted for pre-existing self-import rows on staging
         turn_id: REQ-005
+      - at: 2026-12-01T04:10:00Z
+        from: todo
+        to: in-progress
+        reason: Human approved staging validation (no rollback, flags stay on). Baseline captured; migrations 033/034 applied to staging; env/staging overlays updated (global.yaml ENABLE_BIT_LIFECYCLE_EVENTS, new tool-orchestrator.yaml ENABLE_LIFECYCLE_TOOL_DISCOVERY)
+        turn_id: REQ-007
+      - at: 2026-12-01T04:20:00Z
+        from: in-progress
+        to: blocked
+        reason: First deploy (tool-orchestrator) failed in the staging pre-deploy GCP auth hook before any build; local gcloud needs interactive re-auth
+        turn_id: REQ-007
 
   - id: BL-011
     title: Complete sprint closeout artifacts and handoff
