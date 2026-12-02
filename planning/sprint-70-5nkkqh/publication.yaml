@@ -1,0 +1,31 @@
+branch: feature/sprint-70-5nkkqh-sprint-70-event-driven-tool-di
+remote: origin
+headCommit: 9031048d34e0621207c5ce070d346614ad9aa246 # completion push (REQ-013); last code change 47c411ca/60f1eefe; the next commit only records this entry
+pushStatus: succeeded # pending | succeeded | failed | waived
+pushedAt: "2026-12-02T05:26:42Z"
+validation:
+  script: planning/sprint-70-5nkkqh/validate_deliverable.sh
+  result: "Passed 27, Failed 0, Warnings 0 (2026-12-01, at 47c411ca)"
+  fullSuite: "468 suites passed, 0 failed; 4932 tests passed (316 skipped, 42 todo) at 60f1eefe"
+  staging: "BL-010 scenarios 1-5 passed plus mass restarts; scenario 6 waived on staging (REQ-007); BL-013 ack and race fix verified (deploys 3-4); BL-014 llm-bot replies verified live (deploys 5-6). See verification-report.md §3"
+pr:
+  desired: true
+  owner: human # REQ-004: human creates the PR against main after the handoff push
+  timing: after handoff push
+  status: planned # not-planned | planned | created | failed | waived
+  url: null
+release:
+  decision: human # no version bump or release performed by the LLM (execution-plan §11)
+history:
+  - pushedAt: "2026-12-01T15:05:54Z"
+    headCommit: 22f9cc25c2e929251b300386f8f04a2d7b3c52cb
+    note: first handoff
+  - pushedAt: "2026-12-01T15:45:18Z"
+    headCommit: 79b60e9be4629f38172d32e097a9ca09d927140e
+    note: re-handoff after BL-013 (registration acks) and BL-006 race fix (REQ-009)
+  - pushedAt: "2026-12-01T20:46:48Z"
+    headCommit: 3695d95ed7b1c2cec8599589fd97af1c1b93f85a
+    note: re-handoff after BL-014 (llm-bot tool-name limit, MCP exposure by status, staging self-import cleanup; REQ-010)
+  - pushedAt: "2026-12-02T05:26:42Z"
+    headCommit: 9031048d34e0621207c5ce070d346614ad9aa246
+    note: completion push after "Sprint complete" (REQ-013); records only (REQ-011 row deletion, REQ-012 overlay copy, completion state)

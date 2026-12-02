@@ -122,6 +122,10 @@ export class FeatureGate {
   keys(): string[] { return Object.keys(CANONICAL_TO_ENVS); }
 }
 
+/** Sprint 70: canonical keys for Bit lifecycle / event-driven tool discovery flags. */
+export const FF_BIT_LIFECYCLE_EVENTS = 'bit.lifecycle.events.enabled';
+export const FF_TOOL_LIFECYCLE_DISCOVERY = 'tool.lifecycle.discovery.enabled';
+
 // Singleton default gate for convenience
 export const features = new FeatureGate();
 

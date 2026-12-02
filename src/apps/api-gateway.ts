@@ -289,6 +289,8 @@ export class ApiGatewayServer extends Bit {
       this.httpServer?.listen(port, host, async () => {
         this.getLogger().info('api_gateway.started', { port, host, path: '/ws/v1', egressTopic });
         await this.publishRegistration();
+        // Sprint 70: start() is overridden (super.start() is never called), so announce explicitly.
+        await this.publishLifecycleStarted();
         resolve();
       });
     });

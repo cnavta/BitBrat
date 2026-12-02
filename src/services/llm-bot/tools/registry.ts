@@ -1,4 +1,11 @@
+import { createHash } from 'crypto';
 import { BitBratTool, BitBratResource, BitBratPrompt, IToolRegistry } from '../../../types/tools';
+
+/**
+ * Longest tool name the LLM provider accepts. OpenAI rejects the whole request with
+ * "Invalid 'tools[n].name': string too long" above 128 characters.
+ */
+export const MAX_LLM_TOOL_NAME_LENGTH = 128;
 
 export class ToolRegistry implements IToolRegistry {
   private tools: Map<string, BitBratTool> = new Map();
@@ -127,13 +134,22 @@ export class ToolRegistry implements IToolRegistry {
    * We sanitize the tool ID for the AI SDK, but preserve the original ID in tool.id
    * for lookups and execution.
    *
+   * Names longer than MAX_LLM_TOOL_NAME_LENGTH are cut and given a hash of the full id, so
+   * they stay unique and stable. The provider rejects the whole request if any one name is
+   * too long, so this must hold for every tool, whatever an upstream server exposes.
+   *
    * Examples:
    * - mcp:obs.set_scene_item_enabled → mcp_obs_set_scene_item_enabled
    * - internal:get_bot_status → internal_get_bot_status
    */
   private getToolName(tool: BitBratTool): string {
     // Sanitize for AI SDK: replace colons and dots with underscores
-    return tool.id.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const sanitized = tool.id.replace(/[^a-zA-Z0-9_-]/g, '_');
+    if (sanitized.length <= MAX_LLM_TOOL_NAME_LENGTH) {
+      return sanitized;
+    }
+    const hash = createHash('sha256').update(tool.id).digest('hex').slice(0, 8);
+    return `${sanitized.slice(0, MAX_LLM_TOOL_NAME_LENGTH - hash.length - 1)}_${hash}`;
   }
 
   /**

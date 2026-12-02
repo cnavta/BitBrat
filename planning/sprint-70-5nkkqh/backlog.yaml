@@ -1,0 +1,802 @@
+meta:
+  backlog_id: sprint-70-5nkkqh-backlog
+  updated_at: 2026-12-02T05:25:36Z
+  status_values: [todo, in-progress, blocked, done, deferred, cancelled]
+  approval_values: [not-required, pending, approved]
+  source_plan: planning/sprint-70-5nkkqh/execution-plan.md
+  estimate_hours: "25-40"
+
+sprint:
+  id: sprint-70-5nkkqh
+  goal: Establish event-driven synchronization between Bits and tool-orchestrator
+    with lifecycle events (bit.started.v1, bit.stopped.v1), eliminating
+    dual-registration complexity. Includes circular import prevention and feature
+    flags for gradual rollout.
+  status: complete # human declared "Sprint complete" 2026-12-02 (REQ-013)
+  wip_limit: 1
+
+items:
+  - id: BL-001
+    title: Define Bit lifecycle event schemas, topic constants, and topic registry entries
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [IP Sprint 70 Task 1, TA §3.1-3.2, Execution Plan D2]
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - src/types/events.ts exports INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, INTERNAL_BIT_RESTARTED_V1, INTERNAL_BIT_HEARTBEAT_V1 with values internal.bit.<verb>.v1
+      - src/types/events.ts exports BitLifecycleEventV1, BitStartedEventV1, BitStoppedEventV1, BitRestartedEventV1, BitHeartbeatEventV1 matching TA §3.2 plus additive instanceId and correlationId fields
+      - BitRestartedEventV1/BitHeartbeatEventV1 carry a doc comment stating they are defined but not emitted in Sprint 70
+      - architecture.yaml topics section declares internal.bit.started.v1 and internal.bit.stopped.v1 (producers any-service, consumer tool-orchestrator)
+      - documentation/reference/topic-catalog.md documents both topics with payload fields
+      - npm run build succeeds
+    evidence:
+      - file: src/types/events.ts
+        description: INTERNAL_BIT_{STARTED,STOPPED,RESTARTED,HEARTBEAT}_V1; BitLifecycleEventV1 + Started/Stopped/Restarted/Heartbeat interfaces (instanceId, correlationId additive); reserved types documented as not emitted; isBitLifecycleEventV1 runtime guard
+      - file: src/types/__tests__/bit-lifecycle-events.test.ts
+        description: 13 tests (topic names, valid started/stopped, 10 rejection cases)
+      - file: architecture.yaml
+        description: topics registry entries internal.bit.started.v1 / internal.bit.stopped.v1 (producers any-service, consumer tool-orchestrator); brat config validate passes
+      - file: documentation/schemas/bit-lifecycle-event.v1.json
+        description: JSON Schema for the plain-JSON lifecycle payload
+      - file: documentation/reference/topic-catalog.md
+        description: Quick Reference rows + Platform Lifecycle Topics section with payload fields and flags
+      - check: npx tsc --noEmit; eslint; full jest
+        result: clean; clean; 461 suites passed, 0 failed (4855 passed)
+    updated_at: 2026-11-30T23:00:00Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created from Sprint 69 implementation plan
+        turn_id: REQ-002
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+      - at: 2026-11-30T22:40:00Z
+        from: todo
+        to: in-progress
+        reason: Next in working order; no unmet dependencies; committed together (small, related)
+        turn_id: REQ-005
+      - at: 2026-11-30T23:00:00Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified; evidence recorded
+        turn_id: REQ-005
+
+  - id: BL-002
+    title: Add lifecycle feature flags to manifest and plumb env vars through architecture.yaml
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "1"
+    plan_ref: [IP Rollout Phase 1, coherence-analysis §6, TA App. B]
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - feature-flags.manifest.json contains bit.lifecycle.events.enabled (env ENABLE_BIT_LIFECYCLE_EVENTS, default false)
+      - feature-flags.manifest.json contains tool.lifecycle.discovery.enabled (env ENABLE_LIFECYCLE_TOOL_DISCOVERY, default false)
+      - features.enabled() returns false for both keys when env unset and true when env is 'true' (unit test)
+      - Flags are delivered via env overlays, NOT architecture.yaml env lists (listed keys are required; Bit.ensureRequiredEnv exits when missing). env/local/global.yaml sets both to false; architecture.yaml documents this in comments; a unit test asserts neither flag is a required key
+      - Staging overlay values are set during BL-010 under the confirmed deploy plan (absent = false)
+      - Existing architecture/config validation tests pass
+    evidence:
+      - file: src/common/feature-flags.manifest.json
+        description: bit.lifecycle.events.enabled (ENABLE_BIT_LIFECYCLE_EVENTS) and tool.lifecycle.discovery.enabled (ENABLE_LIFECYCLE_TOOL_DISCOVERY), both default false
+      - file: src/common/feature-flags.ts
+        description: FF_BIT_LIFECYCLE_EVENTS / FF_TOOL_LIFECYCLE_DISCOVERY key constants
+      - file: env/local/global.yaml
+        description: both flags explicitly false with comments
+      - file: architecture.yaml
+        description: comments explaining overlay delivery (listed env keys are required); no env list changes
+      - file: src/common/__tests__/feature-flags-lifecycle.test.ts
+        description: 7 tests incl. defaults, env parsing, runtime override, and assertion that neither flag is a required key for 6 services
+      - check: staging container env inspection (names only)
+        result: undeclared overlay keys (e.g. PERSISTENCE_DRIVER, NODE_ENV) reach containers, so overlay delivery works
+      - check: brat config validate; full jest
+        result: valid; 461 suites passed, 0 failed
+    updated_at: 2026-11-30T23:00:00Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created from Sprint 69 implementation plan
+        turn_id: REQ-002
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+      - at: 2026-11-30T22:40:00Z
+        from: todo
+        to: in-progress
+        reason: Next in working order; no unmet dependencies; committed together (small, related)
+        turn_id: REQ-005
+      - at: 2026-11-30T22:50:00Z
+        from: in-progress
+        to: in-progress
+        reason: "Material revision - acceptance changed from adding flags to architecture.yaml env lists to env-overlay delivery. Listing makes keys required and would make persistence, scheduler, query-analyzer, and disposition-service exit(1) where unset. Verified on staging that undeclared overlay keys reach containers. Same intent, no crash risk."
+        turn_id: REQ-005
+      - at: 2026-11-30T23:00:00Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified; evidence recorded
+        turn_id: REQ-005
+
+  - id: BL-003
+    title: Publish bit.started.v1 and bit.stopped.v1 from the Bit base class (flag-gated, fail-open)
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "4-7"
+    plan_ref: [IP Sprint 70 Task 2, TA §4.1, Execution Plan D2 D8]
+    dependencies: [BL-001, BL-002]
+    blocked_reason: null
+    acceptance:
+      - With flag off, start() and close() publish no lifecycle events (unit test)
+      - With flag on, start() publishes exactly one bit.started.v1 after listen and after publishRegistration()
+      - Payload includes bitName, bitCategory, bitProfile, mcpExposure, host, port, healthEndpoint, instanceId, correlationId, timestamp, and mcpCapabilities counts when MCP enabled
+      - mcpEndpoint is produced by a shared helper and is byte-identical to the publishRegistration() url (unit test)
+      - close() publishes exactly one bit.stopped.v1 with metadata.reason and metadata.graceful, as the first step before shutdown hooks/resources; repeated close() publishes nothing further
+      - Publisher errors are caught and logged as bit_lifecycle.event_publish_failed; start()/close() still complete (unit test)
+      - Publishing uses createMessagePublisher with busPrefix (same mechanism as publishRegistration)
+      - Existing base-server test suites pass unchanged
+    evidence:
+      - file: src/common/base-server.ts
+        description: publishBitLifecycleEvent (flag-gated, fail-open, bounded by BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS default 3000); per-process lifecycleInstanceId; started after publishRegistration in start(); stopped as first step of close(), only when started was published; resolveAdvertisedMcpUrl shared with publishRegistration
+      - file: src/common/__tests__/base-server-lifecycle-events.test.ts
+        description: "10 tests: flag off (no events, registration unchanged); started once after registration with valid payload; mcpEndpoint == registration url (default and MCP_EXTERNAL_URL); MCP-off Bit (none, no endpoint); stopped once before shutdown hooks with same instanceId; graceful=false on error reasons; no stopped without started; distinct instanceIds; throwing publisher fail-open; stalled publish times out"
+      - check: existing base-server suites incl. base-server-mcp-registration.test.ts
+        result: pass unchanged
+      - check: tsc; eslint; full jest
+        result: clean; clean; 462 suites passed, 0 failed (4865 passed)
+      - file: src/common/base-server.ts, src/apps/api-gateway.ts
+        description: "Staging E2E (BL-010) gap fix: started publication extracted to protected publishLifecycleStarted(); api-gateway (overrides start(), never calls super.start()) now calls it after publishRegistration()"
+      - file: src/common/__tests__/base-server-lifecycle-events.test.ts
+        description: "+2 tests: own-listener override pattern publishes started once after registration and stopped on close; source guard that every src/apps Bit overriding start() calls super.start() or publishLifecycleStarted() (fails on pre-fix api-gateway.ts, passes after)"
+    updated_at: 2026-12-01T14:49:50Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created from Sprint 69 implementation plan
+        turn_id: REQ-002
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+      - at: 2026-11-30T23:10:00Z
+        from: todo
+        to: in-progress
+        reason: Dependencies BL-001 and BL-002 done
+        turn_id: REQ-006
+      - at: 2026-11-30T23:30:00Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified; evidence recorded. Design notes - stopped only paired with a published started; publish bounded by timeout so close() cannot hang
+        turn_id: REQ-006
+      - at: 2026-12-01T14:49:50Z
+        from: done
+        to: done
+        reason: "Defect found in staging E2E (BL-010 scenario 1): api-gateway emitted no started event because it overrides start(). Fixed with a protected publishLifecycleStarted() hook plus a source guard test; acceptance unchanged"
+        turn_id: REQ-008
+
+  - id: BL-004
+    title: Prevent tool-orchestrator circular self-import on both registration paths
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "1-2"
+    plan_ref: [IP Sprint 70 Task 3, TA §6.1, Execution Plan D4]
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - handleMcpRegistration ignores payload.name === this.serviceName and logs bit_lifecycle.skipping_self (warn)
+      - Lifecycle handlers ignore events where bitName === this.serviceName
+      - RegistryWatcher onServerActive skips config.name === this.serviceName (persisted service_registry/tool-orchestrator record found active on staging would otherwise reconnect to itself on every boot)
+      - Guard is unconditional (not flag-gated) for the old path
+      - Unit tests cover self-skip on both paths and confirm non-self events still processed
+    evidence:
+      - file: src/apps/tool-orchestrator-service.ts
+        description: isSelfImport() guard (warn bit_lifecycle.skipping_self) applied in handleMcpRegistration and in new handleRegistryServerActive (RegistryWatcher callbacks extracted from setup() without behavior change); unconditional
+      - file: src/apps/tool-orchestrator-service/__tests__/bit-lifecycle.test.ts
+        description: 6 tests - guard active with flag off; own registration not stored; other registrations stored; watcher skips persisted self record; watcher connects others and refreshes cache; isSelfImport edge cases
+      - check: tsc; eslint; full jest
+        result: clean; clean; 463 suites passed, 0 failed (4871 passed)
+      - note: Lifecycle-handler use of isSelfImport is exercised by BL-005/BL-006 tests
+    updated_at: 2026-11-30T23:55:00Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created; scope extended to old path per D4
+        turn_id: REQ-002
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+      - at: 2026-11-30T23:35:00Z
+        from: todo
+        to: todo
+        reason: Material revision - added RegistryWatcher guard; staging service_registry holds an active tool-orchestrator record
+        turn_id: REQ-006
+      - at: 2026-11-30T23:35:00Z
+        from: todo
+        to: in-progress
+        reason: Dependency BL-001 done
+        turn_id: REQ-006
+      - at: 2026-11-30T23:55:00Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified for registration and watcher paths; lifecycle handlers reuse isSelfImport (verified in BL-005/006)
+        turn_id: REQ-006
+
+  - id: BL-005
+    title: Handle bit.started.v1 in tool-orchestrator (bit_registry, discovery via RegistryWatcher, restart detection, reactivation)
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "5-8"
+    plan_ref: [IP Sprint 70 Task 4, TA §6.1 App. A.2, Execution Plan D1 D2 D3 D7]
+    dependencies: [BL-003, BL-004, BL-012]
+    blocked_reason: null
+    acceptance:
+      - Subscription to internal.bit.started.v1 (queue tool-orchestrator) is created only when tool.lifecycle.discovery.enabled is true
+      - Migration 034 creates bit_registry in the DocumentStore generic shape (id, data JSONB, created_at, updated_at), idempotent; staging has no such table and nothing auto-creates tables
+      - Handler upserts bit_registry/<bitName> via IDocumentStore with status active, instanceId, endpoints, startedAt
+      - Handler upserts McpServerDocument (discoverySource internal.bit.started.v1) so RegistryWatcher performs discovery; no direct connectServer call
+      - Events with mcpExposure none or no mcpEndpoint update bit_registry only
+      - Existing bit_registry record with different instanceId logs bit_lifecycle.restart_detected
+      - Tools with sourceMetadata.mcpServer.name == bitName and status deprecated are found via a server-side nested-path query (BL-012) and set back to active via ToolRegistry.updateTool
+      - Handler is idempotent under redelivery (same instanceId twice yields same state) and always acks; errors logged, never thrown past ack
+      - Unit tests with mocked store/registry cover all of the above
+    evidence:
+      - file: src/apps/tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator.ts
+        description: BitLifecycleCoordinator.handleStarted - guard-validated payload, self skip, bit_registry full-replace upsert, duplicate/stale (D6) guards, restart detection (restart_detected), conditional service_registry upsert (forced on restart; skipped when registration path already produced a matching active record), reactivation of lifecycle-deprecated tools via nested-path query + store.batch merge
+      - file: src/apps/tool-orchestrator-service.ts
+        description: coordinator wired in setup(); subscribeBitLifecycle() subscribes internal.bit.started.v1 (queue tool-orchestrator) only when tool.lifecycle.discovery.enabled; fail-open, always acks
+      - file: src/apps/tool-orchestrator-service/modules/types/tool-registry-document.ts
+        description: optional ToolLifecycleInfo (lifecycle) field so reactivation only undoes lifecycle-driven deprecations
+      - file: migrations/034-create-bit-registry.sql
+        description: bit_registry generic DocumentStore table + status index (idempotent)
+      - file: src/apps/tool-orchestrator-service/modules/lifecycle/__tests__/bit-lifecycle-coordinator.test.ts
+        description: 10 tests incl. first sighting, no double-write vs registration path, inactive record reactivation preserving registration fields, idempotent redelivery, restart with selective reactivation, stop-field clearing, stale start, MCP-off Bit
+      - file: src/apps/tool-orchestrator-service/__tests__/bit-lifecycle.test.ts
+        description: +5 tests - self guard via coordinator; subscription gated by flag; topic/queue; delegation + ack; fail-open ack on handler error
+      - check: staging dry run of 034 in BEGIN/ROLLBACK + store upsert SQL (replace and merge)
+        result: table/index created, upserts behave as expected; table absent after ROLLBACK
+      - check: staging execution of generated reactivation SQL (3 filters incl. 2 nested paths)
+        result: prepares/executes, 0 rows (no lifecycle tags yet)
+      - check: tsc; eslint; npm run build; full jest
+        result: clean; clean; fixtures/tests excluded from dist; 464 suites passed, 0 failed (4886 passed)
+      - note: "Reactivation uses store.batch (TA batch guidance) rather than ToolRegistry.updateTool per tool; limited to tools tagged lifecycle.deprecatedBy=bit.stopped"
+    updated_at: 2026-12-01T00:30:00Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created from Sprint 69 implementation plan
+        turn_id: REQ-002
+      - at: 2026-11-30T19:30:00Z
+        from: todo
+        to: todo
+        reason: Material revision - origin query uses BL-012 nested-path support instead of in-memory filter (D7 revised)
+        turn_id: REQ-003
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+      - at: 2026-11-30T22:30:00Z
+        from: todo
+        to: todo
+        reason: Material revision - added migration 034 for bit_registry table (staging inspection found it absent; DocumentStore does not auto-create tables)
+        turn_id: REQ-005
+      - at: 2026-12-01T00:00:00Z
+        from: todo
+        to: in-progress
+        reason: Dependencies BL-003, BL-004, BL-012 done
+        turn_id: REQ-006
+      - at: 2026-12-01T00:30:00Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified; evidence recorded
+        turn_id: REQ-006
+
+  - id: BL-006
+    title: Handle bit.stopped.v1 in tool-orchestrator (deprecate tools, stale-stop guard, watcher disconnect)
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "4-6"
+    plan_ref: [IP Sprint 70 Task 4, TA §6.1, Execution Plan D1 D5 D6 D7]
+    dependencies: [BL-005, BL-012]
+    blocked_reason: null
+    acceptance:
+      - Subscription to internal.bit.stopped.v1 is created only when tool.lifecycle.discovery.enabled is true
+      - Event whose instanceId differs from bit_registry instanceId is ignored and logged as bit_lifecycle.stale_stop_ignored
+      - Matching event sets bit_registry status stopped with stoppedAt
+      - All tools whose sourceMetadata.mcpServer.name equals bitName (selected via server-side nested-path query, BL-012) are updated to status deprecated; tools of other Bits untouched; no tools deleted
+      - McpServerDocument for the Bit is set to inactive so RegistryWatcher disconnects
+      - Orchestrator ToolRegistry adapter implements no-op unregisterTool/unregisterResource; disconnectServer no longer throws TypeError (unit test)
+      - In-memory tool cache refreshed after deprecation
+      - Unit tests cover matching stop, stale stop, unknown Bit, and other-Bit isolation
+    evidence:
+      - file: src/apps/tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator.ts
+        description: handleStopped - validation, self skip, unknown-Bit no-op, stale (instanceId mismatch) and duplicate guards, bit_registry merge to stopped, deprecateActiveTools (nested-path query origin + status active; batch merge with lifecycle tag; never deletes), service_registry record set inactive (merge) for MCP Bits, tool cache reload
+      - file: src/apps/tool-orchestrator-service.ts
+        description: internal.bit.stopped.v1 subscription (flag-gated, fail-open, always acks); registry adapter extracted to createToolRegistryAdapter() (verified line-identical to HEAD apart from additions) with no-op unregisterTool/Resource/Prompt
+      - file: src/apps/tool-orchestrator-service/modules/lifecycle/__tests__/bit-lifecycle-coordinator.test.ts
+        description: +8 tests - invalid, self, unknown Bit, current-instance stop (only active tools deprecated; manual/disabled/other-Bit untouched; nothing deleted; server record inactive preserving url/env), stale stop during rolling restart, duplicate, MCP-off Bit, full start-stop-restart cycle
+      - file: src/apps/tool-orchestrator-service/__tests__/bit-lifecycle.test.ts
+        description: +4 tests - stopped subscription, delegation/ack/fail-open, baseline proof that the legacy adapter makes disconnectServer throw TypeError, fixed adapter keeps persisted tools
+      - check: tsc; eslint; full jest
+        result: clean; clean; 464 suites passed, 0 failed (4898 passed)
+      - note: "Known limitation (Sprint 71 follow-up): reactivation on restart restores all lifecycle-deprecated tools of the Bit, including any the new Bit version no longer exposes; reactivating on actual re-import would be more precise"
+      - file: src/apps/tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator.ts
+        description: "Race fix found in BL-013 staging verification: started/stopped for the same Bit are serialized (runExclusive per bitName; different Bits stay concurrent) so the D6 stale-instance guard always sees the latest bit_registry state"
+      - file: src/apps/tool-orchestrator-service/modules/lifecycle/__tests__/bit-lifecycle-coordinator.test.ts
+        description: "+3 concurrency tests (both delivery orders of concurrent started(new)/stopped(old); failure isolation and no queue leak); all 3 fail on the pre-fix coordinator (stop processed as 'stopped' instead of 'stale', server left inactive) and pass after"
+    updated_at: 2026-12-01T15:39:10Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created from Sprint 69 implementation plan
+        turn_id: REQ-002
+      - at: 2026-11-30T19:30:00Z
+        from: todo
+        to: todo
+        reason: Material revision - origin query uses BL-012 nested-path support instead of in-memory filter (D7 revised)
+        turn_id: REQ-003
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+      - at: 2026-12-01T00:35:00Z
+        from: todo
+        to: in-progress
+        reason: Dependencies BL-005 and BL-012 done
+        turn_id: REQ-006
+      - at: 2026-12-01T01:00:00Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified; evidence recorded
+        turn_id: REQ-006
+      - at: 2026-12-01T15:39:10Z
+        from: done
+        to: done
+        reason: "Defect found on staging (BL-013 verification deploy): concurrent started(new)/stopped(old) for query-analyzer interleaved, the stale-stop guard read pre-write state, and the running instance's 14 tools were deprecated and its server record deactivated. Fixed by per-Bit serialization; acceptance unchanged"
+        turn_id: REQ-009
+
+  - id: BL-007
+    title: Verify backward compatibility and dual-path parity with internal.mcp.registration.v1
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [IP Sprint 70 Task 5, TA §11.2, Execution Plan D3 D8]
+    dependencies: [BL-006]
+    blocked_reason: null
+    acceptance:
+      - publishRegistration() remains unchanged and is still called on start regardless of flags
+      - With both flags off, full npm test passes with no modifications to pre-existing tests (except D4 self-guard additions)
+      - Test proves mcp.registration.v1 and bit.started.v1 for the same Bit converge on one McpServerDocument with identical url (no flapping)
+      - Test proves no duplicate tool IDs are created when both paths fire in either order
+    evidence:
+      - file: src/apps/tool-orchestrator-service/__tests__/bit-lifecycle-dual-path.test.ts
+        description: "8 end-to-end tests with real components (real Bit-produced events with MCP_AUTH_TOKEN, real orchestrator handlers, coordinator, DocumentStoreMcpServerStore, registry adapter, McpBridge, ToolRegistry). Normal order = 1 write; reordered converges to one record with identical connection config; no flapping on redelivery in either order; restart = 1 forced write while old path skips; no duplicate tool ids; old-path-only vs new-path-only identical connection config and tool set"
+      - check: publishRegistration unchanged and still called regardless of flags
+        result: base-server-mcp-registration.test.ts passes unmodified; BL-003 tests assert registration with flag on and off
+      - check: pre-existing tests modified this sprint
+        result: none (all touched test files are new this sprint)
+      - finding: "Parity gap fixed - staging Bits use MCP_AUTH_TOKEN (registration records carry env.Authorization). A started-only record lacked the auth reference, so the first connect would fail. Added additive started field mcpAuth='bearer' (same condition as publishRegistration; never the value); the coordinator writes the identical Bearer ${MCP_AUTH_TOKEN} reference and rewrites records missing it. Schema/catalog/type updated; 3 tests added (publisher + coordinator)."
+      - check: tsc; eslint; full jest (flags off by default)
+        result: clean; clean; 465 suites passed, 0 failed (4909 passed)
+    updated_at: 2026-12-01T01:30:00Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created from Sprint 69 implementation plan
+        turn_id: REQ-002
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+      - at: 2026-12-01T01:05:00Z
+        from: todo
+        to: in-progress
+        reason: Dependency BL-006 done
+        turn_id: REQ-006
+      - at: 2026-12-01T01:30:00Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified; parity gap (MCP auth reference) found and fixed within scope
+        turn_id: REQ-006
+
+  - id: BL-008
+    title: Document lifecycle discovery, feature flags, testing, and rollback
+    priority: P1
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [IP Sprint 70 Task 6]
+    dependencies: [BL-007]
+    blocked_reason: null
+    acceptance:
+      - documentation/guides/tool-orchestrator.md has a Bit Lifecycle Discovery section covering event flow, flags, bit_registry schema, restart/stale-stop semantics, and rollback
+      - planning/sprint-70-5nkkqh/README.md summarizes deliverables, flag configuration, test procedure, and rollback
+      - Docs record deviations D1-D8 and Sprint 71 follow-ups (heartbeat, tool events, nested merge semantics)
+    evidence:
+      - file: documentation/guides/tool-orchestrator.md
+        description: New "Tool Discovery & Bit Lifecycle" section (TOC entry) - discovery paths, flags and overlay delivery warning, prerequisite migrations, started/stopped outcome tables, ordering/idempotency, MCP auth, data model, log keys, enable/rollback, known limitations
+      - file: planning/sprint-70-5nkkqh/README.md
+        description: Deliverables, flags, deviation table (D1-D8, BL-002, BL-007, BL-010), testing layers, rollback, follow-ups
+    updated_at: 2026-12-01T02:00:00Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created from Sprint 69 implementation plan
+        turn_id: REQ-002
+      - at: 2026-11-30T19:30:00Z
+        from: todo
+        to: todo
+        reason: Material revision - follow-up list updated
+        turn_id: REQ-003
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+      - at: 2026-12-01T01:35:00Z
+        from: todo
+        to: in-progress
+        reason: Dependency BL-007 done
+        turn_id: REQ-006
+      - at: 2026-12-01T02:00:00Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified
+        turn_id: REQ-006
+
+  - id: BL-009
+    title: Create executable validate_deliverable.sh for Sprint 70
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "1"
+    plan_ref: [AGENTS.md §2.6]
+    dependencies: [BL-007]
+    blocked_reason: null
+    acceptance:
+      - Script runs npm run build, lint on changed files, and targeted plus full Jest suites
+      - Script greps events.ts and manifest for required constants/flags and exits non-zero on any failure
+      - Script passes locally; output captured as evidence
+    evidence:
+      - file: planning/sprint-70-5nkkqh/validate_deliverable.sh
+        description: Artifacts, contracts (constants, guard, manifest flags, topics, catalog, guide, flags-not-required, schema JSON, backlog), build, brat config validate, ESLint on sprint files, targeted suites, full jest (skippable with --quick); exits non-zero on failure; read-only
+      - check: planning/sprint-70-5nkkqh/validate_deliverable.sh (full)
+        result: "Passed 27, Failed 0, Warnings 1 (agent-dev e2e test residue from its own jest run; pre-existing issue)"
+    updated_at: 2026-12-01T02:00:00Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created per sprint protocol
+        turn_id: REQ-002
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+      - at: 2026-12-01T02:00:00Z
+        from: todo
+        to: in-progress
+        reason: Dependency BL-007 done
+        turn_id: REQ-006
+      - at: 2026-12-01T02:00:00Z
+        from: in-progress
+        to: done
+        reason: Script passes locally; output captured
+        turn_id: REQ-006
+
+  - id: BL-010
+    title: Run end-to-end lifecycle validation in the staging context
+    priority: P0
+    status: done
+    approval: approved
+    owner: partnership
+    estimate_hours: "4-8"
+    plan_ref: [IP Sprint 70 Task 7, Execution Plan §8]
+    dependencies: [BL-008, BL-009]
+    blocked_reason: null
+    acceptance:
+      - Sprint branch deployed to staging with `bit deploy --all --loki --context staging` (human-directed, REQ-008) with both flags true and migrations 033/034 applied
+      - Scenario 1 fresh deploy - utility, reflex, scheduler tools active and 3 bit_registry docs present
+      - Scenario 2 restart - restart_detected logged, tools active, no duplicate tool IDs
+      - Scenario 3 stop (docker stop/SIGTERM) - stopped Bit tools deprecated and still present; other Bits unaffected
+      - Scenario 4 circular import - skipping_self logged after tool-orchestrator restart; count of tool-orchestrator-origin rows does not increase and none has a new importedAt (lastUpdatedAt is rewritten on all rows by the pre-existing HealthUpdater; criterion corrected, REQ-008). Staging already holds 367 such rows from pre-existing self-import; cleanup out of scope
+      - Scenario 5 parity - per-Bit tool counts equal across old and new paths; zero new duplicate canonical names
+      - Scenario 6 flags off - covered by unit/dual-path tests only; staging flags-off run waived by human (REQ-007)
+      - Evidence (log excerpts, query results) recorded in verification-report.md; staging left on sprint code with both flags ON (human: no rollback / flags-off needed, REQ-007)
+    evidence:
+      - file: planning/sprint-70-5nkkqh/verification-report.md
+        description: "§3 scenario table with timestamps, log keys and SQL results; §3.1 api-gateway defect and re-verification; §6 staging end state"
+      - check: npm run brat -- bit deploy --all --loki --context staging (x2, 14:38-14:47Z and 14:57-15:01Z)
+        result: "19 succeeded, 0 failed both times; flags verified in container env (names and flag values only)"
+      - check: migrations 033/034 on staging (psql ON_ERROR_STOP)
+        result: bit_registry, idx_bit_registry_status, idx_platform_tool_registry_origin_server present
+      - check: scenario 1 fresh deploy
+        result: "17 started_received, 17 bit_registry docs; api-gateway gap found -> fixed in 59d71221 -> 18 docs after redeploy"
+      - check: scenario 2 docker restart utility
+        result: "stopped -> 25 deprecated -> started -> restart_detected (restartCount 1) -> forced server upsert -> 25 reactivated -> watcher reconnect; no TypeError"
+      - check: scenario 3 docker stop/start scheduler
+        result: "16 deprecated (lifecycle.deprecatedBy=bit.stopped, still present), other 610 active, bit stopped, server inactive; start -> 16 reactivated"
+      - check: scenario 4 docker restart tool-orchestrator
+        result: "skipping_self on registry-watcher, internal.mcp.registration.v1, internal.bit.started.v1 (and own stopped); 0 self connections; 367 self rows, max importedAt 2026-11-30T04:23:52Z"
+      - check: scenario 5 parity
+        result: "per-origin counts for 21 origins identical to pre-deploy baseline after both deploys; 626 tools / 626 ids; 0 new imports"
+      - check: mass restart (second --all deploy)
+        result: "18 started (17 restart_detected + api-gateway first sighting), 3 stopped retained by JetStream across orchestrator replacement; all 17 Bits deprecated->reactivated with matching counts; 626/626 active; 0 handler errors"
+    updated_at: 2026-12-01T15:05:30Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created from Sprint 69 implementation plan
+        turn_id: REQ-002
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+      - at: 2026-11-30T22:30:00Z
+        from: todo
+        to: todo
+        reason: Material revision - E2E moved from agent-dev to staging per human direction; scenario 4 adjusted for pre-existing self-import rows on staging
+        turn_id: REQ-005
+      - at: 2026-12-01T13:58:00Z
+        from: todo
+        to: in-progress
+        reason: Human approved staging validation (no rollback, flags stay on). Baseline captured; migrations 033/034 applied to staging; env/staging overlays updated (global.yaml ENABLE_BIT_LIFECYCLE_EVENTS, new tool-orchestrator.yaml ENABLE_LIFECYCLE_TOOL_DISCOVERY)
+        turn_id: REQ-007
+      - at: 2026-12-01T14:02:30Z
+        from: in-progress
+        to: blocked
+        reason: First deploy (tool-orchestrator) failed in the staging pre-deploy GCP auth hook before any build; local gcloud needs interactive re-auth
+        turn_id: REQ-007
+      - at: 2026-12-01T14:40:00Z
+        from: blocked
+        to: in-progress
+        reason: gcloud re-auth done (hook passes). Single-service remote deploy found broken in brat (temp compose not synced, no bitbrat-base, ../.. build context); human directed a full `bit deploy --all --loki --context staging`. Acceptance revised from the 4-service plan to all services.
+        turn_id: REQ-008
+      - at: 2026-12-01T15:05:30Z
+        from: in-progress
+        to: done
+        reason: "Scenarios 1-5 passed on staging (plus mass restart); scenario 6 waived on staging by human (REQ-007); scenario 4 criterion corrected to importedAt; api-gateway defect fixed and re-verified"
+        turn_id: REQ-008
+
+  - id: BL-011
+    title: Complete sprint closeout artifacts and handoff
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "1-2"
+    plan_ref: [AGENTS.md §2.7-2.8]
+    dependencies: [BL-010]
+    blocked_reason: null
+    acceptance:
+      - verification-report.md reconciles every backlog item against implementation
+      - retro.md and key-learnings.md written from templates
+      - publication.yaml and sprint-manifest.yaml updated; branch pushed per execution plan §10
+      - request-log.md records all sprint turns, commits, and validation evidence
+    evidence:
+      - file: planning/sprint-70-5nkkqh/verification-report.md
+        description: Reconciles all 12 backlog items; staging E2E evidence; deviations; pre-existing findings; staging end state
+      - file: planning/sprint-70-5nkkqh/retro.md, planning/sprint-70-5nkkqh/key-learnings.md
+        description: Written from documentation/reference templates (7 OBS, 4 PART, 7 FOLLOW; 6 LEARN)
+      - file: planning/sprint-70-5nkkqh/publication.yaml
+        description: "Branch pushed to origin at 22f9cc25 (2026-12-01T15:05:54Z); PR owner human (REQ-004)"
+      - check: sprint-manifest.yaml status via update-sprint-status
+        result: "published (the tool's handoff status; AGENTS.md ready-for-handoff). Completion awaits the human's 'Sprint complete'"
+    updated_at: 2026-12-01T15:05:54Z
+    history:
+      - at: 2026-11-30T19:00:00Z
+        from: null
+        to: todo
+        reason: Sprint 70 execution plan created per sprint protocol
+        turn_id: REQ-002
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+      - at: 2026-12-01T15:05:30Z
+        from: todo
+        to: in-progress
+        reason: BL-010 done; closeout artifacts (verification-report, retro, key-learnings, publication) in progress
+        turn_id: REQ-008
+      - at: 2026-12-01T15:05:54Z
+        from: in-progress
+        to: done
+        reason: Closeout artifacts written; branch pushed; manifest set to published
+        turn_id: REQ-008
+
+  - id: BL-012
+    title: Add nested-path query support to DocumentStore (PostgreSQL) with field validation and origin index
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "3-5"
+    plan_ref: [Execution Plan D7 (revised), REQ-003]
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - QueryFilter.field JSDoc documents dot-path semantics (a.b.c = nested path); interface signature unchanged
+      - PostgresDocumentStore compiles dotted fields to data #>> '{a,b,c}' (text) / data #> '{a,b,c}' (jsonb) for all 11 operators, orderBy, and vector field
+      - Single-segment fields emit byte-identical SQL to the pre-change baseline for every operator (snapshot test)
+      - Every field segment validated against ^[A-Za-z0-9_]+$; invalid fields (quotes, semicolons, empty segments) throw before any SQL executes
+      - Existing postgres-store.test.ts and array-operators.test.ts pass unchanged; full npm test passes
+      - user-repo searchUsers({ username }) compiles to a nested-path filter (unit test)
+      - Live platform_tool_registry schema confirmed on staging; migration 033 adds CREATE INDEX IF NOT EXISTS on (data #>> '{sourceMetadata,mcpServer,name}')
+      - Nested-path == query verified against real PostgreSQL on staging (evidence recorded)
+    evidence:
+      - file: src/common/persistence/postgres-store.ts
+        description: parseFieldPath/jsonTextExpr/jsonValueExpr; all 11 operators, orderBy, and vector field use validated path expressions; no raw field interpolation remains
+      - file: src/common/persistence/interfaces.ts
+        description: QueryFilter.field JSDoc documents dot-path semantics and validation
+      - file: src/common/persistence/__tests__/nested-path-query.test.ts
+        description: 52 tests; 20 single-segment SQL cases passed against the UNCHANGED code first (baseline proof), then all 52 pass after the change
+      - file: migrations/033-add-tool-registry-origin-server-index.sql
+        description: Guarded, idempotent expression index on data#>>'{sourceMetadata,mcpServer,name}'
+      - check: npx jest (full suite)
+        result: 459 suites passed, 0 failed; 4836 tests passed, 316 skipped, 42 todo
+      - check: npx tsc --noEmit; eslint on changed files
+        result: clean
+      - check: staging live schema (read-only)
+        result: platform_tool_registry is (id text, data jsonb, created_at, updated_at); migration 024 typed-column definition is stale; 626 rows
+      - check: staging store-generated nested SQL vs hand-written -> chain (read-only)
+        result: identical counts for all 20 origins; EXECUTE gen_eq('utility') -> 25 rows; nested ORDER BY correct
+      - check: staging single-segment regression (read-only, enable_seqscan=off)
+        result: data->>'status' query still uses idx_platform_tool_registry_status
+      - check: staging migration 033 dry run in BEGIN/ROLLBACK
+        result: index created and used (Bitmap Index Scan on idx_platform_tool_registry_origin_server); 0 indexes after ROLLBACK (no persistent change)
+    updated_at: 2026-11-30T22:30:00Z
+    history:
+      - at: 2026-11-30T19:30:00Z
+        from: null
+        to: todo
+        reason: Human approved including DocumentStore nested-path filtering in Sprint 70; replaces in-memory origin filter (D7)
+        turn_id: REQ-003
+      - at: 2026-11-30T19:45:00Z
+        from: todo
+        to: todo
+        reason: Human approved execution plan and backlog (approval pending -> approved)
+        turn_id: REQ-004
+      - at: 2026-11-30T19:50:00Z
+        from: todo
+        to: in-progress
+        reason: Approved; no dependencies; first in working order (execution-plan §6)
+        turn_id: REQ-004
+      - at: 2026-11-30T22:30:00Z
+        from: in-progress
+        to: in-progress
+        reason: Acceptance revised - real-PostgreSQL verification moved from agent-dev to staging per human direction
+        turn_id: REQ-005
+      - at: 2026-11-30T22:30:00Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified; evidence recorded
+        turn_id: REQ-005
+
+  - id: BL-013
+    title: Ack internal.mcp.registration.v1 in tool-orchestrator (and tool-gateway); guard all onMessage subscriptions
+    priority: P1
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "1-2"
+    plan_ref: [Execution Plan §15 Amendment A1, REQ-009]
+    dependencies: [BL-010]
+    blocked_reason: null
+    acceptance:
+      - tool-orchestrator registration subscription uses ack explicit and acks exactly once on stored, unchanged, self-skip, invalid payload, store failure and unexpected throw (unit tests)
+      - tool-gateway registration subscription acks (inactive service; same minimal fix)
+      - Source guard test fails on the pre-fix code (flags exactly the two registration subscriptions) and passes after; it covers every onMessage handler in src/apps and src/common
+      - Staging after redeploy - no message_consumer.dedupe.drop on staging.internal.mcp.registration.v1 more than 60s after registrations, and no registration re-store after a tool-orchestrator restart inside the ack window
+      - tsc, eslint, validate_deliverable.sh and full jest pass
+    evidence:
+      - file: src/apps/tool-orchestrator-service.ts
+        description: subscribeMcpRegistration() - ack explicit, ctx.ack() in finally, handler_failed log on unexpected throw
+      - file: src/apps/tool-gateway.ts
+        description: same minimal fix (inactive service)
+      - file: src/apps/tool-orchestrator-service/__tests__/bit-lifecycle.test.ts
+        description: "+6 tests: subscription config; ack exactly once on stored, unchanged, self-skip, invalid payload, store failure, unexpected throw"
+      - file: src/common/__tests__/on-message-ack-guard.test.ts
+        description: "Source guard over every onMessage handler in src/apps and src/common (26); flagged exactly tool-gateway.ts:1590 and tool-orchestrator-service.ts:323 before the fix; passes after"
+      - check: staging JetStream consumer staging-internal-mcp-registration-v1-tool-orchestrator-durable (deploys 3 and 4)
+        result: "ack floor = last delivered, 0 outstanding acks, 0 redelivered; lifetime 1,204 deliveries vs 412 for context-pack (historical redeliveries)"
+      - check: staging ack-window test (utility registration 15:34:53.9Z, orchestrator restart 15:35:09Z, checked 15:36:25Z)
+        result: no registration delivery or store for utility in the new process; 0 dedupe drops
+      - check: validate_deliverable.sh; full jest at 82b8cba1
+        result: "27 passed, 0 failed, 0 warnings; 466 suites passed, 0 failed (4921 tests passed)"
+    updated_at: 2026-12-01T15:45:05Z
+    history:
+      - at: 2026-12-01T15:28:46Z
+        from: null
+        to: in-progress
+        reason: "Human asked why registration messages are not acked and whether it can be fixed (REQ-009); small amendment per Rule S4, approved by the request"
+        turn_id: REQ-009
+      - at: 2026-12-01T15:45:05Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified locally and on staging (deploys 3 and 4)
+        turn_id: REQ-009
+  - id: BL-014
+    title: Restore llm-bot replies on staging - bound LLM tool names, serve only active tools, deprecate self-import rows
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [Execution Plan §16 Amendment A2, REQ-010]
+    dependencies: [BL-010]
+    blocked_reason: null
+    acceptance:
+      - llm-bot ToolRegistry never yields a tool name over 128 characters; longer names are cut with a stable hash suffix, stay unique, and map back via getToolBySanitizedName (unit tests fail on the pre-fix code)
+      - tool-orchestrator hides disabled tools and non-lifecycle deprecations from MCP clients on the SSE server, /mcp and /mcp/<namespace>, and keeps serving tools deprecated by a Bit stop; the cache, tool.list and execution keep every row (unit tests fail on the pre-fix code and on the active-only variant)
+      - Staging - the 367 self-import rows are backed up to platform_tool_registry_backup_s70_bl014 and set deprecated (lifecycle.deprecatedBy cleanup.self-import) in one checked transaction; no other row changes
+      - Staging after redeploy - with no manual restart, llm-bot receives the full tool list, no tool name over 128 characters and no self-import tools; a live chat message gets an llm-bot reply; the self-import rows stay deprecated
+      - tsc, eslint, validate_deliverable.sh and full jest pass
+    evidence:
+      - file: src/services/llm-bot/tools/registry.ts
+        description: "getToolName bounds names at MAX_LLM_TOOL_NAME_LENGTH (128): cut + '_' + 8 hex of sha256(tool id); used by getTools() and getToolBySanitizedName (20867e81)"
+      - file: src/services/llm-bot/tools/__tests__/registry.test.ts
+        description: "7 tests incl. the real 129-character staging id; 3 fail on the old code"
+      - file: src/apps/tool-orchestrator-service.ts
+        description: "servableTools() in getMcpServer() and every getMcpServerForNamespaces() branch: hides disabled and non-lifecycle deprecations, keeps bit.stopped deprecations (a6046333, narrowed in 47c411ca; comments 60f1eefe)"
+      - file: src/apps/tool-orchestrator-service/__tests__/mcp-servable-tools.test.ts
+        description: "4 tests; 3 fail on both the no-filter and the active-only versions"
+      - file: src/apps/tool-orchestrator-service/modules/types/tool-registry-document.ts
+        description: "ToolLifecycleInfo.deprecatedBy allows 'cleanup.self-import' (matches the staging data)"
+      - check: staging data cleanup (one transaction, about 20:27Z)
+        result: "platform_tool_registry_backup_s70_bl014 = 367 rows; 367 self-import rows set deprecated (cleanup.self-import); 259 active untouched; unchanged after deploys 5 and 6"
+      - check: staging deploy 5 (a6046333)
+        result: "llm-bot connected mid-deploy with 74 tools (only 45 active at that moment) - defect in the active-only filter; live reply OK; after manual restart 278 tools, longest name 76"
+      - check: staging deploy 6 (47c411ca), no manual restart
+        result: "llm-bot received 288 tools at connect; live message d69f0e5c3664b62bce85344c5a1632e5 sent 292 tools, longest name 76, none over 128, no self-import tools; reply delivered (egress.forwarded 1/0); 18/18 Bits active; 0 lifecycle handler errors"
+      - check: validate_deliverable.sh at 47c411ca; full jest at 60f1eefe (comment-only change)
+        result: "27 passed, 0 failed, 0 warnings; 468 suites passed, 0 failed (4932 tests passed, 316 skipped, 42 todo)"
+    updated_at: 2026-12-01T20:46:19Z
+    history:
+      - at: 2026-12-01T20:18:00Z
+        from: null
+        to: in-progress
+        reason: "Human reported no llm-bot replies on staging (trace 66f16f5e-...) and approved the fix plus cleanup (REQ-010); scope of the cleanup confirmed after the serve-all-statuses finding (filter + deprecate)"
+        turn_id: REQ-010
+      - at: 2026-12-01T20:46:19Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified locally and on staging (deploy 6, live chat reply)
+        turn_id: REQ-010

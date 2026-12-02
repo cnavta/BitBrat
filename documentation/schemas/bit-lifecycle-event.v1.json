@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://bitbrat.dev/schemas/bit-lifecycle-event.v1.json",
+  "title": "Bit Lifecycle Event v1",
+  "description": "Payload for internal.bit.started.v1 and internal.bit.stopped.v1 (Sprint 70). Plain JSON published by the Bit base class; not an Envelope v1 message. TypeScript source of truth: BitLifecycleEventV1 in src/types/events.ts.",
+  "type": "object",
+  "required": ["v", "eventType", "correlationId", "instanceId", "bitName", "bitCategory", "bitProfile", "mcpExposure", "host", "port", "healthEndpoint", "timestamp"],
+  "additionalProperties": true,
+  "properties": {
+    "v": { "const": "1" },
+    "eventType": { "enum": ["started", "restarted", "stopped", "heartbeat"], "description": "Sprint 70 emits only 'started' and 'stopped'." },
+    "correlationId": { "type": "string", "minLength": 1, "description": "bit-<bitName>-<instanceId>-<eventType>" },
+    "instanceId": { "type": "string", "minLength": 1, "description": "Random UUID generated once per Bit process." },
+    "bitName": { "type": "string", "minLength": 1 },
+    "bitCategory": { "enum": ["platform", "domain"] },
+    "bitProfile": { "type": "string" },
+    "mcpExposure": { "enum": ["platform-only", "platform+domain", "none"] },
+    "host": { "type": "string" },
+    "port": { "type": "integer" },
+    "mcpEndpoint": { "type": "string", "minLength": 1, "description": "Present only when MCP is enabled; identical to the internal.mcp.registration.v1 url." },
+    "healthEndpoint": { "type": "string" },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "mcpAuth": { "const": "bearer", "description": "started only; present when the MCP endpoint requires a bearer token. Consumers reference ${MCP_AUTH_TOKEN}; the value is never sent." },
+    "mcpCapabilities": {
+      "type": "object",
+      "description": "started only; counts of MCP primitives served.",
+      "properties": {
+        "tools": { "type": "integer", "minimum": 0 },
+        "resources": { "type": "integer", "minimum": 0 },
+        "prompts": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "description": "stopped: { reason, graceful, uptime? }",
+      "additionalProperties": true,
+      "properties": {
+        "reason": { "type": "string" },
+        "graceful": { "type": "boolean" },
+        "uptime": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

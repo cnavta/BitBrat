@@ -13,7 +13,9 @@ import { CompositionExecutor } from '../common/composition/executor';
 import { PostgresCompositionStore } from '../common/composition/postgres-composition-store';
 import { z } from 'zod';
 // Sprint 65: MCP server automatic registration
-import { INTERNAL_MCP_REGISTRATION_V1, InternalEventV2 } from '../types/events';
+import { INTERNAL_MCP_REGISTRATION_V1, INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, InternalEventV2 } from '../types/events';
+import { features, FF_TOOL_LIFECYCLE_DISCOVERY } from '../common/feature-flags';
+import { BitLifecycleCoordinator, LIFECYCLE_DEPRECATED_BY } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
 import { RegistryWatcher } from '../common/mcp/registry-watcher';
 import {
   createMcpServerStore,
@@ -116,6 +118,9 @@ export class ToolOrchestratorServer extends Bit {
   private registryWatcher?: RegistryWatcher;
   private registrationSignatures: Map<string, string> = new Map();
 
+  // Sprint 70: Bit lifecycle-driven discovery (runs alongside internal.mcp.registration.v1)
+  private bitLifecycle?: BitLifecycleCoordinator;
+
   constructor() {
     super({ mcpExposure: 'platform-only' });
 
@@ -150,127 +155,7 @@ export class ToolOrchestratorServer extends Bit {
 
       // Sprint 65 Task 1.2: Initialize MCP Client Manager
       // Create an adapter for ToolRegistry to match McpClientManager's expected interface
-      const toolRegistryAdapter = {
-        registerTool: async (tool: any) => {
-          // Sprint 65 FIX: Transform BitBratTool (from McpClientManager) into ToolRegistryDocument
-          // McpClientManager passes tools in in-memory format (BitBratTool), but ToolRegistry
-          // expects persistent format (ToolRegistryDocument) with canonicalName and other required fields.
-
-          // Sprint 65 FIX: Strip redundant mcp: or mcp_ prefixes from tool IDs
-          // This prevents accumulation of duplicate prefixes during re-import cycles
-          // Example: mcp:mcp_mcp_tool_name → mcp:tool_name
-          let cleanToolId = tool.id;
-          // Remove all duplicate mcp: or mcp_ prefixes, keeping only the first one
-          cleanToolId = cleanToolId.replace(/^(mcp[_:])(mcp[_:])+/g, '$1');
-
-          const now = new Date();
-          const registryDoc: ToolRegistryDocument = {
-            id: cleanToolId,
-            canonicalName: tool.displayName || tool.id, // CRITICAL: BitBratTool.displayName → ToolRegistryDocument.canonicalName
-            description: tool.description || '',
-            source: tool.source || 'mcp',
-            sourceMetadata: {
-              mcpServer: {
-                name: tool.originServer || 'unknown',
-                version: undefined,
-              },
-            },
-            inputSchema: tool.inputSchema || { type: 'object', properties: {} },
-            outputSchema: undefined,
-            rbac: {
-              userRoles: {
-                required: tool.requiredRoles || [],
-                denied: [],
-              },
-              modelRoles: {
-                required: [],
-                denied: [],
-              },
-              modelTiers: {
-                allowed: [],
-                denied: [],
-              },
-            },
-            config: {
-              timeoutMs: 30000,
-              retryPolicy: {
-                maxAttempts: 3,
-                backoffMs: 1000,
-              },
-            },
-            health: {
-              status: 'healthy',
-              lastError: undefined,
-              lastErrorAt: undefined,
-              lastInvocationAt: undefined,
-              lastSuccessAt: undefined,
-              consecutiveFailures: 0,
-            },
-            status: 'active',
-            tags: [],
-            category: undefined,
-            relatedTools: [],
-            importedAt: now,
-            lastHealthCheckAt: undefined,
-            lastUpdatedAt: now,
-          };
-
-          // Sprint 65 FIX: Handle duplicates gracefully
-          // Multiple Bits expose the same bit.* tools (bit.info, bit.health, etc.)
-          // Check if tool exists before registering, update if it does
-          try {
-            const existing = await this.toolRegistry!.getTool(registryDoc.id);
-            if (existing) {
-              // Tool already exists, update instead of register
-              this.getLogger().debug('tool_orchestrator.tool_already_exists', {
-                id: registryDoc.id,
-                canonicalName: registryDoc.canonicalName,
-                existingServer: existing.sourceMetadata?.mcpServer?.name,
-                newServer: registryDoc.sourceMetadata?.mcpServer?.name,
-              });
-              // Update lastUpdatedAt to reflect this re-discovery
-              await this.toolRegistry!.updateTool(registryDoc.id, {
-                lastUpdatedAt: now,
-              });
-              return;
-            }
-
-            // New tool, register it
-            return await this.toolRegistry!.registerTool(registryDoc);
-          } catch (err) {
-            // If duplicate error still occurs (race condition), log and continue
-            if (err instanceof Error && err.message.includes('already exists')) {
-              this.getLogger().warn('tool_orchestrator.duplicate_tool_skipped', {
-                id: registryDoc.id,
-                canonicalName: registryDoc.canonicalName,
-                error: err.message,
-              });
-              return;
-            }
-            // Re-throw other errors
-            throw err;
-          }
-        },
-        getTool: (toolId: string) => {
-          // McpClientManager needs to look up tools by ID
-          return this.toolRegistry!.getTool(toolId);
-        },
-        getTools: () => {
-          // McpClientManager may need to list all tools
-          // Return a promise that resolves to the tools map
-          return this.toolRegistry!.queryTools({}).then((tools) => {
-            const toolsMap: Record<string, any> = {};
-            tools.forEach((tool) => {
-              toolsMap[tool.id] = tool;
-            });
-            return toolsMap;
-          });
-        },
-        setLogger: (logger: any) => {
-          // Pass-through to ToolRegistry
-          // Note: ToolRegistry module may not have setLogger, this is for compatibility
-        },
-      };
+      const toolRegistryAdapter = this.createToolRegistryAdapter();
 
       this.mcpClientManager = new McpClientManager(this as any, toolRegistryAdapter as any);
       this.getLogger().info('tool_orchestrator.mcp_client_manager_initialized', {
@@ -427,40 +312,27 @@ export class ToolOrchestratorServer extends Bit {
       // Sprint 65: Initialize RegistryWatcher for automatic MCP server discovery
       this.registryWatcher = new RegistryWatcher(this as any, {
         store: this.mcpServerStore,
-        onServerActive: async (config) => {
-          this.getLogger().info('tool_orchestrator.server_discovered', {
-            name: config.name,
-            url: config.url,
-          });
-
-          // Connect to discovered MCP server
-          await this.mcpClientManager!.connectServer(config);
-
-          // Tools are automatically registered via McpClientManager → ToolRegistry adapter
-          // After connection, reload tool cache to include newly discovered tools
-          await this.loadToolsFromRegistry();
-        },
-        onServerInactive: async (name) => {
-          this.getLogger().info('tool_orchestrator.server_inactive', { name });
-          await this.mcpClientManager!.disconnectServer(name);
-
-          // Reload tool cache to remove tools from disconnected server
-          await this.loadToolsFromRegistry();
-        },
+        onServerActive: (config) => this.handleRegistryServerActive(config),
+        onServerInactive: (name) => this.handleRegistryServerInactive(name),
       });
 
       this.registryWatcher.start();
       this.getLogger().info('tool_orchestrator.registry_watcher_started');
 
       // Sprint 65: Subscribe to MCP registration events
-      await this.onMessage({
-        destination: INTERNAL_MCP_REGISTRATION_V1,
-        queue: 'tool-orchestrator' // Dedicated queue to avoid competing with tool-gateway
-      }, async (event: InternalEventV2) => {
-        await this.handleMcpRegistration(event);
-      });
+      await this.subscribeMcpRegistration();
 
       this.getLogger().info('tool_orchestrator.registration_listener_started');
+
+      // Sprint 70 (BL-005/BL-006): Bit lifecycle events, gated by tool.lifecycle.discovery.enabled
+      this.bitLifecycle = new BitLifecycleCoordinator({
+        store,
+        mcpServerStore: this.mcpServerStore,
+        logger: this.getLogger() as any,
+        isSelf: (name, path, ctx) => this.isSelfImport(name, path, ctx),
+        reloadTools: () => this.loadToolsFromRegistry(),
+      });
+      await this.subscribeBitLifecycle();
 
       // Register MCP tools
       this.registerMcpTools();
@@ -1526,6 +1398,23 @@ Returns composition metadata (id, name, version, contentHash).`,
   }
 
   /**
+   * Tools offered to MCP clients (tools/list). Hidden: `disabled` tools, and tools deprecated for
+   * any reason other than their Bit stopping (e.g. the self-import cleanup). They stay in the
+   * registry and in `tool.list`.
+   *
+   * Lifecycle deprecations (`lifecycle.deprecatedBy = bit.stopped`) stay visible: the Bit is
+   * expected back, and clients such as llm-bot only list tools when they connect (no
+   * tools/list_changed is sent). Hiding them left llm-bot with 74 of 278 tools after a staging
+   * deploy, because it connected while other Bits were between stop and restart.
+   */
+  private servableTools(tools: ToolRegistryDocument[]): ToolRegistryDocument[] {
+    return tools.filter((tool) =>
+      tool.status === 'active' ||
+      (tool.status === 'deprecated' && tool.lifecycle?.deprecatedBy === LIFECYCLE_DEPRECATED_BY)
+    );
+  }
+
+  /**
    * Clean inputSchema to conform to MCP protocol requirements.
    *
    * Sprint 61: MCP SDK v2.0 enforces strict schema validation.
@@ -1583,9 +1472,9 @@ Returns composition metadata (id, name, version, contentHash).`,
       const logger = this.getLogger();
       const baseThis = this as any; // Access private members from base class
 
-      // Load ALL tools from PostgreSQL registry (not just admin tools)
+      // Load servable tools (see servableTools) from the PostgreSQL registry cache (not just admin tools)
       // CRITICAL: This must include tools from all registered MCP servers and Bits
-      const allTools = this.getAllToolsFromRegistry();
+      const allTools = this.servableTools(this.getAllToolsFromRegistry());
 
       // Sprint 66 FIX: Limit tools/list response to prevent SSE write buffer overflow
       // Problem: Returning all 504 tools causes EINVAL (write buffer exceeded) and service crash
@@ -1999,8 +1888,8 @@ Returns composition metadata (id, name, version, contentHash).`,
     let tools: ToolRegistryDocument[];
 
     if (namespaces.length === 0) {
-      // No namespaces = all tools (legacy /mcp endpoint)
-      tools = this.getAllToolsFromRegistry();
+      // No namespaces = all servable tools (legacy /mcp endpoint)
+      tools = this.servableTools(this.getAllToolsFromRegistry());
 
       // Apply MCP_MAX_TOOLS_LIST limit for legacy endpoint only
       const maxTools = parseInt(process.env.MCP_MAX_TOOLS_LIST || '200', 10);
@@ -2020,14 +1909,14 @@ Returns composition metadata (id, name, version, contentHash).`,
       if (!this.toolRegistry) {
         throw new Error('ToolRegistry not initialized');
       }
-      tools = await this.toolRegistry.queryToolsByNamespacePrefix(namespaces);
+      tools = this.servableTools(await this.toolRegistry.queryToolsByNamespacePrefix(namespaces));
 
     } else {
       // Exact matching (specific namespaces only)
       if (!this.toolRegistry) {
         throw new Error('ToolRegistry not initialized');
       }
-      tools = await this.toolRegistry.queryToolsByNamespaces(namespaces);
+      tools = this.servableTools(await this.toolRegistry.queryToolsByNamespaces(namespaces));
     }
 
     logger.info('mcp_server.namespace_filter', {
@@ -2679,6 +2568,271 @@ Returns composition metadata (id, name, version, contentHash).`,
   }
 
   /**
+   * Adapter between McpClientManager (in-memory BitBratTool interface) and the persistent ToolRegistry.
+   * Extracted from setup() (Sprint 70, BL-006) without behavior change, plus no-op unregister methods.
+   */
+  private createToolRegistryAdapter() {
+    return {
+      registerTool: async (tool: any) => {
+        // Sprint 65 FIX: Transform BitBratTool (from McpClientManager) into ToolRegistryDocument
+        // McpClientManager passes tools in in-memory format (BitBratTool), but ToolRegistry
+        // expects persistent format (ToolRegistryDocument) with canonicalName and other required fields.
+
+        // Sprint 65 FIX: Strip redundant mcp: or mcp_ prefixes from tool IDs
+        // This prevents accumulation of duplicate prefixes during re-import cycles
+        // Example: mcp:mcp_mcp_tool_name → mcp:tool_name
+        let cleanToolId = tool.id;
+        // Remove all duplicate mcp: or mcp_ prefixes, keeping only the first one
+        cleanToolId = cleanToolId.replace(/^(mcp[_:])(mcp[_:])+/g, '$1');
+
+        const now = new Date();
+        const registryDoc: ToolRegistryDocument = {
+          id: cleanToolId,
+          canonicalName: tool.displayName || tool.id, // CRITICAL: BitBratTool.displayName → ToolRegistryDocument.canonicalName
+          description: tool.description || '',
+          source: tool.source || 'mcp',
+          sourceMetadata: {
+            mcpServer: {
+              name: tool.originServer || 'unknown',
+              version: undefined,
+            },
+          },
+          inputSchema: tool.inputSchema || { type: 'object', properties: {} },
+          outputSchema: undefined,
+          rbac: {
+            userRoles: {
+              required: tool.requiredRoles || [],
+              denied: [],
+            },
+            modelRoles: {
+              required: [],
+              denied: [],
+            },
+            modelTiers: {
+              allowed: [],
+              denied: [],
+            },
+          },
+          config: {
+            timeoutMs: 30000,
+            retryPolicy: {
+              maxAttempts: 3,
+              backoffMs: 1000,
+            },
+          },
+          health: {
+            status: 'healthy',
+            lastError: undefined,
+            lastErrorAt: undefined,
+            lastInvocationAt: undefined,
+            lastSuccessAt: undefined,
+            consecutiveFailures: 0,
+          },
+          status: 'active',
+          tags: [],
+          category: undefined,
+          relatedTools: [],
+          importedAt: now,
+          lastHealthCheckAt: undefined,
+          lastUpdatedAt: now,
+        };
+
+        // Sprint 65 FIX: Handle duplicates gracefully
+        // Multiple Bits expose the same bit.* tools (bit.info, bit.health, etc.)
+        // Check if tool exists before registering, update if it does
+        try {
+          const existing = await this.toolRegistry!.getTool(registryDoc.id);
+          if (existing) {
+            // Tool already exists, update instead of register
+            this.getLogger().debug('tool_orchestrator.tool_already_exists', {
+              id: registryDoc.id,
+              canonicalName: registryDoc.canonicalName,
+              existingServer: existing.sourceMetadata?.mcpServer?.name,
+              newServer: registryDoc.sourceMetadata?.mcpServer?.name,
+            });
+            // Update lastUpdatedAt to reflect this re-discovery
+            await this.toolRegistry!.updateTool(registryDoc.id, {
+              lastUpdatedAt: now,
+            });
+            return;
+          }
+
+          // New tool, register it
+          return await this.toolRegistry!.registerTool(registryDoc);
+        } catch (err) {
+          // If duplicate error still occurs (race condition), log and continue
+          if (err instanceof Error && err.message.includes('already exists')) {
+            this.getLogger().warn('tool_orchestrator.duplicate_tool_skipped', {
+              id: registryDoc.id,
+              canonicalName: registryDoc.canonicalName,
+              error: err.message,
+            });
+            return;
+          }
+          // Re-throw other errors
+          throw err;
+        }
+      },
+      getTool: (toolId: string) => {
+        // McpClientManager needs to look up tools by ID
+        return this.toolRegistry!.getTool(toolId);
+      },
+      getTools: () => {
+        // McpClientManager may need to list all tools
+        // Return a promise that resolves to the tools map
+        return this.toolRegistry!.queryTools({}).then((tools) => {
+          const toolsMap: Record<string, any> = {};
+          tools.forEach((tool) => {
+            toolsMap[tool.id] = tool;
+          });
+          return toolsMap;
+        });
+      },
+      setLogger: (logger: any) => {
+        // Pass-through to ToolRegistry
+        // Note: ToolRegistry module may not have setLogger, this is for compatibility
+      },
+      // Sprint 70 (BL-006, D5): McpClientManager.disconnectServer() calls these when a server goes
+      // inactive (e.g. after bit.stopped.v1). The persistent registry intentionally KEEPS tools
+      // (lifecycle handlers mark them deprecated instead), so these are no-ops. Previously missing,
+      // which made disconnectServer() throw a TypeError.
+      unregisterTool: (_toolId: string) => { /* keep persisted tool; status handled by lifecycle */ },
+      unregisterResource: (_uri: string) => { /* resources are not persisted by tool-orchestrator */ },
+      unregisterPrompt: (_id: string) => { /* prompts are not persisted by tool-orchestrator */ },
+    };
+  }
+
+  /**
+   * Sprint 70 (BL-004): circular-import guard.
+   *
+   * tool-orchestrator must never import tools from its own MCP endpoint: doing so re-imports its
+   * aggregated registry into itself (Sprint 68 namespace corruption; on staging 367 of 626 registry
+   * tools originated from tool-orchestrator). Applied on every discovery path:
+   * internal.mcp.registration.v1, the RegistryWatcher (persisted service_registry records), and
+   * Bit lifecycle events. Unconditional (not feature-flagged).
+   *
+   * @returns true when `name` is this service and the caller must skip it.
+   */
+  private isSelfImport(name: string | undefined, path: string, context: Record<string, unknown> = {}): boolean {
+    if (!name || name !== this.serviceName) return false;
+    this.getLogger().warn('bit_lifecycle.skipping_self', { path, name, ...context });
+    return true;
+  }
+
+  /**
+   * Sprint 65 subscription to internal.mcp.registration.v1; acks explicitly since Sprint 70 (BL-013).
+   *
+   * onMessage defaults to `ack: 'explicit'`, and this handler used to never ack. JetStream redelivered
+   * every registration after NATS_ACK_WAIT_SECONDS; the in-process dedupe dropped the redelivery, until
+   * an orchestrator restart inside that window made it store the registration again (an extra write and
+   * RegistryWatcher reconnect). Always ack, fail-open like the lifecycle handlers: a nack'd redelivery
+   * would be dropped by the dedupe anyway, and Bits re-register on every start.
+   */
+  private async subscribeMcpRegistration(): Promise<void> {
+    await this.onMessage(
+      {
+        destination: INTERNAL_MCP_REGISTRATION_V1,
+        queue: 'tool-orchestrator', // Dedicated queue to avoid competing with tool-gateway
+        ack: 'explicit',
+      },
+      async (event: InternalEventV2, _attrs, ctx) => {
+        try {
+          await this.handleMcpRegistration(event);
+        } catch (err) {
+          this.getLogger().error('tool_orchestrator.registration.handler_failed', {
+            name: (event as any)?.payload?.name,
+            correlationId: event?.correlationId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        } finally {
+          await ctx.ack();
+        }
+      }
+    );
+  }
+
+  /**
+   * Sprint 70 (BL-005/BL-006): subscribe to Bit lifecycle events when
+   * tool.lifecycle.discovery.enabled (ENABLE_LIFECYCLE_TOOL_DISCOVERY) is on. Handlers are fail-open
+   * and always ack: the internal.mcp.registration.v1 path remains the fallback during rollout.
+   * @returns true when subscriptions were created.
+   */
+  private async subscribeBitLifecycle(): Promise<boolean> {
+    if (!features.enabled(FF_TOOL_LIFECYCLE_DISCOVERY)) {
+      this.getLogger().info('tool_orchestrator.lifecycle_discovery.disabled', { flag: FF_TOOL_LIFECYCLE_DISCOVERY });
+      return false;
+    }
+
+    await this.onMessage(
+      { destination: INTERNAL_BIT_STARTED_V1, queue: 'tool-orchestrator', ack: 'explicit' },
+      async (event: unknown, _attrs, ctx) => {
+        try {
+          await this.bitLifecycle?.handleStarted(event);
+        } catch (err) {
+          this.getLogger().error('bit_lifecycle.started_handler_failed', {
+            bitName: (event as any)?.bitName,
+            instanceId: (event as any)?.instanceId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        } finally {
+          await ctx.ack();
+        }
+      }
+    );
+
+    await this.onMessage(
+      { destination: INTERNAL_BIT_STOPPED_V1, queue: 'tool-orchestrator', ack: 'explicit' },
+      async (event: unknown, _attrs, ctx) => {
+        try {
+          await this.bitLifecycle?.handleStopped(event);
+        } catch (err) {
+          this.getLogger().error('bit_lifecycle.stopped_handler_failed', {
+            bitName: (event as any)?.bitName,
+            instanceId: (event as any)?.instanceId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        } finally {
+          await ctx.ack();
+        }
+      }
+    );
+
+    this.getLogger().info('tool_orchestrator.lifecycle_discovery.enabled', {
+      flag: FF_TOOL_LIFECYCLE_DISCOVERY,
+      topics: [INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1],
+    });
+    return true;
+  }
+
+  /** RegistryWatcher callback: a server record became active (new, changed, or seen at boot). */
+  private async handleRegistryServerActive(config: { name: string; url?: string; [key: string]: any }): Promise<void> {
+    if (this.isSelfImport(config.name, 'registry-watcher', { url: config.url })) {
+      return;
+    }
+
+    this.getLogger().info('tool_orchestrator.server_discovered', {
+      name: config.name,
+      url: config.url,
+    });
+
+    // Connect to discovered MCP server
+    await this.mcpClientManager!.connectServer(config as any);
+
+    // Tools are automatically registered via McpClientManager → ToolRegistry adapter
+    // After connection, reload tool cache to include newly discovered tools
+    await this.loadToolsFromRegistry();
+  }
+
+  /** RegistryWatcher callback: a server record became inactive or was removed. */
+  private async handleRegistryServerInactive(name: string): Promise<void> {
+    this.getLogger().info('tool_orchestrator.server_inactive', { name });
+    await this.mcpClientManager!.disconnectServer(name);
+
+    // Reload tool cache to remove tools from disconnected server
+    await this.loadToolsFromRegistry();
+  }
+
+  /**
    * Sprint 65: Handle incoming MCP registration events by upserting the server configuration
    * into PostgreSQL. The RegistryWatcher will then automatically pick up the change
    * and establish/update the connection.
@@ -2690,6 +2844,11 @@ Returns composition metadata (id, name, version, contentHash).`,
         payload,
         correlationId: event.correlationId
       });
+      return;
+    }
+
+    // Sprint 70 (BL-004): never store our own registration; the RegistryWatcher would connect to it
+    if (this.isSelfImport(payload.name, INTERNAL_MCP_REGISTRATION_V1, { correlationId: event.correlationId })) {
       return;
     }
 

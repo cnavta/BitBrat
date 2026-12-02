@@ -39,7 +39,17 @@ import { publishPersistenceSnapshot } from './events/persistence-snapshots';
 import { FeedbackMiddleware } from './middleware/feedback-middleware';
 import type { PublisherResource } from './resources/publisher-manager';
 // Bit model (sprint-324): MCP control-plane machinery folded down into the base abstraction.
-import { INTERNAL_MCP_REGISTRATION_V1 } from '../types/events';
+import {
+  INTERNAL_MCP_REGISTRATION_V1,
+  INTERNAL_BIT_STARTED_V1,
+  INTERNAL_BIT_STOPPED_V1,
+  type BitCategory,
+  type BitLifecycleEventV1,
+  type BitStartedEventV1,
+  type BitStoppedEventV1,
+} from '../types/events';
+import { FF_BIT_LIFECYCLE_EVENTS } from './feature-flags';
+import { randomUUID } from 'crypto';
 import { collectProfiles, enforceProfileContract } from './profiles/registry';
 import type { ContextBinding, ContextPack, ContextProvider } from './context/types';
 import { StaticContextProvider } from './context/provider';
@@ -98,6 +108,11 @@ export class Bit {
   private readonly resourceManagers: Record<string, ResourceManager<any>>;
   private readonly resources: ResourceInstances;
   private shutdownBound = false;
+  // Sprint 70 (BL-003): Bit lifecycle events. instanceId is unique per process so tool-orchestrator can
+  // detect restarts and ignore stale stop events (execution-plan D2/D6).
+  private readonly lifecycleInstanceId: string = randomUUID();
+  private lifecycleStartedAt?: number;
+  private lifecycleStartedPublished = false;
   private readonly unsubscribers: UnsubscribeFn[] = [];
   // Bit model (sprint-324, Phase 2): lifecycle hooks capability profiles can register into. Startup
   // hooks run at the very start of start() (before the HTTP listener binds, preserving the historical
@@ -302,6 +317,23 @@ export class Bit {
     if (this.isMcpEnabled()) {
       await this.publishRegistration();
     }
+    // Sprint 70 (BL-003): announce startup after registration so both discovery paths see the same
+    // endpoint. Flag-gated and fail-open; never blocks or fails startup.
+    await this.publishLifecycleStarted();
+  }
+
+  /**
+   * Sprint 70: publish internal.bit.started.v1 once per process (flag-gated, fail-open, idempotent).
+   * Bit.start() calls this after publishRegistration(). Subclasses that override start() with their
+   * own listener and never call super.start() (e.g. api-gateway) MUST call this once listening, right
+   * after publishRegistration(); otherwise tool-orchestrator never sees the Bit on the lifecycle path
+   * and close() does not publish stopped.
+   */
+  protected async publishLifecycleStarted(): Promise<void> {
+    this.lifecycleStartedAt = Date.now();
+    if (!this.lifecycleStartedPublished) {
+      this.lifecycleStartedPublished = await this.publishBitLifecycleEvent('started');
+    }
   }
 
   /**
@@ -312,6 +344,17 @@ export class Bit {
     if (this.shutdownBound) return; // idempotent
     this.shutdownBound = true;
     this.logger.info('base_server.shutdown.start', { reason });
+
+    // Sprint 70 (BL-003): announce shutdown FIRST, while the message bus is still available
+    // (shutdown hooks and resource teardown follow). Only paired with a published 'started' so a Bit
+    // that never started (e.g. test fixtures closed on process exit) emits nothing. Fail-open.
+    if (this.lifecycleStartedPublished) {
+      await this.publishBitLifecycleEvent('stopped', {
+        reason,
+        graceful: !/error|exception|fatal|crash/i.test(reason),
+        ...(this.lifecycleStartedAt !== undefined && { uptime: Date.now() - this.lifecycleStartedAt }),
+      });
+    }
 
     // Story 2: Clear debug message cache cleanup interval
     if (this.debugCacheCleanupInterval) {
@@ -1974,10 +2017,116 @@ export class Bit {
    * Publish an MCP registration event to the internal message bus so the tool-gateway can
    * automatically discover this Bit. Runs on start when the control plane is enabled.
    */
-  protected async publishRegistration() {
+  /**
+   * The MCP endpoint URL this Bit advertises to discovery consumers. Single source for both
+   * internal.mcp.registration.v1 (`url`) and internal.bit.started.v1 (`mcpEndpoint`), so the two
+   * discovery paths always converge on the same server record (Sprint 70, D8).
+   */
+  protected resolveAdvertisedMcpUrl(): string {
     const port = (this.getApp().locals as any).port ?? 3000;
     const defaultUrl = `http://${this.serviceName}.bitbrat.local:${port}/mcp`;
-    const externalUrl = process.env.MCP_EXTERNAL_URL || defaultUrl;
+    return process.env.MCP_EXTERNAL_URL || defaultUrl;
+  }
+
+  /**
+   * Sprint 70 (BL-003): publish a Bit lifecycle event (internal.bit.started.v1 / internal.bit.stopped.v1).
+   *
+   * - Gated by feature flag `bit.lifecycle.events.enabled` (ENABLE_BIT_LIFECYCLE_EVENTS, default false).
+   * - Fail-open: errors and timeouts are logged at warn and never thrown; startup/shutdown continue.
+   * - Bounded by BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS (default 3000) so a stalled bus cannot hang close().
+   *
+   * @returns true when the event was published, false when skipped or failed.
+   */
+  private async publishBitLifecycleEvent(
+    eventType: 'started' | 'stopped',
+    metadata?: BitStoppedEventV1['metadata']
+  ): Promise<boolean> {
+    if (!features.enabled(FF_BIT_LIFECYCLE_EVENTS)) return false;
+
+    const topic = eventType === 'started' ? INTERNAL_BIT_STARTED_V1 : INTERNAL_BIT_STOPPED_V1;
+    try {
+      const port = Number((this.getApp().locals as any).port ?? 3000);
+      const mcpEnabled = this.isMcpEnabled();
+
+      let bitCategory: BitCategory = 'platform';
+      try {
+        const arch = (this.constructor as any).loadArchitectureYaml?.() || undefined;
+        const declared = arch?.services?.[this.serviceName]?.category ?? arch?.defaults?.services?.category;
+        if (declared === 'domain' || declared === 'platform') bitCategory = declared;
+      } catch { /* default to platform */ }
+
+      const base: BitLifecycleEventV1 = {
+        v: '1',
+        eventType,
+        correlationId: `bit-${this.serviceName}-${this.lifecycleInstanceId}-${eventType}`,
+        instanceId: this.lifecycleInstanceId,
+        bitName: this.serviceName,
+        bitCategory,
+        bitProfile: this.resolveProfile(),
+        mcpExposure: this.mcpExposure ?? 'none',
+        host: `${this.serviceName}.bitbrat.local`,
+        port,
+        ...(mcpEnabled && { mcpEndpoint: this.resolveAdvertisedMcpUrl() }),
+        healthEndpoint: `http://${this.serviceName}:${port}/healthz`,
+        timestamp: new Date().toISOString(),
+      };
+
+      const event: BitStartedEventV1 | BitStoppedEventV1 = eventType === 'started'
+        ? {
+            ...base,
+            eventType: 'started',
+            // Same condition publishRegistration uses for its Authorization reference; never the value.
+            ...(mcpEnabled && process.env.MCP_AUTH_TOKEN && { mcpAuth: 'bearer' as const }),
+            ...(mcpEnabled && {
+              mcpCapabilities: {
+                tools: this.registeredTools.size,
+                resources: this.registeredResources.size,
+                prompts: this.registeredPrompts.size,
+              },
+            }),
+          }
+        : {
+            ...base,
+            eventType: 'stopped',
+            metadata: metadata ?? { reason: 'manual', graceful: true },
+          };
+
+      const prefix = this.config.busPrefix || '';
+      const pub = createMessagePublisher(`${prefix}${topic}`);
+      const timeoutMs = Number(process.env.BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS) || 3000;
+      let timer: NodeJS.Timeout | undefined;
+      try {
+        await Promise.race([
+          pub.publishJson(event, { source: this.serviceName, type: topic }),
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error(`publish timed out after ${timeoutMs}ms`)), timeoutMs);
+          }),
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+
+      this.getLogger().info('bit_lifecycle.event_published', {
+        eventType,
+        topic,
+        instanceId: this.lifecycleInstanceId,
+        correlationId: event.correlationId,
+        mcpEndpoint: event.mcpEndpoint,
+      });
+      return true;
+    } catch (err: any) {
+      this.getLogger().warn('bit_lifecycle.event_publish_failed', {
+        eventType,
+        topic,
+        instanceId: this.lifecycleInstanceId,
+        error: err?.message || String(err),
+      });
+      return false;
+    }
+  }
+
+  protected async publishRegistration() {
+    const externalUrl = this.resolveAdvertisedMcpUrl();
 
     // Read requiredRoles from architecture.yaml if present
     const arch = (this.constructor as any).loadArchitectureYaml?.() || undefined;

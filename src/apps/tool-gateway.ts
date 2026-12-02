@@ -1587,11 +1587,18 @@ Returns composition metadata (id, name, version, contentHash).`,
     this.registryWatcher.start();
 
     // Subscribe to auto-registration events (BL-314-03)
+    // Sprint 70 (BL-013): onMessage defaults to explicit ack; always ack so JetStream does not
+    // redeliver every registration after NATS_ACK_WAIT_SECONDS.
     await this.onMessage({
       destination: INTERNAL_MCP_REGISTRATION_V1,
-      queue: 'tool-gateway'
-    }, async (event: InternalEventV2) => {
-      await this.handleMcpRegistration(event);
+      queue: 'tool-gateway',
+      ack: 'explicit',
+    }, async (event: InternalEventV2, _attrs, ctx) => {
+      try {
+        await this.handleMcpRegistration(event);
+      } finally {
+        await ctx.ack();
+      }
     });
 
     // Cleanup expired request deduplication entries every 60 seconds

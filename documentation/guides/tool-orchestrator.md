@@ -11,13 +11,14 @@
 
 1. [Overview](#overview)
 2. [Architecture](#architecture)
-3. [Execution Types](#execution-types)
-4. [Retry Logic](#retry-logic)
-5. [Graceful Degradation](#graceful-degradation)
-6. [RBAC Validation](#rbac-validation)
-7. [Performance](#performance)
-8. [API Reference](#api-reference)
-9. [Troubleshooting](#troubleshooting)
+3. [Tool Discovery & Bit Lifecycle](#tool-discovery--bit-lifecycle) (Sprint 70)
+4. [Execution Types](#execution-types)
+5. [Retry Logic](#retry-logic)
+6. [Graceful Degradation](#graceful-degradation)
+7. [RBAC Validation](#rbac-validation)
+8. [Performance](#performance)
+9. [API Reference](#api-reference)
+10. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -94,6 +95,110 @@ The Tool Orchestrator (`tool-orchestrator-service`) is the **single source of tr
 | **ToolRegistry** | Tool metadata, health status, configuration |
 | **MCP Client Manager** | Maintains connections to MCP servers |
 | **ToolObserver** | Logs execution events to Loki |
+
+---
+
+## Tool Discovery & Bit Lifecycle
+
+**What**: tool-orchestrator learns about Bits and their MCP tools from message-bus events. Since Sprint 70, Bits can also announce their lifecycle (`internal.bit.started.v1`, `internal.bit.stopped.v1`). tool-orchestrator then discovers a Bit's tools when it starts, marks them `deprecated` (never deletes them) when it stops, and reactivates them when the Bit restarts.
+**How**: Both discovery paths write the same `service_registry` record. `RegistryWatcher` → `McpClientManager` connect and import tools into `platform_tool_registry`.
+**Why**: The old registration-only path never re-discovered restarted Bits, never noticed stopped Bits, and imported tool-orchestrator's own tools (Sprint 68 corruption).
+
+### Discovery Paths
+
+| Path | Trigger | Gate | Writes | Notes |
+|---|---|---|---|---|
+| Registration (legacy) | `internal.mcp.registration.v1` on Bit start | always on | `service_registry` (skipped if url/transport/roles/context unchanged) | Never re-discovers a restarted Bit |
+| Lifecycle (Sprint 70) | `internal.bit.started.v1` / `internal.bit.stopped.v1` | 2 feature flags (below) | `bit_registry`, `service_registry`, tool `status` | Runs alongside registration (dual path) |
+| Persisted records | `RegistryWatcher` polls `service_registry` (5s) | always on | none | Reconnects whenever a record's JSON changes |
+
+**Circular-import guard (always on)**: tool-orchestrator ignores its own name on every path. Each skip logs `bit_lifecycle.skipping_self` at warn.
+
+### Feature Flags
+
+| Manifest key | Env var | Default | Set on | Effect |
+|---|---|---|---|---|
+| `bit.lifecycle.events.enabled` | `ENABLE_BIT_LIFECYCLE_EVENTS` | `false` | Bits (`env/<ctx>/global.yaml`) | Bits publish started/stopped |
+| `tool.lifecycle.discovery.enabled` | `ENABLE_LIFECYCLE_TOOL_DISCOVERY` | `false` | tool-orchestrator (`env/<ctx>/tool-orchestrator.yaml` or `global.yaml`) | tool-orchestrator subscribes to lifecycle events |
+
+> ⚠️ Do **not** add these to `env:` lists in `architecture.yaml`. Every listed key is required, and `Bit.ensureRequiredEnv` exits when one is missing. Env-overlay values reach containers without being listed.
+
+> ℹ️ On docker-compose contexts (local, staging), `brat bit deploy` merges **every** `env/<ctx>/*.yaml` overlay into one shared `.env.brat` that all containers load. A flag in `reflex.yaml` reaches every container recreated afterward, so per-service overlay files do not scope a flag to one Bit. Only redeployed containers pick up a change.
+
+**Prerequisite migrations** (apply before enabling discovery): `migrations/033-add-tool-registry-origin-server-index.sql` (origin index) and `migrations/034-create-bit-registry.sql` (`bit_registry` table). The DocumentStore does not create tables.
+
+### Event Handling
+
+`internal.bit.started.v1` (`BitLifecycleCoordinator.handleStarted`):
+
+| Condition | Outcome | Effect |
+|---|---|---|
+| Invalid payload / own name | `invalid` / `self` | None |
+| Same `instanceId` as `bit_registry` | `duplicate` | None (redelivery) |
+| Older timestamp than the current instance | `stale` | None (late delivery from an older instance) |
+| Bit not in `bit_registry` | `registered` | Record Bit; write `service_registry` only if missing, inactive, different URL, or missing auth reference |
+| New `instanceId` for a known Bit | `restarted` | Log `bit_lifecycle.restart_detected`; **force** `service_registry` write (re-discovery); reactivate tools tagged `lifecycle.deprecatedBy = bit.stopped` |
+| `mcpExposure: none` | `registered`/`restarted` | `bit_registry` only |
+
+`internal.bit.stopped.v1` (`BitLifecycleCoordinator.handleStopped`):
+
+| Condition | Outcome | Effect |
+|---|---|---|
+| Invalid / own name | `invalid` / `self` | None |
+| Bit not in `bit_registry` | `unknown` | None (instance can't be verified) |
+| `instanceId` ≠ current instance | `stale` | None (e.g. old container's stop during a rolling restart) |
+| Already stopped | `duplicate` | None |
+| Current instance | `stopped` | `bit_registry.status = stopped`; the Bit's **active** tools become `deprecated` with a `lifecycle` tag (manual deprecations, disabled tools and other Bits' tools are untouched; nothing is deleted); `service_registry` record becomes `inactive`, so the watcher disconnects |
+
+**What clients see**: tool-orchestrator offers MCP clients (SSE server, `/mcp`, `/mcp/<namespace>`) `active` tools plus tools deprecated because their Bit stopped (`lifecycle.deprecatedBy = 'bit.stopped'`). `disabled` tools and other deprecations (manual, `cleanup.self-import`) are hidden; they stay in the registry and in `tool.list`. Stopped Bits' tools stay visible because clients such as llm-bot list tools only when they connect: tool-orchestrator sends no `tools/list_changed`, so hiding them during a deploy left llm-bot with a partial list (74 of 278) until it reconnected.
+
+**Ordering and idempotency**: Delivery is at-least-once and unordered. Each Bit process has a random `instanceId`, and every decision above compares it with `bit_registry`. Handlers always `ack`; failures are logged (`bit_lifecycle.*_handler_failed`) and the registration path remains the fallback.
+
+**MCP auth**: When a Bit has `MCP_AUTH_TOKEN`, `started` carries `mcpAuth: 'bearer'` and the record gets `env.Authorization = 'Bearer ${MCP_AUTH_TOKEN}'`. This is the same variable reference the registration path writes; the token value is never sent.
+
+### Data
+
+| Collection | Key | Written by | Key fields |
+|---|---|---|---|
+| `bit_registry` | bitName | lifecycle handlers | `instanceId`, `previousInstanceId`, `status` (`active`\|`stopped`), `startedAt`, `stoppedAt`, `stopReason`, `restartCount`, endpoints |
+| `service_registry` | bitName | both paths (merge) | `url`, `status` (`active`\|`inactive`), `env`, `discoverySource` |
+| `platform_tool_registry` | tool id | McpClientManager adapter, lifecycle handlers | `status`, `sourceMetadata.mcpServer.name` (origin), `lifecycle` (`deprecatedBy`, `deprecatedAt`, `deprecatedReason`, `instanceId`, `reactivatedAt`) |
+
+Origin lookups use DocumentStore nested-path filters (`{ field: 'sourceMetadata.mcpServer.name', operator: '==' }`), backed by migration 033's index.
+
+### Observability (log keys)
+
+| Key | Level | Meaning |
+|---|---|---|
+| `bit_lifecycle.event_published` / `event_publish_failed` | info / warn | Bit side; publish is fail-open, bounded by `BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS` (default 3000) |
+| `tool_orchestrator.lifecycle_discovery.enabled` / `.disabled` | info | Subscription state at startup |
+| `bit_lifecycle.started_received` / `stopped_received` | info | Event accepted for processing |
+| `bit_lifecycle.restart_detected` | info | New instance of a known Bit |
+| `bit_lifecycle.tools_deprecated` / `tools_reactivated` | info | Count of tools changed |
+| `bit_lifecycle.stale_start_ignored` / `stale_stop_ignored` | warn | Out-of-order delivery handled |
+| `bit_lifecycle.skipping_self` | warn | Circular import prevented |
+
+### Enable / Roll Back
+
+1. Apply migrations 033 and 034 to the target database.
+2. Set `ENABLE_LIFECYCLE_TOOL_DISCOVERY=true` for tool-orchestrator and redeploy it.
+3. Set `ENABLE_BIT_LIFECYCLE_EVENTS=true` for the Bits to include, then redeploy them.
+4. Verify: `restart_detected` on a Bit restart, `tools_deprecated` on `docker stop`, `skipping_self` on a tool-orchestrator restart.
+
+**Bits that override `start()`**: `Bit.start()` publishes `started` after `publishRegistration()`. A Bit that overrides `start()` with its own listener and never calls `super.start()` (api-gateway) must call `this.publishLifecycleStarted()` right after `publishRegistration()`. A source-guard test in `src/common/__tests__/base-server-lifecycle-events.test.ts` enforces this for `src/apps`.
+
+**LLM tool names**: llm-bot sends each tool to the model as `mcp_<exposed name>` (sanitized). OpenAI rejects the whole request if any name exceeds 128 characters, so llm-bot's `ToolRegistry` cuts longer names and appends 8 hex characters of a sha256 of the tool id. tool-orchestrator's own 128-character cap does not account for the `mcp_` prefix.
+
+**Verifying "no new self-imports"**: use `importedAt`, not `lastUpdatedAt`. The HealthUpdater rewrites every tool at startup and every `HEALTH_UPDATE_INTERVAL_MS` (default 300000), so `lastUpdatedAt` moves on all rows.
+
+**Rollback**: set both flags to `false` and redeploy. The registration path is unchanged. The migrations are additive and can stay. Tools left `deprecated` by lifecycle handling can be found with `lifecycle.deprecatedBy = 'bit.stopped'`.
+
+### Known Limitations (Sprint 71 follow-ups)
+
+- Crashes publish no `stopped` event; heartbeat-based detection is Sprint 71.
+- A restart reactivates *all* lifecycle-deprecated tools of the Bit, including any the new version no longer exposes. Reactivating on re-import would be more precise.
+- Domain tool ids (`mcp:<name>`) are not Bit-qualified; if two Bits expose the same domain tool name, the first registrant owns it.
+- Self-imported rows (origin `tool-orchestrator`) are not removed by code; the guard only stops new ones, so existing rows need a manual cleanup. Rows deprecated with any `deprecatedBy` other than `bit.stopped` are not served. On staging the 367 existing rows were first deprecated (`lifecycle.deprecatedBy = 'cleanup.self-import'`), then deleted (backup table `platform_tool_registry_backup_s70_bl014`).
 
 ---
 
