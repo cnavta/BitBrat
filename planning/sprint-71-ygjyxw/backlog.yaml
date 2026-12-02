@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-71-ygjyxw-backlog
-  updated_at: 2026-12-02T17:29:26Z
+  updated_at: 2026-12-02T17:34:09Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -440,7 +440,7 @@ items:
   - id: BL-010
     title: ToolMetricsTracker - recording, error categorization, aggregation, retention, migration 035
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "5-8"
@@ -455,8 +455,12 @@ items:
       - Dirty-set aggregator recomputes each touched tool at most once per TOOL_METRICS_AGGREGATE_INTERVAL_MS; queries bounded by limit; getAggregate recomputes on read when stale; timer stored and cleared in close()
       - Daily retention prune deletes raw rows older than TOOL_METRICS_RETENTION_DAYS in pages via batch delete (unit-tested paging)
       - getCurrentErrorRate and getHistoricErrorRates exposed for future LLM tool selection
-    evidence: []
-    updated_at: 2026-12-02T16:54:50Z
+    evidence:
+      - "migrations/035-create-tool-execution-metrics.sql: 2 generic JSONB tables + expression indexes (toolId,timestamp), (timestamp), (lastUpdated); staging BEGIN/ROLLBACK dry run created 2 tables + 5 indexes, nothing left after ROLLBACK"
+      - "modules/metrics/error-categorizer.ts (8 categories, ordered rules; MCP Tool Error wins over its text)"
+      - "modules/metrics/tool-metrics-tracker.ts: recordExecution (never rejects; no args/results; 500-char errorMessage), computeAggregate (errorRate=(error+unavailable)/(success+error+unavailable), denied excluded, nearest-rank p50/p95/p99 over executed calls, 7 UTC buckets, 1 h window, breakdown), flushDirty (once per interval per tool), getAggregate read-through, getCurrentErrorRate/getHistoricErrorRates, pruneOnce paging, unref'd timers"
+      - "error-categorizer.test.ts (24) + tool-metrics-tracker.test.ts (17): 40/10 -> errorRate 0.2 end to end; fake store limit/offset parity fixed (Postgres ignores falsy LIMIT)"
+    updated_at: 2026-12-02T17:34:09Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -468,6 +472,16 @@ items:
         to: todo
         reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
         turn_id: REQ-003
+      - at: 2026-12-02T17:29:49Z
+        from: todo
+        to: in-progress
+        reason: "Starting ToolMetricsTracker and migration 035"
+        turn_id: REQ-012
+      - at: 2026-12-02T17:34:09Z
+        from: in-progress
+        to: done
+        reason: "Migration 035 (dry-run verified on staging), error categorizer, ToolMetricsTracker with D8 aggregation, dirty-set throttling, read-through, retention paging; all tested"
+        turn_id: REQ-012
 
   - id: BL-011
     title: Record execution metrics for every ToolGateway.execute outcome

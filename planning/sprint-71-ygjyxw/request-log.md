@@ -337,3 +337,50 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 **Validation**: `npx tsc --noEmit` clean; ESLint clean. Jest over tool-orchestrator, composition REST/e2e and the ack guard: 427 passed, 36 skipped, 0 failed.
 
 **Backlog**: BL-009 `todo → in-progress → done`.
+
+---
+
+## REQ-012 – BL-010 metrics tracker, error categorization, migration 035
+**Timestamp**: 2026-12-02T17:29:49Z – 2026-12-02T17:34:09Z
+**Context**: Approved scope (REQ-003), D8.
+
+**Changes**:
+- `migrations/035-create-tool-execution-metrics.sql`: `tool_execution_metrics` and `tool_metrics_aggregates` in the generic `(id, data jsonb, created_at, updated_at)` shape.
+  - Expression indexes on `(data->>'toolId', data->>'timestamp')`, `(data->>'timestamp')` and `(data->>'lastUpdated')`. They match the store's `data->>'field'` SQL.
+  - The file documents that the `::timestamp` comparison itself can't be indexed (the cast isn't immutable). The per-tool query is served by the toolId prefix, and the prune is a daily scan.
+  - Idempotent and additive, with apply and rollback commands in the header.
+- `modules/metrics/error-categorizer.ts`: 8 categories (`tool_unavailable`, `tool_error`, `permission_denied`, `timeout`, `network`, `schema_validation`, `not_found`, `unknown`).
+  - Rules run in order against the gateway's real error strings and the MCP SDK codes (-32001/-32601/-32602). The `AbortError`/`ZodError` names are recognized.
+  - `MCP Tool Error:` is checked before the generic patterns: the tool ran and reported failure, even if its own text says "timeout" or "not found".
+- `modules/metrics/tool-metrics-tracker.ts`:
+  - `recordExecution` writes one row and **never rejects**. Rows hold toolId, status, origin, outcome, latency, the categorized `errorType`, `errorMessage` truncated to 500 characters, a timestamp, and metadata (userId, correlationId, modelId). Args and results are never stored.
+  - Recorded tools are marked dirty. `flushDirty` (on an `unref`'d timer) recomputes each dirty tool at most once per `TOOL_METRICS_AGGREGATE_INTERVAL_MS`.
+  - `recomputeAggregate` runs one bounded query: toolId, timestamp ≥ the oldest bucket, newest first, `limit maxRowsPerAggregate` (default 20000, with a `truncated` flag). It then calls the pure `computeAggregate`.
+  - Aggregate math: `errorRate = (error + unavailable) / (success + error + unavailable)`. Denials are counted but excluded. **Latency statistics use only success + error**, because 0 ms fail-fast refusals and denials would skew them. Percentiles are nearest-rank. There are 7 UTC daily buckets, oldest first, with empty days included, plus a 1-hour current window. The error breakdown covers 7 days.
+  - `getAggregate` recomputes on read when the aggregate is missing, stale or dirty, and returns null when there is no data. Also exposed: `getCurrentErrorRate`, `getHistoricErrorRates`, `listAggregates`.
+  - `pruneOnce` deletes rows older than `TOOL_METRICS_RETENTION_DAYS` in pages (500 per page, 200 pages per run, the next run continues). The first prune is 5 minutes after start, then daily.
+- **Fixture parity fix**: `PostgresDocumentStore` adds `LIMIT`/`OFFSET` only when they are truthy (`if (options.limit)`), so `limit: 0` means no limit. The REQ-008 fixture treated 0 as an empty result. Fixed, and its test now asserts the Postgres behavior.
+- The tracker is not wired into the service yet; that is BL-011.
+
+**Staging (allowed dry run, no persisted change)**: migration 035 ran inside `BEGIN … ROLLBACK` as the `bitbrat` user. It created 2 tables and 5 indexes (3 expression indexes and 2 primary keys). After `ROLLBACK`, `to_regclass` returns NULL for both tables.
+
+**Tests**:
+- `error-categorizer.test.ts`, 24 cases on real messages.
+- `tool-metrics-tracker.test.ts`, 17 tests:
+  - nearest-rank cases
+  - 40 successes/10 failures giving errorRate 0.2 with p50 25, p95 48, p99 50 and avg 25.5 (hand-checked), plus a 60/40 breakdown
+  - denied and unavailable semantics
+  - daily buckets and window edges
+  - empty input
+  - row shape, truncation, categorization, never-rejects
+  - end-to-end 40/10 through `flushDirty`
+  - throttling
+  - the bounded query shape and the truncated flag
+  - read-through freshness
+  - per-tool failure isolation
+  - prune paging (1200 rows in 3 pages) with a page cap that continues on the next run, and prune failure
+  - timers (`unref`, idempotent start, stop)
+
+**Validation**: `npx tsc --noEmit` clean; ESLint clean. Jest over metrics and lifecycle: 131 passed.
+
+**Backlog**: BL-010 `todo → in-progress → done`.

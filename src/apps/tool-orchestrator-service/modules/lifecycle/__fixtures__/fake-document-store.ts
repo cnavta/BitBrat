@@ -10,7 +10,8 @@
  * - '!=' and 'in' compare as text; a missing field never matches (SQL NULL semantics)
  * - '<' '<=' '>' '>=' compare as timestamps when the filter value is an ISO date string, else as numbers
  * - orderBy compares the field's TEXT form (Postgres `ORDER BY data->>'f'`): chronological for ISO
- *   timestamps but NOT numeric for numbers; missing values sort last ASC / first DESC; limit, offset
+ *   timestamps but NOT numeric for numbers; missing values sort last ASC / first DESC
+ * - limit/offset apply only when truthy (Postgres builds `if (options.limit)`: limit 0 means no limit)
  */
 import type { BatchOperation, IDocumentStore, QueryOptions } from '../../../../../common/persistence/interfaces';
 
@@ -105,9 +106,8 @@ export class FakeDocumentStore implements IDocumentStore {
         return (x < y ? -1 : 1) * dir;
       });
     }
-    const offset = options.offset ?? 0;
-    if (offset > 0) rows = rows.slice(offset);
-    if (options.limit !== undefined) rows = rows.slice(0, options.limit);
+    if (options.offset) rows = rows.slice(options.offset);
+    if (options.limit) rows = rows.slice(0, options.limit);
     return rows as T[];
   }
 

@@ -43,9 +43,9 @@ describe('FakeDocumentStore (fixture parity with PostgresDocumentStore)', () => 
     expect(await ids({ orderBy: { field: 'at', direction: 'desc' } })).toEqual(['d', 'c', 'b', 'a']);
   });
 
-  it('applies offset then limit', async () => {
+  it('applies offset then limit; limit 0 means no limit (Postgres only adds LIMIT when truthy)', async () => {
     expect(await ids({ orderBy: { field: 'at', direction: 'asc' }, offset: 1, limit: 2 })).toEqual(['b', 'c']);
-    expect(await ids({ limit: 0 })).toEqual([]);
+    expect(await ids({ limit: 0 })).toEqual(['a', 'b', 'c', 'd']);
   });
 
   it('still rejects operators it does not implement', async () => {
