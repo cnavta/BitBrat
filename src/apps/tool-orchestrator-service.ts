@@ -14,7 +14,10 @@ import { PostgresCompositionStore } from '../common/composition/postgres-composi
 import { z } from 'zod';
 // Sprint 65: MCP server automatic registration
 import { INTERNAL_MCP_REGISTRATION_V1, INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, INTERNAL_BIT_HEARTBEAT_V1, InternalEventV2 } from '../types/events';
-import { features, FF_TOOL_LIFECYCLE_DISCOVERY } from '../common/feature-flags';
+import { features, FF_TOOL_LIFECYCLE_DISCOVERY, FF_TOOL_HEARTBEAT_MONITOR } from '../common/feature-flags';
+import { BIT_HEARTBEAT_TIMEOUT_MS, HEARTBEAT_CHECK_INTERVAL_MS, readNumericSetting } from '../common/tool-lifecycle-config';
+import { HeartbeatMonitor } from './tool-orchestrator-service/modules/lifecycle/heartbeat-monitor';
+import type { IDocumentStore } from '../common/persistence/interfaces';
 import { BitLifecycleCoordinator } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
 import { isServableTool } from './tool-orchestrator-service/modules/lifecycle/tool-status-policy';
 import { RegistryWatcher } from '../common/mcp/registry-watcher';
@@ -121,6 +124,10 @@ export class ToolOrchestratorServer extends Bit {
 
   // Sprint 70: Bit lifecycle-driven discovery (runs alongside internal.mcp.registration.v1)
   private bitLifecycle?: BitLifecycleCoordinator;
+  // Sprint 71 (BL-007): degrades Bits that stop heartbeating (tool.heartbeat.monitor.enabled)
+  private heartbeatMonitor?: HeartbeatMonitor;
+  // 60 s registry cache refresh; stored so close() can clear it (was leaked before Sprint 71)
+  private cacheRefreshInterval?: NodeJS.Timeout;
 
   constructor() {
     super({ mcpExposure: 'platform-only' });
@@ -334,7 +341,8 @@ export class ToolOrchestratorServer extends Bit {
         selfName: this.serviceName,
         reloadTools: () => this.loadToolsFromRegistry(),
       });
-      await this.subscribeBitLifecycle();
+      const lifecycleSubscribed = await this.subscribeBitLifecycle();
+      if (lifecycleSubscribed) this.startHeartbeatMonitor(store);
 
       // Register MCP tools
       this.registerMcpTools();
@@ -350,7 +358,7 @@ export class ToolOrchestratorServer extends Bit {
 
       // Sprint 62: Task 3.1 - Periodic cache refresh (every 60 seconds)
       // Keeps tool registry changes synchronized without requiring service restart
-      setInterval(async () => {
+      this.cacheRefreshInterval = setInterval(async () => {
         try {
           await this.loadToolsFromRegistry();
         } catch (err) {
@@ -359,6 +367,7 @@ export class ToolOrchestratorServer extends Bit {
           });
         }
       }, 60000); // 60 seconds
+      this.cacheRefreshInterval.unref?.();
 
       this.getLogger().info('tool_orchestrator.periodic_cache_refresh_enabled', {
         intervalMs: 60000,
@@ -405,6 +414,13 @@ export class ToolOrchestratorServer extends Bit {
     if (this.healthUpdater) {
       this.healthUpdater.stop();
       this.getLogger().info('tool_orchestrator.health_updater_stopped');
+    }
+
+    // Sprint 71: stop timers owned by this service
+    this.heartbeatMonitor?.stop();
+    if (this.cacheRefreshInterval) {
+      clearInterval(this.cacheRefreshInterval);
+      this.cacheRefreshInterval = undefined;
     }
 
     // Sprint 65: Stop RegistryWatcher
@@ -2813,6 +2829,29 @@ Returns composition metadata (id, name, version, contentHash).`,
       flag: FF_TOOL_LIFECYCLE_DISCOVERY,
       topics: [INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, INTERNAL_BIT_HEARTBEAT_V1],
     });
+    return true;
+  }
+
+  /**
+   * Sprint 71 (BL-007): start the heartbeat timeout monitor when tool.heartbeat.monitor.enabled
+   * (ENABLE_TOOL_HEARTBEAT_MONITOR) is on. Called only when the lifecycle subscriptions exist: without
+   * the discovery flag no heartbeats are recorded, and every monitored Bit would look silent.
+   * @returns true when the monitor was started.
+   */
+  private startHeartbeatMonitor(store: IDocumentStore): boolean {
+    if (!features.enabled(FF_TOOL_HEARTBEAT_MONITOR) || !this.bitLifecycle) {
+      this.getLogger().info('tool_orchestrator.heartbeat_monitor.disabled', { flag: FF_TOOL_HEARTBEAT_MONITOR });
+      return false;
+    }
+    const logger = this.getLogger();
+    this.heartbeatMonitor = new HeartbeatMonitor({
+      store,
+      coordinator: this.bitLifecycle,
+      logger: logger as any,
+      baseTimeoutMs: readNumericSetting(BIT_HEARTBEAT_TIMEOUT_MS, process.env, logger),
+      checkIntervalMs: readNumericSetting(HEARTBEAT_CHECK_INTERVAL_MS, process.env, logger),
+    });
+    this.heartbeatMonitor.start();
     return true;
   }
 

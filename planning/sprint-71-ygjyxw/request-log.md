@@ -236,3 +236,35 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 **Validation**: `npx tsc --noEmit` clean. ESLint clean on the lifecycle module, `tool-orchestrator-service.ts` and `tool-gateway.ts`. `jest src/apps/tool-orchestrator-service` plus the on-message ack guard: 354 passed, 15 skipped, 0 failed.
 
 **Backlog**: BL-006 `todo → in-progress → done`.
+
+---
+
+## REQ-009 – BL-007 heartbeat timeout monitor
+**Timestamp**: 2026-12-02T17:17:55Z – 2026-12-02T17:21:08Z
+**Context**: Approved scope (REQ-003), D4.
+
+**Changes**:
+- New `modules/lifecycle/heartbeat-monitor.ts`, a thin scheduler:
+  - `start()` stores an `unref()`'d interval of `HEARTBEAT_CHECK_INTERVAL_MS`; `stop()` clears it.
+  - `check()` queries `bit_registry` for `status == active`, then keeps Bits that advertise `heartbeatIntervalMs`.
+  - Per-Bit timeout is `max(BIT_HEARTBEAT_TIMEOUT_MS, 3 × interval)`.
+  - **Per-Bit startup grace**: a Bit is evaluated only once the monitor has run for that Bit's full timeout, which is stricter than a single global grace.
+  - The last-seen time is `lastHeartbeatAt ?? startedAt`.
+  - A run still in progress makes the next tick skip. A failure for one Bit is logged and doesn't stop the others.
+- `BitLifecycleCoordinator.degradeIfSilent(bitName, {instanceId, baseTimeoutMs})` runs inside `runExclusive(bitName)`:
+  - It re-reads the Bit and re-checks the instance, `status=active`, heartbeat capability and silence. Outcomes: `missing`, `changed`, `not-active`, `not-monitored`, `not-silent`.
+  - If the Bit is still silent, it writes `bit_registry` `status=degraded` with `degradedAt` and a readable `degradedReason`, then batch-degrades **only active** tools with complete lifecycle objects.
+  - It then notifies `heartbeat.timeout` transitions, reloads, and logs `bit_lifecycle.bit_degraded` at warn.
+  - Because it shares the queue with heartbeat handling, a heartbeat that arrives first makes the monitor a no-op; one that arrives second recovers the Bit.
+- `tool-orchestrator-service.ts`: `startHeartbeatMonitor` runs only when the lifecycle subscriptions were created (discovery flag on) **and** `ENABLE_TOOL_HEARTBEAT_MONITOR` is on. Settings are read via `readNumericSetting`. `close()` stops the monitor.
+- **Small adjacent fix** (execution plan §2 baseline): the 60 s `loadToolsFromRegistry` interval was neither stored nor cleared. It is now stored, `unref()`'d and cleared in `close()`. No behavior change while running.
+
+**Tests**:
+- `heartbeat-monitor.test.ts`, 17 tests on the real coordinator and fake store: the formula, including a 3×-interval case; the `startedAt` fallback; legacy Bits skipped; active-only; grace, including a longer per-Bit grace; degradation scope with 4 untouched control rows and the complete lifecycle object; other Bits unaffected; idempotence; failure isolation; races in both orders, at the `check()` level, and against a restart registered meanwhile; timer, `unref` and stop; overlap skip.
+- One test failed on its first run because of **its own setup**: the 180 s-timeout Bit was still in its startup grace. The code behaved as designed; the test now starts the monitor earlier.
+- New `fake-document-store.test.ts` (10) proves fixture parity with Postgres for comparisons, `in`/`!=`, text `orderBy`, and offset/limit. This completes the BL-007 fixture criterion; the fixture code itself was added in REQ-008.
+- `bit-lifecycle.test.ts` adds 3 wiring tests: flag off, start/stop, and the refresh interval being cleared.
+
+**Validation**: `npx tsc --noEmit` clean; ESLint clean on the changed files. `jest src/apps/tool-orchestrator-service` plus the ack guard: 384 passed, 15 skipped, 0 failed.
+
+**Backlog**: BL-007 `todo → in-progress → done`.

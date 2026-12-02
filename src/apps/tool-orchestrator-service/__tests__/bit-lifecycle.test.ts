@@ -225,6 +225,48 @@ describe('tool-orchestrator lifecycle subscriptions (BL-005/BL-006 wiring)', () 
   });
 });
 
+describe('tool-orchestrator heartbeat monitor wiring (Sprint 71, BL-007)', () => {
+  const { FF_TOOL_HEARTBEAT_MONITOR } = require('../../../common/feature-flags');
+  let server: ToolOrchestratorServer;
+  let s: any;
+  const store = { query: jest.fn().mockResolvedValue([]) };
+
+  beforeEach(() => {
+    features.reset();
+    server = new ToolOrchestratorServer();
+    s = server as any;
+    s.bitLifecycle = { degradeIfSilent: jest.fn() };
+  });
+
+  afterEach(async () => {
+    await server.close('test');
+    features.reset();
+  });
+
+  it('does not start when tool.heartbeat.monitor.enabled is off (default)', () => {
+    expect(s.startHeartbeatMonitor(store)).toBe(false);
+    expect(s.heartbeatMonitor).toBeUndefined();
+  });
+
+  it('starts when the flag is on, and close() stops it', async () => {
+    features.setOverride(FF_TOOL_HEARTBEAT_MONITOR, 'true');
+    expect(s.startHeartbeatMonitor(store)).toBe(true);
+    expect(s.heartbeatMonitor.isRunning()).toBe(true);
+    await server.close('test');
+    expect(s.heartbeatMonitor.isRunning()).toBe(false);
+  });
+
+  it('close() clears the 60 s registry cache refresh interval', async () => {
+    const timer = setInterval(() => undefined, 60_000);
+    s.cacheRefreshInterval = timer;
+    const clear = jest.spyOn(global, 'clearInterval');
+    await server.close('test');
+    expect(clear).toHaveBeenCalledWith(timer);
+    expect(s.cacheRefreshInterval).toBeUndefined();
+    clear.mockRestore();
+  });
+});
+
 describe('tool-orchestrator registry adapter (BL-006, D5)', () => {
   const { McpClientManager } = require('../../../common/mcp/client-manager');
   let server: ToolOrchestratorServer;

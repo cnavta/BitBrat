@@ -42,10 +42,12 @@ import {
   DEGRADED_BY_HEARTBEAT_TIMEOUT,
   canTransition,
   lifecycleForBitStopped,
+  lifecycleForDegradation,
   lifecycleForReactivation,
   lifecycleForRecovery,
   type StatusTransitionTrigger,
 } from './tool-status-policy';
+import { effectiveHeartbeatTimeoutMs } from '../../../../common/tool-lifecycle-config';
 
 export const BIT_REGISTRY_COLLECTION = 'bit_registry';
 export const TOOL_REGISTRY_COLLECTION = 'platform_tool_registry';
@@ -119,6 +121,15 @@ export type HeartbeatOutcome =
   | 'out-of-order'   // not newer than the last accepted heartbeat (redelivery, reordering)
   | 'recorded'
   | 'recovered';     // degraded Bit heartbeated again: Bit and its heartbeat-degraded tools active
+
+/** Result of a heartbeat-timeout evaluation for one Bit (degradeIfSilent). */
+export type DegradeOutcome =
+  | 'degraded'
+  | 'missing'       // no bit_registry record
+  | 'changed'       // a different instance registered since the monitor looked
+  | 'not-active'    // already degraded or stopped
+  | 'not-monitored' // the instance does not advertise heartbeatIntervalMs
+  | 'not-silent';   // a heartbeat arrived in time (it won the race with the monitor)
 
 /**
  * One status transition applied to a set of tools, reported AFTER the registry write succeeded.
@@ -610,6 +621,87 @@ export class BitLifecycleCoordinator {
     this.deps.logger.info('bit_lifecycle.tools_recovered', { bitName, instanceId, trigger, count: tools.length });
     await this.deps.reloadTools();
     return tools.length;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Sprint 71: heartbeat timeout (BL-007, called by HeartbeatMonitor)
+  // -------------------------------------------------------------------------------------------
+
+  /**
+   * Degrade a Bit that has been silent for longer than its effective timeout
+   * (max(baseTimeoutMs, 3 × its heartbeatIntervalMs)), together with its ACTIVE tools.
+   *
+   * Runs inside runExclusive(bitName) and re-reads bit_registry, so it serializes with that Bit's
+   * heartbeat/started/stopped handling: a heartbeat processed first refreshes lastHeartbeatAt and this
+   * returns 'not-silent'; a heartbeat processed after sees status=degraded and recovers the Bit.
+   * Deprecated and disabled tools are never touched.
+   */
+  async degradeIfSilent(bitName: string, check: { instanceId: string; baseTimeoutMs: number }): Promise<DegradeOutcome> {
+    return this.runExclusive(bitName, async () => {
+      const { logger } = this.deps;
+      const doc = await this.deps.store.get<BitRegistryDocument>(BIT_REGISTRY_COLLECTION, bitName);
+      if (!doc) return 'missing';
+      if (doc.instanceId !== check.instanceId) return 'changed';
+      if (doc.status !== 'active') return 'not-active';
+      if (!(typeof doc.heartbeatIntervalMs === 'number' && doc.heartbeatIntervalMs > 0)) return 'not-monitored';
+
+      const nowMs = this.now().getTime();
+      const lastSeenMs = Date.parse(doc.lastHeartbeatAt ?? doc.startedAt);
+      const timeoutMs = effectiveHeartbeatTimeoutMs(check.baseTimeoutMs, doc.heartbeatIntervalMs);
+      const silenceMs = nowMs - lastSeenMs;
+      if (!(silenceMs > timeoutMs)) return 'not-silent';
+
+      const nowIso = new Date(nowMs).toISOString();
+      const reason = `No heartbeat from ${bitName} for ${Math.round(silenceMs / 1000)}s (timeout ${Math.round(timeoutMs / 1000)}s)`;
+      await this.deps.store.set(BIT_REGISTRY_COLLECTION, bitName, {
+        status: 'degraded',
+        degradedAt: nowIso,
+        degradedReason: reason,
+        updatedAt: nowIso,
+      }, true);
+
+      const tools = (await this.deps.store.query<ToolRegistryDocument>(TOOL_REGISTRY_COLLECTION, {
+        filters: [
+          { field: TOOL_ORIGIN_FIELD, operator: '==', value: bitName },
+          { field: 'status', operator: '==', value: 'active' },
+        ],
+      })).filter((t) => canTransition(t, 'degraded', 'heartbeat.timeout'));
+
+      if (tools.length > 0) {
+        await this.deps.store.batch(tools.map((tool): BatchOperation => ({
+          type: 'set',
+          collection: TOOL_REGISTRY_COLLECTION,
+          id: tool.id,
+          data: {
+            status: 'degraded',
+            lifecycle: lifecycleForDegradation(tool.lifecycle, { at: nowIso, reason, instanceId: doc.instanceId }),
+            lastUpdatedAt: nowIso,
+          },
+          merge: true,
+        })));
+        await this.notifyTransitions({
+          bitName,
+          instanceId: doc.instanceId,
+          trigger: 'heartbeat.timeout',
+          correlationId: `heartbeat-timeout-${bitName}-${doc.instanceId}-${nowMs}`,
+          to: 'degraded',
+          reason,
+          at: nowIso,
+          tools: tools.map((t) => ({ id: t.id, from: t.status, origin: bitName })),
+        });
+      }
+
+      logger.warn('bit_lifecycle.bit_degraded', {
+        bitName,
+        instanceId: doc.instanceId,
+        lastHeartbeatAt: doc.lastHeartbeatAt ?? null,
+        silenceMs,
+        timeoutMs,
+        degradedTools: tools.length,
+      });
+      await this.deps.reloadTools();
+      return 'degraded';
+    });
   }
 
   /** Report a written transition to observers (cache invalidation, events). Never throws. */
