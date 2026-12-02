@@ -16,6 +16,12 @@ import { z } from 'zod';
 import { INTERNAL_MCP_REGISTRATION_V1, INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, INTERNAL_BIT_HEARTBEAT_V1, InternalEventV2 } from '../types/events';
 import { features, FF_TOOL_LIFECYCLE_DISCOVERY, FF_TOOL_HEARTBEAT_MONITOR, FF_TOOL_LIFECYCLE_EVENTS, FF_TOOL_EXECUTION_METRICS } from '../common/feature-flags';
 import { ToolMetricsTracker } from './tool-orchestrator-service/modules/metrics/tool-metrics-tracker';
+import {
+  selectTopTools,
+  summarizeAggregate,
+  TOP_TOOLS_DEFAULTS,
+  TOP_TOOLS_MAX_LIMIT,
+} from './tool-orchestrator-service/modules/metrics/metrics-query';
 import { createMessagePublisher } from '../services/message-bus';
 import { ToolEventPublisher } from './tool-orchestrator-service/modules/registry/tool-event-publisher';
 import {
@@ -788,6 +794,9 @@ export class ToolOrchestratorServer extends Bit {
         };
       }
     );
+
+    // Sprint 71 (BL-012): tool.metrics - read execution metrics aggregates
+    this.registerToolMetricsTool();
 
     // tool.get - Get single tool metadata
     this.registerTool(
@@ -2888,6 +2897,51 @@ Returns composition metadata (id, name, version, contentHash).`,
   ): Promise<void> {
     this.toolGateway?.invalidateTools([removed.id]);
     await this.toolEvents?.publishRemoved(removed, ctx);
+  }
+
+  /**
+   * Sprint 71 (BL-012, D9): `tool.metrics`, a platform-only read tool over tool_metrics_aggregates.
+   * - With toolId: that tool's full aggregate (recomputed first when stale), or `aggregate: null`.
+   * - Without: the top N tools (default 10, max 50) by current errorRate or p95LatencyMs, worst first by
+   *   default, among tools with at least minExecutions (default 10) in the current hour. Only the
+   *   selected tools are refreshed when stale, so a call recomputes at most N aggregates.
+   */
+  private registerToolMetricsTool(): void {
+    this.registerTool(
+      'tool.metrics',
+      'Tool execution metrics: error rates (current hour and 7 daily buckets), latency percentiles and error ' +
+        'breakdown. Pass toolId for one tool, or omit it to rank tools by errorRate or p95LatencyMs.',
+      z.object({
+        toolId: z.string().min(1).optional().describe('Tool ID; omit to rank tools'),
+        sortBy: z.enum(['errorRate', 'p95LatencyMs']).optional().describe('Ranking metric (default errorRate)'),
+        order: z.enum(['desc', 'asc']).optional().describe('desc = worst first (default)'),
+        limit: z.number().int().min(1).max(TOP_TOOLS_MAX_LIMIT).optional().describe('Number of tools (default 10, max 50)'),
+        minExecutions: z.number().int().min(0).optional().describe('Minimum executions in the current hour (default 10)'),
+      }),
+      async (args) => {
+        const tracker = this.metricsTracker;
+        if (!tracker) throw new Error('Tool metrics not initialized');
+        const ok = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }] });
+
+        if (args.toolId) {
+          return ok({ mode: 'tool', toolId: args.toolId, aggregate: await tracker.getAggregate(args.toolId) });
+        }
+
+        const query = {
+          sortBy: args.sortBy ?? TOP_TOOLS_DEFAULTS.sortBy,
+          order: args.order ?? TOP_TOOLS_DEFAULTS.order,
+          limit: args.limit ?? TOP_TOOLS_DEFAULTS.limit,
+          minExecutions: args.minExecutions ?? TOP_TOOLS_DEFAULTS.minExecutions,
+        };
+        const selected = selectTopTools(await tracker.listAggregates(), query);
+        // Refresh the selected tools (stale ones recompute), then rank again on fresh numbers.
+        const refreshed = (await Promise.all(selected.map((a) => tracker.getAggregate(a.toolId))))
+          .filter((a): a is NonNullable<typeof a> => !!a);
+        const tools = selectTopTools(refreshed, query).map(summarizeAggregate);
+        return ok({ mode: 'top', ...query, count: tools.length, tools });
+      },
+      { scopes: ['bit:read'] },
+    );
   }
 
   /** Sprint 71 (BL-010/011): metrics tracker with settings from env (validated, code defaults). */

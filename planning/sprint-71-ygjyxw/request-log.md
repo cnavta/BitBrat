@@ -412,3 +412,30 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 **Validation**: `npx tsc --noEmit` clean; ESLint clean. Jest over tool-orchestrator plus the composition REST/e2e, reflex, MCP-aggregation and ack-guard suites: 484 passed, 44 skipped, 0 failed.
 
 **Backlog**: BL-011 `todo → in-progress → done`.
+
+---
+
+## REQ-014 – BL-012 tool.metrics read tool (P2)
+**Timestamp**: 2026-12-02T17:37:31Z – 2026-12-02T17:39:30Z
+**Context**: Approved scope (REQ-003: P2 items kept), D9.
+
+**Changes**:
+- `tool.metrics` is registered on tool-orchestrator. It is platform-only because the service's `mcp.exposure` is `platform-only`. It is tagged `scopes: ['bit:read']`, the existing read-scope name; scopes are metadata and aren't enforced anywhere today.
+  - **With `toolId`**: returns `{mode:'tool', toolId, aggregate}`. The full aggregate, including the 7-day history, is recomputed first when stale. An unknown tool returns `aggregate: null`, not an error.
+  - **Without `toolId`**: returns the top N tools (default 10, max 50) by current `errorRate` or `p95LatencyMs`. Default order is `desc` (worst first), and only tools with at least `minExecutions` (default 10) in the current hour are ranked. Only the selected tools are refreshed when stale, so one call recomputes at most N aggregates; the list is then ranked again. The output is compact: current window, top 3 error types, `lastUpdated`.
+- New `modules/metrics/metrics-query.ts` (`selectTopTools`, `summarizeAggregate`). Ranking happens **in memory**, because the store orders numbers as text (REQ-008 finding). Ties are broken by more executions, then by toolId.
+- The input is a zod schema: integer `limit` 1–50, enum `sortBy`/`order`, non-empty `toolId`, `minExecutions` ≥ 0.
+
+**Tests**: new `tool-metrics-tool.test.ts`, 11 tests. They use the real tracker over the fake store:
+- ranking by error rate
+- numeric p95 ranking (900 above 50 ms; 1000 above 200 in the helper)
+- asc order, limit, minExecutions and the cap
+- the toolId and unknown-toolId modes
+- refresh after aggregates go stale
+- zod rejections (limit 0, 51, 2.5; bad sortBy; empty toolId; negative minExecutions)
+- a clear error when the tracker isn't initialized
+- read-scope registration
+
+**Validation**: ESLint clean. Jest over tool-orchestrator, MCP-aggregation and composition REST: 494 passed, 29 skipped, 0 failed.
+
+**Backlog**: BL-012 `todo → in-progress → done`.

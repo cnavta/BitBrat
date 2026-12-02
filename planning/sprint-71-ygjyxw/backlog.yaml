@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-71-ygjyxw-backlog
-  updated_at: 2026-12-02T17:37:14Z
+  updated_at: 2026-12-02T17:39:20Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -529,7 +529,7 @@ items:
   - id: BL-012
     title: tool.metrics read tool for querying aggregates (platform-only)
     priority: P2
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "1-2"
@@ -540,8 +540,12 @@ items:
       - tool-orchestrator registers tool.metrics (read scope, platform-only) - by toolId returns the aggregate (recomputed if stale); without toolId returns the top N (default 10, max 50) by errorRate or p95LatencyMs with minExecutions (default 10)
       - Input validated with zod; unknown toolId returns an empty result, not an error
       - Unit tests for both modes and validation
-    evidence: []
-    updated_at: 2026-12-02T16:54:50Z
+    evidence:
+      - "tool-orchestrator-service.ts registerToolMetricsTool: toolId -> getAggregate (recomputed if stale) or aggregate null; no toolId -> top N (default 10, max 50) by errorRate|p95LatencyMs, order desc|asc, minExecutions (default 10); only selected tools refreshed; scopes ['bit:read']"
+      - "modules/metrics/metrics-query.ts selectTopTools (in-memory numeric sort; store orders as text) + summarizeAggregate"
+      - "tool-metrics-tool.test.ts (11: ranking incl. numeric p95, minExecutions/limit/asc, toolId + unknown toolId empty, refresh of stale, zod validation incl. limit 0/51, not-initialized error)"
+      - "jest tool-orchestrator + mcp-aggregation + composition REST: 494 passed, 29 skipped, 0 failed"
+    updated_at: 2026-12-02T17:39:20Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -553,6 +557,16 @@ items:
         to: todo
         reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
         turn_id: REQ-003
+      - at: 2026-12-02T17:37:31Z
+        from: todo
+        to: in-progress
+        reason: "Starting tool.metrics read tool"
+        turn_id: REQ-014
+      - at: 2026-12-02T17:39:20Z
+        from: in-progress
+        to: done
+        reason: "tool.metrics registered (read scope, platform-only via service exposure) with toolId and top-N modes, zod validation, numeric in-memory ranking; tests pass"
+        turn_id: REQ-014
 
   - id: BL-013
     title: Heartbeat-driven self-healing for lost started events
