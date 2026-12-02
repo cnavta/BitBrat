@@ -12,13 +12,14 @@
 1. [Overview](#overview)
 2. [Architecture](#architecture)
 3. [Tool Discovery & Bit Lifecycle](#tool-discovery--bit-lifecycle) (Sprint 70)
-4. [Execution Types](#execution-types)
-5. [Retry Logic](#retry-logic)
-6. [Graceful Degradation](#graceful-degradation)
-7. [RBAC Validation](#rbac-validation)
-8. [Performance](#performance)
-9. [API Reference](#api-reference)
-10. [Troubleshooting](#troubleshooting)
+4. [Tool Reliability: Heartbeats, Degradation, Status Enforcement, Events, Metrics](#tool-reliability-heartbeats-degradation-status-enforcement-events-metrics) (Sprint 71)
+5. [Execution Types](#execution-types)
+6. [Retry Logic](#retry-logic)
+7. [Graceful Degradation](#graceful-degradation)
+8. [RBAC Validation](#rbac-validation)
+9. [Performance](#performance)
+10. [API Reference](#api-reference)
+11. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -38,6 +39,7 @@ The Tool Orchestrator (`tool-orchestrator-service`) is the **single source of tr
 - **Comprehensive Logging**: Full observability via Loki integration
 - **Performance**: P95 latency < 1ms for internal tools, < 100ms including MCP calls
 - **Fail-Fast**: Immediate rejection for non-transient errors (RBAC, validation)
+- **Lifecycle Reliability** (Sprint 71): Bit heartbeats, degradation of silent Bits, status-aware execution, tool lifecycle events, per-tool execution metrics (all flag-gated)
 
 ---
 
@@ -150,7 +152,7 @@ The Tool Orchestrator (`tool-orchestrator-service`) is the **single source of tr
 | Already stopped | `duplicate` | None |
 | Current instance | `stopped` | `bit_registry.status = stopped`; the Bit's **active** tools become `deprecated` with a `lifecycle` tag (manual deprecations, disabled tools and other Bits' tools are untouched; nothing is deleted); `service_registry` record becomes `inactive`, so the watcher disconnects |
 
-**What clients see**: tool-orchestrator offers MCP clients (SSE server, `/mcp`, `/mcp/<namespace>`) `active` tools plus tools deprecated because their Bit stopped (`lifecycle.deprecatedBy = 'bit.stopped'`). `disabled` tools and other deprecations (manual, `cleanup.self-import`) are hidden; they stay in the registry and in `tool.list`. Stopped Bits' tools stay visible because clients such as llm-bot list tools only when they connect: tool-orchestrator sends no `tools/list_changed`, so hiding them during a deploy left llm-bot with a partial list (74 of 278) until it reconnected.
+**What clients see**: tool-orchestrator offers MCP clients (SSE server, `/mcp`, `/mcp/<namespace>`) `active` and (Sprint 71) `degraded` tools plus tools deprecated because their Bit stopped (`lifecycle.deprecatedBy = 'bit.stopped'`). `disabled` tools and other deprecations (manual, `cleanup.self-import`) are hidden; they stay in the registry and in `tool.list`. Stopped Bits' tools stay visible because clients such as llm-bot list tools only when they connect: tool-orchestrator sends no `tools/list_changed`, so hiding them during a deploy left llm-bot with a partial list (74 of 278) until it reconnected.
 
 **Ordering and idempotency**: Delivery is at-least-once and unordered. Each Bit process has a random `instanceId`, and every decision above compares it with `bit_registry`. Handlers always `ack`; failures are logged (`bit_lifecycle.*_handler_failed`) and the registration path remains the fallback.
 
@@ -160,9 +162,10 @@ The Tool Orchestrator (`tool-orchestrator-service`) is the **single source of tr
 
 | Collection | Key | Written by | Key fields |
 |---|---|---|---|
-| `bit_registry` | bitName | lifecycle handlers | `instanceId`, `previousInstanceId`, `status` (`active`\|`stopped`), `startedAt`, `stoppedAt`, `stopReason`, `restartCount`, endpoints |
+| `bit_registry` | bitName | lifecycle handlers, heartbeat monitor | `instanceId`, `previousInstanceId`, `status` (`active`\|`stopped`\|`degraded`), `startedAt`, `stoppedAt`, `stopReason`, `restartCount`, endpoints; Sprint 71: `heartbeatIntervalMs`, `lastHeartbeatAt`, `lastHeartbeatReceivedAt`, `health`, `uptimeMs`, `toolCount`, `degradedAt`, `degradedReason`, `recoveredAt` |
 | `service_registry` | bitName | both paths (merge) | `url`, `status` (`active`\|`inactive`), `env`, `discoverySource` |
-| `platform_tool_registry` | tool id | McpClientManager adapter, lifecycle handlers | `status`, `sourceMetadata.mcpServer.name` (origin), `lifecycle` (`deprecatedBy`, `deprecatedAt`, `deprecatedReason`, `instanceId`, `reactivatedAt`) |
+| `platform_tool_registry` | tool id | McpClientManager adapter, lifecycle handlers, heartbeat monitor | `status`, `sourceMetadata.mcpServer.name` (origin), `lifecycle` (`deprecatedBy`, `deprecatedAt`, `deprecatedReason`, `instanceId`, `reactivatedAt`; Sprint 71: `degradedBy`, `degradedAt`, `degradedReason`, `recoveredAt`) |
+| `tool_execution_metrics` / `tool_metrics_aggregates` | uuid / tool id | ToolGateway via ToolMetricsTracker (Sprint 71) | see [Execution Metrics](#execution-metrics) |
 
 Origin lookups use DocumentStore nested-path filters (`{ field: 'sourceMetadata.mcpServer.name', operator: '==' }`), backed by migration 033's index.
 
@@ -193,12 +196,243 @@ Origin lookups use DocumentStore nested-path filters (`{ field: 'sourceMetadata.
 
 **Rollback**: set both flags to `false` and redeploy. The registration path is unchanged. The migrations are additive and can stay. Tools left `deprecated` by lifecycle handling can be found with `lifecycle.deprecatedBy = 'bit.stopped'`.
 
-### Known Limitations (Sprint 71 follow-ups)
+### Known Limitations (Sprint 70)
 
-- Crashes publish no `stopped` event; heartbeat-based detection is Sprint 71.
+- Crashes publish no `stopped` event. **Addressed in Sprint 71** by heartbeats and the heartbeat monitor ([below](#liveness-degradation-recovery-tool-orchestrator)), when its flags are on.
 - A restart reactivates *all* lifecycle-deprecated tools of the Bit, including any the new version no longer exposes. Reactivating on re-import would be more precise.
 - Domain tool ids (`mcp:<name>`) are not Bit-qualified; if two Bits expose the same domain tool name, the first registrant owns it.
 - Self-imported rows (origin `tool-orchestrator`) are not removed by code; the guard only stops new ones, so existing rows need a manual cleanup. Rows deprecated with any `deprecatedBy` other than `bit.stopped` are not served. On staging the 367 existing rows were first deprecated (`lifecycle.deprecatedBy = 'cleanup.self-import'`), then deleted (backup table `platform_tool_registry_backup_s70_bl014`).
+
+---
+
+## Tool Reliability: Heartbeats, Degradation, Status Enforcement, Events, Metrics
+
+**What**: Sprint 71 extends lifecycle handling to *ungraceful* failures and to execution:
+1. Bits publish a periodic heartbeat.
+2. tool-orchestrator marks Bits that go silent, and their tools, `degraded`, and restores them when the Bit returns.
+3. Execution checks tool status and fails fast when a tool cannot work.
+4. Every tool status change is published as an event.
+5. Every execution is recorded for per-tool reliability metrics.
+
+**How**: Six feature flags, all default `false`, each independently reversible (below). Liveness is tracked **per Bit** in `bit_registry`, with one write per heartbeat, never per tool.
+
+**Why**: A crashed or `SIGKILL`ed Bit publishes no `stopped`, so its tools stayed `active`, and every call to them spent 3 MCP retries plus a timeout before failing. Future LLM tool selection also needs reliability data.
+
+Design record: `planning/sprint-71-ygjyxw/execution-plan.md` (D1–D10).
+
+### Flags and Settings
+
+| Manifest key | Env var | Default | Read by | Effect |
+|---|---|---|---|---|
+| `bit.lifecycle.events.enabled` | `ENABLE_BIT_LIFECYCLE_EVENTS` | `false` | every Bit | started/stopped (Sprint 70) **and heartbeats** |
+| `tool.lifecycle.discovery.enabled` | `ENABLE_LIFECYCLE_TOOL_DISCOVERY` | `false` | tool-orchestrator | consumes started/stopped/**heartbeat**; records liveness |
+| `tool.heartbeat.monitor.enabled` | `ENABLE_TOOL_HEARTBEAT_MONITOR` | `false` | tool-orchestrator | degrades silent Bits (needs the discovery flag) |
+| `tool.status.enforcement.enabled` | `ENABLE_TOOL_STATUS_ENFORCEMENT` | `false` | tool-orchestrator | status gate in `ToolGateway.execute` |
+| `tool.lifecycle.events.enabled` | `ENABLE_TOOL_LIFECYCLE_EVENTS` | `false` | tool-orchestrator | publishes `internal.tool.*.v1` |
+| `tool.execution.metrics.enabled` | `ENABLE_TOOL_EXECUTION_METRICS` | `false` | tool-orchestrator | records execution metrics (needs migration 035) |
+
+| Setting (optional env) | Default | Min | Meaning |
+|---|---|---|---|
+| `BIT_HEARTBEAT_INTERVAL_MS` | `30000` | 1000 (`0` = off) | Heartbeat period of a Bit |
+| `BIT_HEARTBEAT_TIMEOUT_MS` | `90000` | 1000 | Minimum silence before degradation; per-Bit timeout = `max(this, 3 × interval)` |
+| `HEARTBEAT_CHECK_INTERVAL_MS` | `60000` | 1000 | Monitor period |
+| `TOOL_METRICS_AGGREGATE_INTERVAL_MS` | `60000` | 1000 | Minimum time between two aggregate recomputations of one tool |
+| `TOOL_METRICS_RETENTION_DAYS` | `30` | 1 | Raw metric rows older than this are pruned daily |
+
+Invalid values (non-integer, negative, below the minimum) fall back to the default and log `config.numeric_setting.invalid` at warn. Code: `src/common/tool-lifecycle-config.ts`. Like the Sprint 70 flags, **none of these may be listed under `env:` in `architecture.yaml`**, because listed keys are required (a source-guard test enforces it).
+
+### Heartbeats (Bit side)
+
+- **Start**: inside `publishLifecycleStarted()`, so Bits that override `start()` (api-gateway) heartbeat too. Heartbeats start even if publishing `started` failed; tool-orchestrator then promotes the heartbeat (self-healing, below).
+- **Payload**: `internal.bit.heartbeat.v1` carries the lifecycle base fields plus:
+  - `heartbeatIntervalMs` and `instanceStartedAt`
+  - `mcpAuth` (same rule as `started`; never the token)
+  - `metadata.uptime`, `metadata.toolCount`
+  - `metadata.health`: `healthy` when the readiness check passes or is absent; `degraded` when it returns false; `unhealthy` when it throws or takes longer than the publish timeout
+- **correlationId**: `bit-<bit>-<instance>-heartbeat-<seq>`, unique per heartbeat. Redis idempotency keys on topic + correlationId (TTL 300 s), so a repeated id would drop heartbeats and make live Bits look dead.
+- **Stop**: `close()` clears the timer and waits for any in-flight publish **before** publishing `stopped`. No heartbeat from a process follows its `stopped`.
+- **Robustness**:
+  - The timer is `unref()`'d.
+  - A tick is skipped while the previous publish is in flight.
+  - Each publish is bounded by `BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS`.
+  - Failures never throw. They warn on the first failure of a streak and every 10th after.
+  - Successful beats log at debug.
+
+### Liveness, Degradation, Recovery (tool-orchestrator)
+
+`internal.bit.heartbeat.v1` (`BitLifecycleCoordinator.handleHeartbeat`, serialized per Bit with started/stopped/monitor):
+
+| Condition | Outcome | Effect |
+|---|---|---|
+| Malformed (no interval or metadata) | `invalid` | None (warn) |
+| From tool-orchestrator itself | `self` | None (debug) |
+| Bit unknown, and the heartbeat has `mcpEndpoint` (or `mcpExposure: none`) | `promoted` | Self-healing: runs the `started` path (registry, server record, restart handling), then records liveness |
+| Bit unknown, otherwise | `unknown` | None |
+| Other instance, strictly newer (`instanceStartedAt` > registered `startedAt`) | `promoted` | `started` path as a restart (reactivation and recovery included) |
+| Other instance, older or without `instanceStartedAt` | `stale` | None (old process still shutting down) |
+| Registered instance already `stopped` | `stopped` | None (late heartbeat) |
+| Not newer than `lastHeartbeatAt` | `out-of-order` | None |
+| Current instance | `recorded` | **One** `bit_registry` merge: `lastHeartbeatAt` (event time, clamped to the orchestrator's clock), `lastHeartbeatReceivedAt`, `heartbeatIntervalMs`, `health`, `uptimeMs`, `toolCount` |
+| Current instance of a `degraded` Bit | `recovered` | Bit → `active`; exactly its `heartbeat.timeout`-degraded tools → `active` |
+
+**Heartbeat monitor** (`HeartbeatMonitor`, every `HEARTBEAT_CHECK_INTERVAL_MS`):
+
+- **Candidates**: `bit_registry` rows with `status = active` that advertise `heartbeatIntervalMs`. Pre-Sprint-71 Bits are never degraded.
+- **Stale**: `now − (lastHeartbeatAt ?? startedAt) > max(BIT_HEARTBEAT_TIMEOUT_MS, 3 × heartbeatIntervalMs)`.
+- **Startup grace**: a Bit is evaluated only after the monitor has run for that Bit's full timeout, so an orchestrator restart never mass-degrades Bits.
+- **Effect** (`degradeIfSilent`, which re-checks inside the per-Bit queue, so a concurrent heartbeat wins):
+  - `bit_registry.status = degraded`, with `degradedAt` and `degradedReason`.
+  - The Bit's **active** tools become `degraded`, with `lifecycle.degradedBy = heartbeat.timeout`.
+  - Deprecated and disabled tools are never touched.
+  - Logs `bit_lifecycle.bit_degraded` at warn.
+- **Recovery**: a heartbeat from the same instance, or a restart (`started` from a new instance), restores exactly the tools the monitor degraded.
+
+Detection time after a crash is at most timeout + check interval: 150 s with the defaults.
+
+### Tool Status State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> active: discovered
+    active --> degraded: heartbeat.timeout (monitor)
+    degraded --> active: bit.heartbeat / bit.started
+    active --> deprecated: bit.stopped
+    degraded --> deprecated: bit.stopped
+    deprecated --> active: bit.started (only deprecatedBy = bit.stopped)
+    active --> disabled: admin
+    disabled --> active: admin
+```
+
+| Status | Marker (`lifecycle.*`) | Set by | Cleared by | Served in `tools/list` |
+|---|---|---|---|---|
+| `active` | none | discovery, recovery | | yes |
+| `degraded` | `degradedBy: heartbeat.timeout`, `degradedAt`, `degradedReason` | heartbeat monitor | heartbeat or restart of the Bit | **yes** |
+| `deprecated` | `deprecatedBy: bit.stopped` | Bit `stopped` | restart of the Bit | yes |
+| `deprecated` | anything else (e.g. `cleanup.self-import`) | admin or cleanup | admin only | no |
+| `disabled` | none | admin | admin only | no |
+
+The TA's `inactive` is `disabled`, and its `removed` is a deleted row (`internal.tool.removed.v1`). The `lifecycle` object is always written **complete** (`modules/lifecycle/tool-status-policy.ts`), because stores merge shallowly. Degraded and Bit-stopped tools stay listed because llm-bot lists tools only on connect; execution reports their state instead.
+
+### Execution Behavior by Status (`ToolGateway.execute`)
+
+The gate runs after RBAC and before routing, so it covers every path: SSE MCP, `/mcp/<namespace>`, REST `POST /v1/tools/:tool`, and compositions (per step).
+
+| Status | Enforcement **on** | Enforcement off |
+|---|---|---|
+| `active` | Execute | Execute |
+| `degraded` | Execute, log `tool_gateway.execute.degraded` (warn); result unmodified | Execute |
+| `deprecated` + `bit.stopped` | Fail fast: `ToolUnavailableError` `TOOL_SOURCE_STOPPED`, "Tool '…' is temporarily unavailable: its source service '…' is stopped…" | Execute (MCP call fails after retries) |
+| `deprecated` (other) | Fail fast: `TOOL_DEPRECATED` | Execute |
+| `disabled` | Fail fast: `TOOL_DISABLED` | Execute |
+| Missing | Unchanged: `Tool not found: …` | Unchanged |
+
+Fail-fast makes **no MCP call**. MCP clients receive an `isError` result with the message; REST answers `503` with `{error, tool, code, toolStatus}`. Every lifecycle or monitor transition, and `tool.update_config`, invalidates the gateway's 5-minute tool cache, so a status change applies on the next call.
+
+### Tool Lifecycle Events
+
+Published by `ToolEventPublisher` **after** the registry write, one event per tool, fail-open, bounded by `BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS`. Topic details: [Topic Catalog → Tool Lifecycle Topics](../reference/topic-catalog.md#tool-lifecycle-topics). Schema: `documentation/schemas/tool-lifecycle-event.v1.json`.
+
+| Transition | Topic | `trigger` | `correlationId` |
+|---|---|---|---|
+| Discovery creates a **new** row | `internal.tool.registered.v1` | `discovery` | `tool-registered-<eventId>` |
+| active → degraded | `internal.tool.updated.v1` (`changes: status`) | `heartbeat.timeout` | `heartbeat-timeout-<bit>-<instance>-<ms>` |
+| degraded → active | `internal.tool.updated.v1` | `bit.heartbeat` / `bit.started` | triggering Bit event |
+| deprecated → active | `internal.tool.updated.v1` | `bit.started` | `bit-<bit>-<instance>-started` |
+| active/degraded → deprecated | `internal.tool.deprecated.v1` | `bit.stopped` | `bit-<bit>-<instance>-stopped` |
+| Row deleted (admin, dedupe, legacy id migration) | `internal.tool.removed.v1` | `admin` / `dedupe` / `discovery` | `tool-removed-<eventId>` |
+
+Not emitted: re-discovery of an existing tool; composition re-registration at boot; schema or description changes (re-discovery doesn't persist them).
+
+### Execution Metrics
+
+**Raw rows** (`tool_execution_metrics`, migration 035): one per `execute` outcome whose tool exists. Recorded fire-and-forget; recording never delays or changes a result.
+
+| Field | Notes |
+|---|---|
+| `toolId`, `toolStatus`, `origin` | Status at execution time |
+| `outcome` | `success` \| `error` (thrown, or a result with `isError`) \| `denied` (RBAC, unknown model) \| `unavailable` (status gate) |
+| `success`, `latencyMs`, `timestamp` | |
+| `errorType` | `tool_unavailable`, `tool_error`, `permission_denied`, `timeout`, `network`, `schema_validation`, `not_found`, `unknown` |
+| `errorMessage` | Truncated to 500 characters |
+| `metadata` | `userId`, `correlationId`, `modelId`. **No tool arguments or results are stored** |
+
+**Aggregates** (`tool_metrics_aggregates`, id = toolId):
+
+- **Contents**:
+  - `current`: the 1-hour window, with counts, `errorRate`, `avgLatencyMs` and `p50`/`p95`/`p99LatencyMs`.
+  - `historic`: 7 UTC daily buckets, oldest first.
+  - `errorBreakdown` (7 days), `sampleSize`, `truncated`, `lastUpdated`.
+- **errorRate** = `(error + unavailable) / (success + error + unavailable)`. Denials are counted (`deniedCount`) but excluded. Latency statistics use executions that actually ran (success and error). Percentiles are nearest-rank.
+- **Recomputation**: not per execution. A tool with new rows is recomputed at most once per `TOOL_METRICS_AGGREGATE_INTERVAL_MS`, and on read when stale.
+- **Retention**: rows older than `TOOL_METRICS_RETENTION_DAYS` are deleted daily, in pages of 500.
+
+**Querying**: use the platform-only `tool.metrics` admin tool on tool-orchestrator.
+
+```jsonc
+// One tool (aggregate refreshed when stale; unknown tool -> "aggregate": null)
+{ "toolId": "mcp:get_current_time" }
+// Ranking: worst error rate in the current hour among tools with >= 10 executions (defaults)
+{}
+// Slowest tools by p95, top 5
+{ "sortBy": "p95LatencyMs", "limit": 5, "minExecutions": 20 }
+```
+
+From code: `ToolMetricsTracker.getAggregate(toolId)`, `getCurrentErrorRate(toolId)`, `getHistoricErrorRates(toolId)`. Read-only SQL, for example the last hour's failures by type:
+
+```sql
+SELECT data->>'toolId' AS tool, data->>'errorType' AS type, count(*)
+FROM tool_execution_metrics
+WHERE (data->>'timestamp')::timestamp > now() - interval '1 hour' AND data->>'success' = 'false'
+GROUP BY 1, 2 ORDER BY 3 DESC;
+```
+
+Sort numeric metrics in application code. The DocumentStore's `orderBy` compares `data->>'field'` as **text**, so `'1000'` sorts before `'200'`.
+
+### Observability (Sprint 71 log keys)
+
+| Key | Level | Meaning |
+|---|---|---|
+| `bit_lifecycle.heartbeat_started` | info | Bit: heartbeat timer running (`intervalMs`) |
+| `bit_lifecycle.event_published` (eventType heartbeat) | debug | Bit: heartbeat sent |
+| `bit_lifecycle.heartbeat_recorded` | debug | Orchestrator: liveness written (`durationMs` for p95) |
+| `bit_lifecycle.heartbeat_ignored` | debug | `why`: self, unknown, stale, stopped, out-of-order |
+| `bit_lifecycle.heartbeat_promoted` | info | Lost `started` healed (`why`: unknown-bit, newer-instance) |
+| `bit_lifecycle.bit_degraded` | warn | Monitor degraded a Bit (`silenceMs`, `timeoutMs`, `degradedTools`) |
+| `bit_lifecycle.bit_recovered` / `tools_recovered` | info | Degraded Bit back |
+| `heartbeat_monitor.started` / `check_complete` | info / debug | Monitor state, per-check summary |
+| `tool_gateway.execute.degraded` | warn | A degraded tool was executed |
+| `tool_events.publish_failed` | warn | Tool event not sent (transition unaffected) |
+| `tool_metrics.record_failed` / `aggregate_failed` / `pruned` | warn / warn / info | Metrics pipeline |
+
+### Enable / Roll Back (Sprint 71)
+
+1. Apply `migrations/035-create-tool-execution-metrics.sql`; this is needed only for metrics.
+2. Heartbeats flow wherever `ENABLE_BIT_LIFECYCLE_EVENTS=true` and `ENABLE_LIFECYCLE_TOOL_DISCOVERY=true`. Observe `lastHeartbeatAt` in `bit_registry` for a few intervals.
+3. `ENABLE_TOOL_HEARTBEAT_MONITOR=true`. Verify zero `bit_degraded` over a healthy window, then `docker kill` one Bit and expect degradation within 150 s.
+4. `ENABLE_TOOL_STATUS_ENFORCEMENT=true`, `ENABLE_TOOL_LIFECYCLE_EVENTS=true`, `ENABLE_TOOL_EXECUTION_METRICS=true`, in any order.
+
+**Rollback**: set the affected flags to `false` and redeploy. Turn the **monitor off before** turning `ENABLE_BIT_LIFECYCLE_EVENTS` off on Bits: Bits that stop heartbeating while the monitor runs are degraded. Degraded tools still execute; they return to `active` on their Bit's next heartbeat or restart. To reset them immediately:
+
+```sql
+UPDATE platform_tool_registry
+   SET data = data || jsonb_build_object('status', 'active',
+         'lifecycle', COALESCE(data->'lifecycle', '{}'::jsonb) - 'degradedBy' - 'degradedAt' - 'degradedReason'),
+       updated_at = NOW()
+ WHERE data->>'status' = 'degraded' AND data#>>'{lifecycle,degradedBy}' = 'heartbeat.timeout';
+UPDATE bit_registry SET data = data || '{"status":"active"}'::jsonb, updated_at = NOW() WHERE data->>'status' = 'degraded';
+```
+
+Migration 035's tables are inert when metrics are off. They can stay, or be dropped (see the migration header).
+
+### Known Limitations (Sprint 71)
+
+- **Message volume**: about 2 heartbeats per Bit per minute. A JetStream stream that captures all subjects with no `max_age` retains them indefinitely (staging: about 55k messages/day). Set stream retention, or raise `BIT_HEARTBEAT_INTERVAL_MS`.
+- **Single replica**: per-Bit serialization (`runExclusive`) is per process, as in Sprint 70. The "strictly newer instance" rule assumes one live instance per Bit.
+- **Clock skew**: liveness uses each Bit's event time, clamped to the orchestrator's clock, so hosts must be NTP-synced. `lastHeartbeatReceivedAt` helps diagnose lag and skew.
+- **Stale ranking inputs**: `tool_metrics_aggregates.current` is only as fresh as the last recomputation. Idle tools keep their last window until read. `tool.metrics` refreshes the tools it returns.
+- **No consumers yet**: llm-bot consumes neither tool events nor `tools/list_changed`, so it sees degraded or deprecated tools until reconnect, and execution reports their state.
+- **No schema-change detection**: re-discovery doesn't persist schema or description changes, so no `updated` events are sent for them.
+- **Fixed limit (unchanged)**: domain tool ids (`mcp:<name>`) are not Bit-qualified. If two Bits expose the same name, the first registrant owns it.
 
 ---
 

@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-71-ygjyxw-backlog
-  updated_at: 2026-12-02T17:42:42Z
+  updated_at: 2026-12-02T17:50:23Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -613,7 +613,7 @@ items:
   - id: BL-014
     title: Documentation - heartbeat, status state machine, execution behavior, tool events, metrics
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "2-3"
@@ -624,8 +624,12 @@ items:
       - documentation/guides/tool-orchestrator.md - heartbeat configuration table, tool status state machine diagram (active/degraded/deprecated/disabled, triggers, markers), execution behavior table per status, tool event emission map, metrics schema and query guide (including tool.metrics if BL-012 is done), Sprint 71 flags, rollback (including the degraded-reset SQL); the Sprint 70 "Known Limitations (Sprint 71 follow-ups)" section updated
       - planning/sprint-71-ygjyxw/README.md - deliverables, flags, deviations D1-D10, testing, rollback, follow-ups
       - Links resolve (relative paths checked by validate_deliverable.sh)
-    evidence: []
-    updated_at: 2026-12-02T16:54:50Z
+    evidence:
+      - "documentation/guides/tool-orchestrator.md: new section 'Tool Reliability: Heartbeats, Degradation, Status Enforcement, Events, Metrics' + TOC, Key Features, What clients see, Data table, Sprint 70 limitations updated"
+      - "planning/sprint-71-ygjyxw/README.md: deliverables + commits, flags, D1-D10 and implementation refinements, testing, rollback, follow-ups"
+      - "Rollback SQL validated on staging with EXPLAIN in a read-only session (plans; 0 rows would change)"
+      - "check-doc-links.js: 32 links checked, 0 Sprint 71 links broken; 5 pre-existing broken links (present at 53b1966d) allow-listed; README -> validate_deliverable.sh resolves once BL-015 creates it (re-verified there)"
+    updated_at: 2026-12-02T17:45:54Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -637,11 +641,21 @@ items:
         to: todo
         reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
         turn_id: REQ-003
+      - at: 2026-12-02T17:42:47Z
+        from: todo
+        to: in-progress
+        reason: "Starting documentation"
+        turn_id: REQ-016
+      - at: 2026-12-02T17:45:54Z
+        from: in-progress
+        to: done
+        reason: "Guide section (flags/settings, heartbeats, liveness/degradation/recovery, state machine, execution table, event map, metrics + query guide, log keys, enable/rollback with verified reset SQL, limitations) and sprint README written; links checked"
+        turn_id: REQ-016
 
   - id: BL-015
     title: validate_deliverable.sh for Sprint 71
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "1-2"
@@ -653,8 +667,12 @@ items:
       - Exits non-zero on any failure; prints a pass/fail/warn summary
       - Documents that the start-runtime and deploy-dry-run steps are replaced by the staging E2E (bit deploy --dry-run is not side-effect-free on remote contexts)
       - Passes at the head commit before BL-016
-    evidence: []
-    updated_at: 2026-12-02T16:54:50Z
+    evidence:
+      - "planning/sprint-71-ygjyxw/validate_deliverable.sh: deps check (--install runs npm ci), artifacts, contract checks (topic constants, guards, 5 topics in architecture.yaml + catalog, 4 flags default false, flags/settings not required env keys, ajv schema compile, migration 035, backlog statuses + evidence), doc links, build, brat config validate, ESLint on 37 changed TS files, targeted suites, full jest; agent-dev residue warnings"
+      - "Full run at d7a4d53c + docs: Passed 47, Failed 0, Warnings 0, exit 0; git status unchanged before/after (no residue)"
+      - "Negative test: SPRINT_BASE=HEAD -> 'no TypeScript changes found', exit 1"
+      - "Runtime/deploy dry-run steps documented as replaced by staging E2E (BL-016); bash 3.2 compatibility fixed (mapfile) and ERR trap added after a silent skip was caught"
+    updated_at: 2026-12-02T17:50:23Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -666,6 +684,16 @@ items:
         to: todo
         reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
         turn_id: REQ-003
+      - at: 2026-12-02T17:46:02Z
+        from: todo
+        to: in-progress
+        reason: "Starting validate_deliverable.sh"
+        turn_id: REQ-016
+      - at: 2026-12-02T17:50:23Z
+        from: in-progress
+        to: done
+        reason: "validate_deliverable.sh written; full run passes (47/0/0 incl. full jest); negative test fails as expected"
+        turn_id: REQ-016
 
   - id: BL-016
     title: Staging end-to-end validation

@@ -1,0 +1,104 @@
+# Sprint 71: Tool Lifecycle Reliability: Heartbeat & Graceful Degradation
+
+**What**: Sprint 71 extends lifecycle handling to Bits that fail without warning, and to tool execution:
+- Bits publish `internal.bit.heartbeat.v1`.
+- tool-orchestrator degrades Bits that go silent (and their active tools), and restores them when they return. It also heals lost `started` events from heartbeats.
+- `ToolGateway.execute` enforces tool status, failing fast with LLM-readable errors.
+- Every tool status change is published as `internal.tool.{registered,updated,deprecated,removed}.v1`.
+- Every execution is recorded for per-tool error rates, latency percentiles and error breakdowns (`tool.metrics`).
+
+**How**: Six feature flags, all default `false`; four are new. Each can be enabled or rolled back on its own.
+
+**Status**: Implementation complete (BL-001 to BL-013). Documentation and validation are BL-014/BL-015; staging E2E (BL-016) needs human confirmation of the deploy plan.
+
+**Reference**: [Tool Orchestrator Guide → Tool Reliability](../../documentation/guides/tool-orchestrator.md#tool-reliability-heartbeats-degradation-status-enforcement-events-metrics) · [Topic Catalog → Tool Lifecycle Topics](../../documentation/reference/topic-catalog.md#tool-lifecycle-topics) · [Execution plan](execution-plan.md) · [Backlog](backlog.yaml) · [Request log](request-log.md) · Architecture: `planning/sprint-69-jgzfwu/technical-architecture.md`
+
+## Deliverables
+
+| Backlog | Deliverable | Key files | Commit |
+|---|---|---|---|
+| BL-001 | Staging read-only baseline; worktree overlay copy | `request-log.md` REQ-004 | (no code) |
+| BL-002 | Heartbeat fields, tool event types, guards, schemas, topics, catalog | `src/types/events.ts`, `documentation/schemas/tool-lifecycle-event.v1.json`, `architecture.yaml`, `topic-catalog.md` | `3dd9596a` |
+| BL-003 | Four flags; validated optional numeric settings | `src/common/feature-flags.manifest.json`, `src/common/tool-lifecycle-config.ts` | `3dd9596a` |
+| BL-004 | `degraded` status, status policy, serving rule, complete lifecycle objects | `modules/lifecycle/tool-status-policy.ts` | `138c4275` |
+| BL-005 | Bit heartbeat publishing | `src/common/base-server.ts` | `81b5d96e` |
+| BL-006 | Heartbeat handler (one write per beat), recovery, transition hook | `modules/lifecycle/bit-lifecycle-coordinator.ts` | `918ad732` |
+| BL-007 | Heartbeat timeout monitor | `modules/lifecycle/heartbeat-monitor.ts` | `960a88ef` |
+| BL-008 | Execution status gate, `ToolUnavailableError`, cache invalidation, REST 503 | `modules/gateway/tool-gateway.ts`, `tool-unavailable-error.ts` | `d78c24e1` |
+| BL-009 | `ToolEventPublisher`, emission map, registry removal observer | `modules/registry/tool-event-publisher.ts`, `tool-registry.ts` | `16dec761` |
+| BL-010 | Metrics tracker, error categorizer, migration 035 | `modules/metrics/*`, `migrations/035-create-tool-execution-metrics.sql` | `b7594fcc` |
+| BL-011 | One metric per `execute` outcome | `modules/gateway/tool-gateway.ts` | `d5b9fa46` |
+| BL-012 (P2) | `tool.metrics` read tool | `tool-orchestrator-service.ts`, `modules/metrics/metrics-query.ts` | `7baed2d2` |
+| BL-013 (P2) | Heartbeat-driven self-healing (`instanceStartedAt`) | coordinator, `events.ts`, `base-server.ts` | `d7a4d53c` |
+
+## Feature Flags
+
+| Env var | Manifest key | Default | Where |
+|---|---|---|---|
+| `ENABLE_BIT_LIFECYCLE_EVENTS` (Sprint 70) | `bit.lifecycle.events.enabled` | `false` | Bits: now also heartbeats |
+| `ENABLE_LIFECYCLE_TOOL_DISCOVERY` (Sprint 70) | `tool.lifecycle.discovery.enabled` | `false` | tool-orchestrator: now also records heartbeats |
+| `ENABLE_TOOL_HEARTBEAT_MONITOR` | `tool.heartbeat.monitor.enabled` | `false` | tool-orchestrator |
+| `ENABLE_TOOL_STATUS_ENFORCEMENT` | `tool.status.enforcement.enabled` | `false` | tool-orchestrator |
+| `ENABLE_TOOL_LIFECYCLE_EVENTS` | `tool.lifecycle.events.enabled` | `false` | tool-orchestrator |
+| `ENABLE_TOOL_EXECUTION_METRICS` | `tool.execution.metrics.enabled` | `false` | tool-orchestrator (needs migration 035) |
+
+Optional settings: `BIT_HEARTBEAT_INTERVAL_MS` (30000; 0 = off), `BIT_HEARTBEAT_TIMEOUT_MS` (90000), `HEARTBEAT_CHECK_INTERVAL_MS` (60000), `TOOL_METRICS_AGGREGATE_INTERVAL_MS` (60000), `TOOL_METRICS_RETENTION_DAYS` (30). None of the flags or settings is listed under `env:` in `architecture.yaml`, because listed keys are required; a source-guard test enforces this.
+
+## Design Decisions and Deviations
+
+### Approved decisions D1–D10 (REQ-003)
+
+| Ref | Decision |
+|---|---|
+| D1 | `degraded` added to `ToolStatus`. The TA's `inactive` is `disabled`, and its `removed` is a deleted row. Degraded tools stay served. |
+| D2 | Liveness is per Bit (`bit_registry`), one write per heartbeat. No per-tool `lastSeenAt`. |
+| D3 | Heartbeat timer in `publishLifecycleStarted()`, cleared before `stopped`; `heartbeatIntervalMs` advertised. |
+| D4 | Separate monitor flag; per-Bit timeout `max(90 s, 3 × interval)`; startup grace; no overlap. |
+| D5 | Recovery restores exactly the heartbeat-degraded tools; ignore rules for self, stale, stopped and out-of-order heartbeats. |
+| D6 | Status gate in `ToolGateway.execute`: `degraded` warns; Bit-stopped, other deprecations and `disabled` fail fast with no MCP call; results are never rewritten; cache invalidation. |
+| D7 | Tool events after the write, fail-open. A heartbeat timeout publishes `tool.updated.v1`, not `tool.deprecated.v1`. |
+| D8 | Metrics in migration 035; fire-and-forget; dirty-set aggregation; `errorRate = (error + unavailable) / (success + error + unavailable)`. |
+| D9 | `tool.metrics` read tool. |
+| D10 | Four default-off flags via env overlays; optional numeric settings. |
+
+### Recorded during implementation (refinements within approved scope)
+
+| Ref | Change | Why | Turn |
+|---|---|---|---|
+| Heartbeat correlationId | `bit-<bit>-<instance>-heartbeat-<seq>`, unique per beat | Redis idempotency (on in staging and local, TTL 300 s) keys on topic + correlationId; a stable id would drop heartbeats and degrade every live Bit | REQ-005 |
+| Tool event `source.type` | Registry `ToolSource` (`mcp`/`internal`/`composition`), not `bit`/`external-mcp` | The orchestrator can't tell a Bit from an external MCP server at row creation | REQ-005 |
+| Stop while degraded | `bit.stopped` also deprecates heartbeat-degraded tools | A Bit that stopped should fail fast, not warn and execute | REQ-006, REQ-008 |
+| Per-Bit startup grace | The grace is each Bit's own timeout, not one global value | Bits with longer intervals would otherwise be evaluated too early | REQ-009 |
+| Latency statistics | Over executions that ran (success and error) | 0 ms fail-fast refusals and denials would skew percentiles | REQ-012 |
+| `denied` outcome | Also covers an unknown `modelId` | Rejected before execution; says nothing about the tool's reliability | REQ-013 |
+| Heartbeat `mcpAuth` | Added (additive) | A promoted heartbeat must create a server record with the auth reference | REQ-015 |
+| REST 503 | `ToolUnavailableError` → 503 with `code`/`toolStatus` | Otherwise 500 (the message matched neither heuristic) | REQ-010 |
+| Adjacent fixes | 60 s cache-refresh interval stored and cleared; `tool.update_config` invalidates the gateway cache | Timer leak; 5-minute config lag | REQ-009, REQ-010 |
+| Test fixture | Fake store mirrors Postgres comparisons, text `orderBy`, and truthy-only `LIMIT` | Tests must not pass against semantics production lacks | REQ-008, REQ-012 |
+
+## Testing
+
+| Layer | Location | Coverage |
+|---|---|---|
+| Contracts | `src/types/__tests__/tool-lifecycle-events.test.ts` | Guards + ajv validation against both JSON schemas |
+| Flags/config | `src/common/__tests__/feature-flags-sprint71.test.ts` | Defaults, the architecture.yaml source guard, numeric parsing |
+| Heartbeats | `src/common/__tests__/base-server-heartbeat.test.ts` | Interval, payload, ordering with `stopped`, fail-open, no pile-up, api-gateway path |
+| Status policy | `modules/lifecycle/__tests__/tool-status-policy.test.ts` | Transitions, execution policy, serving, complete lifecycle objects |
+| Coordinator | `bit-lifecycle-coordinator-heartbeat.test.ts`, `-self-healing.test.ts`, `heartbeat-monitor.test.ts` | One write per beat, ignore rules, recovery, monitor formula and grace, races in both orders, promotion |
+| Gateway | `tool-gateway-status-gate.test.ts`, `tool-gateway-metrics.test.ts` | Each status, no MCP call on fail-fast, cache invalidation, each metrics outcome, fire-and-forget, end-to-end 40/10 → 0.2 |
+| Events | `modules/registry/__tests__/tool-event-publisher.test.ts`, `tool-registry-removal.test.ts` | Emission map, after-write ordering, one event per tool, fail-open, schema validity |
+| Metrics | `modules/metrics/__tests__/*` | Categorizer table, aggregate math, throttling, retention paging, `tool.metrics` |
+| Sprint gate | [`validate_deliverable.sh`](validate_deliverable.sh) | Build, lint, config, contract checks, targeted and full Jest |
+| End-to-end | Staging (BL-016) | Execution plan §8 scenarios 1–9 |
+
+## Rollback
+
+Set the affected flags to `false` and redeploy. Turn `ENABLE_TOOL_HEARTBEAT_MONITOR` off **before** turning `ENABLE_BIT_LIFECYCLE_EVENTS` off; otherwise silent Bits are degraded. Degraded tools still execute and recover on their Bit's next heartbeat or restart. The guide has a one-statement SQL reset under [Enable / Roll Back (Sprint 71)](../../documentation/guides/tool-orchestrator.md#enable--roll-back-sprint-71). Migration 035 is additive and inert while metrics are off.
+
+## Follow-ups (candidates, not committed)
+
+- JetStream stream retention on staging: `max_age` is unbounded, and heartbeats add about 55k messages/day (REQ-004; human decision before BL-016).
+- llm-bot consuming `internal.tool.*.v1` or `tools/list_changed` (Sprint 70 FOLLOW-010).
+- Schema and description change detection on re-discovery, which would add `tool.updated.v1` for schema changes.
+- HealthUpdater using `tool_metrics_aggregates` instead of Loki.
+- Multi-replica tool-orchestrator: per-Bit serialization is per process.

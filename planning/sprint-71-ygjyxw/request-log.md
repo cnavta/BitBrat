@@ -443,7 +443,7 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 ---
 
 ## REQ-015 – BL-013 heartbeat-driven self-healing (P2)
-**Timestamp**: 2026-12-02T17:40:02Z – 2026-12-02T17:43:40Z
+**Timestamp**: 2026-12-02T17:40:02Z – 2026-12-02T17:42:42Z
 **Context**: Approved scope (REQ-003: P2 items kept), execution plan §3 self-healing note.
 
 **Changes**:
@@ -467,3 +467,47 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 **Validation**: `npx tsc --noEmit` clean; ESLint clean. `jest src/apps/tool-orchestrator-service src/common`: 1314 passed, 37 skipped, 0 failed. `jest src/types`: 54 passed.
 
 **Backlog**: BL-013 `todo → in-progress → done`. All implementation items (BL-001 to BL-013) are now done. Next: BL-014 documentation.
+
+---
+
+## REQ-016 – BL-014 documentation and BL-015 validation script
+**Timestamp**: 2026-12-02T17:42:47Z – 2026-12-02T17:50:23Z
+**Context**: Approved scope (REQ-003). Committed together per execution plan §6.
+
+**BL-014 (documentation)**:
+- New section in `documentation/guides/tool-orchestrator.md`: "Tool Reliability: Heartbeats, Degradation, Status Enforcement, Events, Metrics". It covers:
+  - flags and settings tables
+  - Bit-side heartbeat behavior
+  - the heartbeat outcome table, the monitor and recovery
+  - the status state machine (mermaid diagram plus table)
+  - execution behavior per status, with enforcement on and off
+  - the tool event emission map
+  - the metrics schema, formula and query guide (`tool.metrics` examples, read-only SQL, the text-ordering caveat)
+  - log keys, the enable order, and rollback, including the monitor-before-lifecycle-flag order and the degraded-reset SQL
+  - Sprint 71 known limitations
+- Also updated: TOC, Key Features, "What clients see" (degraded is served), the Data table (new fields and the metrics collections), and the Sprint 70 limitations (crash detection is now addressed).
+- The rollback SQL was validated on staging with `EXPLAIN` in a read-only session. It planned with the status index; 0 rows would change; nothing was executed.
+- `planning/sprint-71-ygjyxw/README.md`: deliverables with commits, flags, D1–D10, the refinements recorded during implementation (with turn references), testing, rollback, follow-ups.
+- `planning/sprint-71-ygjyxw/check-doc-links.js`: a relative link and GitHub-anchor checker.
+  - 32 links checked; every Sprint 71 link resolves.
+  - **5 links were already broken at the base commit `53b1966d`** (4 in the guide's Related Documentation, 1 in the catalog). This was verified by running the checker on the base versions. They are allow-listed as `KNOWN` warnings, not fixed (out of scope).
+
+**BL-015 (validation)**: `planning/sprint-71-ygjyxw/validate_deliverable.sh`
+- Checks:
+  - dependencies (`--install` runs `npm ci`; otherwise it verifies `node_modules` isn't older than the lockfile)
+  - artifacts
+  - contracts: 5 topic constants and 2 guards; 5 topics in `architecture.yaml` and the catalog; 4 flags present and default false; flags and settings not required env keys; both schemas compiled with ajv; migration 035 idempotent; backlog statuses valid, with evidence on `done` items
+  - doc links, build, `brat config validate`
+  - ESLint on **every TS file changed since the base** (37)
+  - targeted Sprint 71 suites and the full `npx jest`
+  - warnings for agent-dev e2e residue
+- It documents that the runtime and deploy-dry-run steps are replaced by the staging E2E, because `--dry-run` is not side-effect-free on remote contexts.
+- **Defect caught in the script itself**: macOS ships bash 3.2, which has no `mapfile`. The first quick run printed `mapfile: command not found` and still reported PASSED, because the ESLint step was silently skipped. Fixed with a bash 3.2-compatible read loop, plus an `ERR` trap so unexpected errors count as failures. Rerun: ESLint ran on 37 files and passed.
+- **Negative test**: `SPRINT_BASE=HEAD` gives "no TypeScript changes found", **exit 1**.
+- **Full run** (at `d7a4d53c` plus these docs): **Passed 47, Failed 0, Warnings 0, exit 0**, including the full `npx jest`. `git status` was identical before and after, so there was no agent-dev residue this time. The script keeps per-step logs only on failure, so suite and test counts for the full run weren't captured.
+
+**BL-016 preparation (read-only)**:
+- `gcloud auth print-access-token` **fails**: "Reauthentication failed. cannot prompt during non-interactive execution." The staging pre-deploy hook needs it, so the human must run `gcloud auth login` interactively before any staging deploy.
+- Staging `LOG_LEVEL` is `debug` (`env/staging/global.yaml`), so the `bit_lifecycle.heartbeat_recorded` duration logs for the p95 measurement reach Loki without a runtime change.
+
+**Backlog**: BL-014 `todo → in-progress → done`; BL-015 `todo → in-progress → done`.
