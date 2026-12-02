@@ -172,3 +172,23 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 **Validation**: `npx tsc --noEmit` clean; ESLint clean on the changed files. `jest src/apps/tool-orchestrator-service`: 333 passed, 15 skipped, 0 failed, including the unchanged HealthUpdater/observer suites.
 
 **Backlog**: BL-004 `todo → in-progress → done`.
+
+---
+
+## REQ-007 – BL-005 Bit heartbeat publishing
+**Timestamp**: 2026-12-02T17:07:45Z – 2026-12-02T17:11:28Z
+**Context**: Approved scope (REQ-003), D3, plus the REQ-005 correlationId finding.
+
+**Changes** (`src/common/base-server.ts`):
+- `publishLifecycleStarted()` resolves `heartbeatIntervalMs` before building `started`. It is 0 when the flag is off or `BIT_HEARTBEAT_INTERVAL_MS=0`, and is read through `readNumericSetting`. `started` advertises `heartbeatIntervalMs` only when heartbeats are on.
+- `publishLifecycleStarted()` then starts a single `unref()`'d `setInterval`. It is idempotent, and it starts **even when publishing `started` failed**, so heartbeats can still reveal the Bit (the basis for BL-013). Because the timer lives in `publishLifecycleStarted()`, Bits that override `start()` (api-gateway) get heartbeats too.
+- Ticks are skipped while the previous heartbeat is still publishing (no pile-up on a stalled bus) and after shutdown begins.
+- `close()` makes stopping heartbeats its **first** step: it clears the timer and awaits any in-flight publish, bounded by `BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS`, before `stopped` is published. So no heartbeat from a process is published after its `stopped`.
+- Heartbeat payload: base fields, `correlationId` `bit-<bit>-<instance>-heartbeat-<seq>`, `heartbeatIntervalMs`, and `metadata{uptime, health, toolCount}`. `health` comes from the `readinessCheck` that drives `/readyz`, which is now kept on the instance: `healthy` if it passes or is absent, `degraded` if it returns false, `unhealthy` if it throws or takes longer than the publish timeout.
+- Logging: successful heartbeats log at debug. Failures log at warn on the first failure of a streak and on every 10th, at debug otherwise, and `bit_lifecycle.heartbeat_recovered` is logged at info. `started`/`stopped` logging is unchanged.
+
+**Tests**: new `src/common/__tests__/base-server-heartbeat.test.ts`, 19 tests with fake timers on the Sprint 70 bus-mock pattern. The first run of the pile-up test hung in cleanup because `close()` correctly waited for a deliberately stuck publish. The test now closes while advancing time, which also proves `close()` is bounded by the publish timeout. A timing comment in that test was corrected too: the stuck publish starts at the first tick, t=1 s.
+
+**Validation**: `npx tsc --noEmit` clean; ESLint clean. `jest src/common`: 51 suites passed (809 tests, 22 skipped), including the Sprint 70 lifecycle suite, the start-override source guard and the on-message ack guard.
+
+**Backlog**: BL-005 `todo → in-progress → done`.

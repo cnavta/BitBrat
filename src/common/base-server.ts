@@ -43,12 +43,16 @@ import {
   INTERNAL_MCP_REGISTRATION_V1,
   INTERNAL_BIT_STARTED_V1,
   INTERNAL_BIT_STOPPED_V1,
+  INTERNAL_BIT_HEARTBEAT_V1,
   type BitCategory,
+  type BitHeartbeatEventV1,
+  type BitHeartbeatHealth,
   type BitLifecycleEventV1,
   type BitStartedEventV1,
   type BitStoppedEventV1,
 } from '../types/events';
 import { FF_BIT_LIFECYCLE_EVENTS } from './feature-flags';
+import { BIT_HEARTBEAT_INTERVAL_MS, readNumericSetting } from './tool-lifecycle-config';
 import { randomUUID } from 'crypto';
 import { collectProfiles, enforceProfileContract } from './profiles/registry';
 import type { ContextBinding, ContextPack, ContextProvider } from './context/types';
@@ -113,6 +117,15 @@ export class Bit {
   private readonly lifecycleInstanceId: string = randomUUID();
   private lifecycleStartedAt?: number;
   private lifecycleStartedPublished = false;
+  // Sprint 71 (BL-005): periodic internal.bit.heartbeat.v1 (execution-plan D3). Interval resolved once in
+  // publishLifecycleStarted(); 0 means heartbeats are off (flag off or BIT_HEARTBEAT_INTERVAL_MS=0).
+  private heartbeatIntervalMs = 0;
+  private heartbeatTimer?: NodeJS.Timeout;
+  private heartbeatSeq = 0;
+  private heartbeatInFlight?: Promise<void>;
+  private heartbeatConsecutiveFailures = 0;
+  /** Kept so heartbeats can report the same readiness /readyz reports. */
+  private readonly readinessCheckFn?: () => boolean | Promise<boolean>;
   private readonly unsubscribers: UnsubscribeFn[] = [];
   // Bit model (sprint-324, Phase 2): lifecycle hooks capability profiles can register into. Startup
   // hooks run at the very start of start() (before the HTTP listener binds, preserving the historical
@@ -189,6 +202,7 @@ export class Bit {
       process.once('exit', shutdownOnExit as any);
     }
 
+    this.readinessCheckFn = opts.readinessCheck;
     this.registerHealth(opts.healthPaths, opts.readinessCheck);
 
     if (typeof opts.setup === 'function') {
@@ -331,8 +345,79 @@ export class Bit {
    */
   protected async publishLifecycleStarted(): Promise<void> {
     this.lifecycleStartedAt = Date.now();
+    // Sprint 71: resolved before `started` is built so it can advertise heartbeatIntervalMs.
+    if (!this.heartbeatTimer) this.heartbeatIntervalMs = this.resolveHeartbeatIntervalMs();
     if (!this.lifecycleStartedPublished) {
       this.lifecycleStartedPublished = await this.publishBitLifecycleEvent('started');
+    }
+    // Started here (not in start()) so Bits that override start() get heartbeats too (Sprint 70
+    // LEARN-001). Runs even if `started` failed to publish: heartbeats are how tool-orchestrator can
+    // still notice the Bit (BL-013 self-healing).
+    this.startHeartbeat();
+  }
+
+  /** Heartbeat period in ms, or 0 when heartbeats are off (flag off or BIT_HEARTBEAT_INTERVAL_MS=0). */
+  private resolveHeartbeatIntervalMs(): number {
+    if (!features.enabled(FF_BIT_LIFECYCLE_EVENTS)) return 0;
+    return readNumericSetting(BIT_HEARTBEAT_INTERVAL_MS, process.env, this.logger);
+  }
+
+  /** Sprint 71 (BL-005): start the heartbeat timer once per process (no-op when off or shutting down). */
+  private startHeartbeat(): void {
+    if (this.heartbeatTimer || this.shutdownBound || this.heartbeatIntervalMs <= 0) return;
+    this.heartbeatTimer = setInterval(() => this.beat(), this.heartbeatIntervalMs);
+    // Never keep the process alive just to heartbeat.
+    this.heartbeatTimer.unref?.();
+    this.logger.info('bit_lifecycle.heartbeat_started', {
+      intervalMs: this.heartbeatIntervalMs,
+      instanceId: this.lifecycleInstanceId,
+    });
+  }
+
+  /**
+   * One heartbeat tick. Skipped while the previous publish is still in flight (a stalled bus must not
+   * pile up publishes) and once shutdown began. Never throws: publishBitLifecycleEvent is fail-open.
+   */
+  private beat(): void {
+    if (this.heartbeatInFlight || this.shutdownBound) return;
+    this.heartbeatInFlight = this.publishBitLifecycleEvent('heartbeat')
+      .then(() => undefined, () => undefined)
+      .finally(() => { this.heartbeatInFlight = undefined; });
+  }
+
+  /**
+   * Stop heartbeating and wait for an in-flight heartbeat to settle (bounded by the publish timeout),
+   * so no heartbeat from this process can be published after `stopped`.
+   */
+  private async stopHeartbeat(): Promise<void> {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = undefined;
+    }
+    if (this.heartbeatInFlight) await this.heartbeatInFlight;
+  }
+
+  /**
+   * Liveness self-assessment for heartbeats, from the same readinessCheck that drives /readyz:
+   * healthy when it passes or is absent, degraded when it returns false, unhealthy when it throws or
+   * does not answer within the lifecycle publish timeout.
+   */
+  private async computeHeartbeatHealth(timeoutMs: number): Promise<BitHeartbeatHealth> {
+    const check = this.readinessCheckFn;
+    if (typeof check !== 'function') return 'healthy';
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const ok = await Promise.race([
+        Promise.resolve().then(() => check()),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('readiness check timed out')), timeoutMs);
+        }),
+      ]);
+      return ok ? 'healthy' : 'degraded';
+    } catch {
+      return 'unhealthy';
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -344,6 +429,10 @@ export class Bit {
     if (this.shutdownBound) return; // idempotent
     this.shutdownBound = true;
     this.logger.info('base_server.shutdown.start', { reason });
+
+    // Sprint 71 (BL-005): stop heartbeats before anything else, and before `stopped` is published, so
+    // tool-orchestrator never receives a heartbeat from this instance after its stop.
+    await this.stopHeartbeat();
 
     // Sprint 70 (BL-003): announce shutdown FIRST, while the message bus is still available
     // (shutdown hooks and resource teardown follow). Only paired with a published 'started' so a Bit
@@ -2029,21 +2118,27 @@ export class Bit {
   }
 
   /**
-   * Sprint 70 (BL-003): publish a Bit lifecycle event (internal.bit.started.v1 / internal.bit.stopped.v1).
+   * Publish a Bit lifecycle event: internal.bit.started.v1 / internal.bit.stopped.v1 (Sprint 70, BL-003)
+   * and internal.bit.heartbeat.v1 (Sprint 71, BL-005).
    *
    * - Gated by feature flag `bit.lifecycle.events.enabled` (ENABLE_BIT_LIFECYCLE_EVENTS, default false).
-   * - Fail-open: errors and timeouts are logged at warn and never thrown; startup/shutdown continue.
+   * - Fail-open: errors and timeouts are logged and never thrown; startup/shutdown/heartbeats continue.
    * - Bounded by BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS (default 3000) so a stalled bus cannot hang close().
+   * - Heartbeats log success at debug; failures warn on the first of a streak and every 10th after.
    *
    * @returns true when the event was published, false when skipped or failed.
    */
   private async publishBitLifecycleEvent(
-    eventType: 'started' | 'stopped',
+    eventType: 'started' | 'stopped' | 'heartbeat',
     metadata?: BitStoppedEventV1['metadata']
   ): Promise<boolean> {
     if (!features.enabled(FF_BIT_LIFECYCLE_EVENTS)) return false;
 
-    const topic = eventType === 'started' ? INTERNAL_BIT_STARTED_V1 : INTERNAL_BIT_STOPPED_V1;
+    const topic = eventType === 'started'
+      ? INTERNAL_BIT_STARTED_V1
+      : eventType === 'stopped' ? INTERNAL_BIT_STOPPED_V1 : INTERNAL_BIT_HEARTBEAT_V1;
+    const timeoutMs = Number(process.env.BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS) || 3000;
+    const isHeartbeat = eventType === 'heartbeat';
     try {
       const port = Number((this.getApp().locals as any).port ?? 3000);
       const mcpEnabled = this.isMcpEnabled();
@@ -2058,7 +2153,11 @@ export class Bit {
       const base: BitLifecycleEventV1 = {
         v: '1',
         eventType,
-        correlationId: `bit-${this.serviceName}-${this.lifecycleInstanceId}-${eventType}`,
+        // Heartbeats need a unique id: Redis idempotency keys on topic + correlationId and would drop
+        // every repeat for its TTL (see BitLifecycleEventV1.correlationId).
+        correlationId: isHeartbeat
+          ? `bit-${this.serviceName}-${this.lifecycleInstanceId}-heartbeat-${++this.heartbeatSeq}`
+          : `bit-${this.serviceName}-${this.lifecycleInstanceId}-${eventType}`,
         instanceId: this.lifecycleInstanceId,
         bitName: this.serviceName,
         bitCategory,
@@ -2071,29 +2170,44 @@ export class Bit {
         timestamp: new Date().toISOString(),
       };
 
-      const event: BitStartedEventV1 | BitStoppedEventV1 = eventType === 'started'
-        ? {
-            ...base,
-            eventType: 'started',
-            // Same condition publishRegistration uses for its Authorization reference; never the value.
-            ...(mcpEnabled && process.env.MCP_AUTH_TOKEN && { mcpAuth: 'bearer' as const }),
-            ...(mcpEnabled && {
-              mcpCapabilities: {
-                tools: this.registeredTools.size,
-                resources: this.registeredResources.size,
-                prompts: this.registeredPrompts.size,
-              },
-            }),
-          }
-        : {
-            ...base,
-            eventType: 'stopped',
-            metadata: metadata ?? { reason: 'manual', graceful: true },
-          };
+      let event: BitStartedEventV1 | BitStoppedEventV1 | BitHeartbeatEventV1;
+      if (eventType === 'started') {
+        event = {
+          ...base,
+          eventType: 'started',
+          // Sprint 71: lets tool-orchestrator monitor this Bit and size its timeout (absent = not monitored).
+          ...(this.heartbeatIntervalMs > 0 && { heartbeatIntervalMs: this.heartbeatIntervalMs }),
+          // Same condition publishRegistration uses for its Authorization reference; never the value.
+          ...(mcpEnabled && process.env.MCP_AUTH_TOKEN && { mcpAuth: 'bearer' as const }),
+          ...(mcpEnabled && {
+            mcpCapabilities: {
+              tools: this.registeredTools.size,
+              resources: this.registeredResources.size,
+              prompts: this.registeredPrompts.size,
+            },
+          }),
+        };
+      } else if (eventType === 'stopped') {
+        event = {
+          ...base,
+          eventType: 'stopped',
+          metadata: metadata ?? { reason: 'manual', graceful: true },
+        };
+      } else {
+        event = {
+          ...base,
+          eventType: 'heartbeat',
+          heartbeatIntervalMs: this.heartbeatIntervalMs,
+          metadata: {
+            uptime: this.lifecycleStartedAt !== undefined ? Date.now() - this.lifecycleStartedAt : 0,
+            health: await this.computeHeartbeatHealth(timeoutMs),
+            toolCount: mcpEnabled ? this.registeredTools.size : 0,
+          },
+        };
+      }
 
       const prefix = this.config.busPrefix || '';
       const pub = createMessagePublisher(`${prefix}${topic}`);
-      const timeoutMs = Number(process.env.BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS) || 3000;
       let timer: NodeJS.Timeout | undefined;
       try {
         await Promise.race([
@@ -2106,21 +2220,44 @@ export class Bit {
         if (timer) clearTimeout(timer);
       }
 
-      this.getLogger().info('bit_lifecycle.event_published', {
+      const logCtx = {
         eventType,
         topic,
         instanceId: this.lifecycleInstanceId,
         correlationId: event.correlationId,
         mcpEndpoint: event.mcpEndpoint,
-      });
+      };
+      if (isHeartbeat) {
+        if (this.heartbeatConsecutiveFailures > 0) {
+          this.getLogger().info('bit_lifecycle.heartbeat_recovered', {
+            ...logCtx, failedHeartbeats: this.heartbeatConsecutiveFailures,
+          });
+        }
+        this.heartbeatConsecutiveFailures = 0;
+        this.getLogger().debug('bit_lifecycle.event_published', {
+          ...logCtx, health: (event as BitHeartbeatEventV1).metadata.health,
+        });
+      } else {
+        this.getLogger().info('bit_lifecycle.event_published', logCtx);
+      }
       return true;
     } catch (err: any) {
-      this.getLogger().warn('bit_lifecycle.event_publish_failed', {
+      const failCtx = {
         eventType,
         topic,
         instanceId: this.lifecycleInstanceId,
         error: err?.message || String(err),
-      });
+      };
+      if (isHeartbeat) {
+        const n = ++this.heartbeatConsecutiveFailures;
+        if (n === 1 || n % 10 === 0) {
+          this.getLogger().warn('bit_lifecycle.event_publish_failed', { ...failCtx, consecutiveFailures: n });
+        } else {
+          this.getLogger().debug('bit_lifecycle.event_publish_failed', { ...failCtx, consecutiveFailures: n });
+        }
+      } else {
+        this.getLogger().warn('bit_lifecycle.event_publish_failed', failCtx);
+      }
       return false;
     }
   }

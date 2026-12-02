@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-71-ygjyxw-backlog
-  updated_at: 2026-12-02T17:07:26Z
+  updated_at: 2026-12-02T17:11:28Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -212,7 +212,7 @@ items:
   - id: BL-005
     title: Bit heartbeat publishing in the base class
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "3-4"
@@ -226,8 +226,11 @@ items:
       - close() clears the timer as its first step, before publishing stopped; a unit test with fake timers proves no heartbeat is published after stopped
       - The timer is unref()'d; a throwing or hanging publisher never throws out of the timer callback (bounded by BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS); per-heartbeat logs are debug level
       - A Bit that overrides start() and calls publishLifecycleStarted() (api-gateway pattern) gets heartbeats (unit test); the existing start-override source guard passes
-    evidence: []
-    updated_at: 2026-12-02T16:54:50Z
+    evidence:
+      - "src/common/base-server.ts: resolveHeartbeatIntervalMs/startHeartbeat/beat/stopHeartbeat/computeHeartbeatHealth; publishBitLifecycleEvent handles heartbeat; started advertises heartbeatIntervalMs only when enabled"
+      - "src/common/__tests__/base-server-heartbeat.test.ts: 19 tests (interval+payload, unique correlationIds, custom/0/flag-off, health x5 + hang, close ordering incl. in-flight wait, unref, fail-open+rate-limited warn, no pile-up + close bounded by publish timeout, debug logging, api-gateway override path, never-started)"
+      - "jest src/common: 51 suites passed (809 tests, 22 skipped); Sprint 70 lifecycle + start-override source guard + ack guard pass"
+    updated_at: 2026-12-02T17:11:28Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -239,6 +242,16 @@ items:
         to: todo
         reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
         turn_id: REQ-003
+      - at: 2026-12-02T17:07:45Z
+        from: todo
+        to: in-progress
+        reason: "Starting Bit heartbeat publishing"
+        turn_id: REQ-007
+      - at: 2026-12-02T17:11:28Z
+        from: in-progress
+        to: done
+        reason: "Heartbeat timer in publishLifecycleStarted, unique per-beat correlationId, health from readinessCheck, close() ordering, fail-open; tests pass"
+        turn_id: REQ-007
 
   - id: BL-006
     title: tool-orchestrator heartbeat handler, liveness recording, and recovery
