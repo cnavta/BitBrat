@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-71-ygjyxw-backlog
-  updated_at: 2026-12-02T17:34:09Z
+  updated_at: 2026-12-02T17:37:14Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -486,7 +486,7 @@ items:
   - id: BL-011
     title: Record execution metrics for every ToolGateway.execute outcome
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "2-3"
@@ -498,8 +498,12 @@ items:
       - Recording is fire-and-forget - a unit test shows execute resolves while the metrics write is still pending, and a rejected write leaves the result or error unchanged (warn log only)
       - Not-found executions (no tool) are not recorded as tool metrics (no toolId to attribute); counted in logs only
       - Flag off - the tracker is never called
-    evidence: []
-    updated_at: 2026-12-02T16:54:50Z
+    evidence:
+      - "tool-gateway.ts: outcome tracking (success | error incl. isError results | denied for RBAC/unknown model | unavailable for status gate), recordExecutionMetric in finally (not awaited, catch + sync-throw guarded, warn tool_gateway.metrics_record_failed), setMetricsRecorder"
+      - "tool-orchestrator-service.ts: ToolMetricsTracker created and connected at setup; timers started only when ENABLE_TOOL_EXECUTION_METRICS is on at startup; stopped in close()"
+      - "tool-gateway-metrics.test.ts (13: each outcome, toolStatus at execution, not-found not recorded, pending write does not block, rejected/throwing recorder leaves result and error unchanged, flag off never calls recorder, end-to-end 40/10 -> errorRate 0.2 via real tracker); status-gate-wiring.test.ts (+2)"
+      - "jest tool-orchestrator + composition REST/e2e + reflex + mcp-aggregation + ack guard: 484 passed, 44 skipped, 0 failed"
+    updated_at: 2026-12-02T17:37:14Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -511,6 +515,16 @@ items:
         to: todo
         reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
         turn_id: REQ-003
+      - at: 2026-12-02T17:35:06Z
+        from: todo
+        to: in-progress
+        reason: "Starting metrics recording in ToolGateway.execute"
+        turn_id: REQ-013
+      - at: 2026-12-02T17:37:14Z
+        from: in-progress
+        to: done
+        reason: "Every execute outcome with a known tool records exactly one fire-and-forget metric in finally; flag-gated; result/error never affected"
+        turn_id: REQ-013
 
   - id: BL-012
     title: tool.metrics read tool for querying aggregates (platform-only)

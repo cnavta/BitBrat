@@ -14,10 +14,17 @@ import { PostgresCompositionStore } from '../common/composition/postgres-composi
 import { z } from 'zod';
 // Sprint 65: MCP server automatic registration
 import { INTERNAL_MCP_REGISTRATION_V1, INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, INTERNAL_BIT_HEARTBEAT_V1, InternalEventV2 } from '../types/events';
-import { features, FF_TOOL_LIFECYCLE_DISCOVERY, FF_TOOL_HEARTBEAT_MONITOR, FF_TOOL_LIFECYCLE_EVENTS } from '../common/feature-flags';
+import { features, FF_TOOL_LIFECYCLE_DISCOVERY, FF_TOOL_HEARTBEAT_MONITOR, FF_TOOL_LIFECYCLE_EVENTS, FF_TOOL_EXECUTION_METRICS } from '../common/feature-flags';
+import { ToolMetricsTracker } from './tool-orchestrator-service/modules/metrics/tool-metrics-tracker';
 import { createMessagePublisher } from '../services/message-bus';
 import { ToolEventPublisher } from './tool-orchestrator-service/modules/registry/tool-event-publisher';
-import { BIT_HEARTBEAT_TIMEOUT_MS, HEARTBEAT_CHECK_INTERVAL_MS, readNumericSetting } from '../common/tool-lifecycle-config';
+import {
+  BIT_HEARTBEAT_TIMEOUT_MS,
+  HEARTBEAT_CHECK_INTERVAL_MS,
+  TOOL_METRICS_AGGREGATE_INTERVAL_MS,
+  TOOL_METRICS_RETENTION_DAYS,
+  readNumericSetting,
+} from '../common/tool-lifecycle-config';
 import { HeartbeatMonitor } from './tool-orchestrator-service/modules/lifecycle/heartbeat-monitor';
 import type { IDocumentStore } from '../common/persistence/interfaces';
 import { BitLifecycleCoordinator, type ToolTransitionBatch } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
@@ -131,6 +138,8 @@ export class ToolOrchestratorServer extends Bit {
   private heartbeatMonitor?: HeartbeatMonitor;
   // Sprint 71 (BL-009): internal.tool.*.v1 events (tool.lifecycle.events.enabled, checked per publish)
   private toolEvents?: ToolEventPublisher;
+  // Sprint 71 (BL-010/011): per-execution metrics (tool.execution.metrics.enabled, checked per execution)
+  private metricsTracker?: ToolMetricsTracker;
   // 60 s registry cache refresh; stored so close() can clear it (was leaked before Sprint 71)
   private cacheRefreshInterval?: NodeJS.Timeout;
 
@@ -275,6 +284,13 @@ export class ToolOrchestratorServer extends Bit {
         this.getLogger() as any
       );
       this.getLogger().info('tool_orchestrator.tool_gateway_initialized');
+
+      // Sprint 71 (BL-011): execution metrics. The gateway checks the flag on every execution; the
+      // background aggregation/retention timers start only when the flag is on at startup (they need
+      // migration 035). Turned on at runtime, rows are recorded and aggregates computed on read.
+      this.metricsTracker = this.createMetricsTracker(store);
+      this.toolGateway.setMetricsRecorder(this.metricsTracker);
+      if (features.enabled(FF_TOOL_EXECUTION_METRICS)) this.metricsTracker.start();
 
       // Initialize ToolObserver module (Sprint 59)
       const lokiUrl = process.env.LOKI_URL || 'http://localhost:3100';
@@ -429,6 +445,7 @@ export class ToolOrchestratorServer extends Bit {
 
     // Sprint 71: stop timers owned by this service
     this.heartbeatMonitor?.stop();
+    this.metricsTracker?.stop();
     if (this.cacheRefreshInterval) {
       clearInterval(this.cacheRefreshInterval);
       this.cacheRefreshInterval = undefined;
@@ -2871,6 +2888,17 @@ Returns composition metadata (id, name, version, contentHash).`,
   ): Promise<void> {
     this.toolGateway?.invalidateTools([removed.id]);
     await this.toolEvents?.publishRemoved(removed, ctx);
+  }
+
+  /** Sprint 71 (BL-010/011): metrics tracker with settings from env (validated, code defaults). */
+  private createMetricsTracker(store: IDocumentStore): ToolMetricsTracker {
+    const logger = this.getLogger();
+    return new ToolMetricsTracker({
+      store,
+      logger: logger as any,
+      aggregateIntervalMs: readNumericSetting(TOOL_METRICS_AGGREGATE_INTERVAL_MS, process.env, logger),
+      retentionDays: readNumericSetting(TOOL_METRICS_RETENTION_DAYS, process.env, logger),
+    });
   }
 
   /** Sprint 71 (BL-009): ToolEventPublisher over the message bus (same prefix/attrs as lifecycle events). */

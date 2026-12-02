@@ -26,7 +26,8 @@ import {
   ToolInvocationEvent,
 } from '../../types/tool-invocation-event';
 import { z } from 'zod';
-import { features, FF_TOOL_STATUS_ENFORCEMENT } from '../../../../common/feature-flags';
+import { features, FF_TOOL_STATUS_ENFORCEMENT, FF_TOOL_EXECUTION_METRICS } from '../../../../common/feature-flags';
+import type { ExecutionOutcome, RecordExecutionInput } from '../metrics/tool-metrics-tracker';
 import { executionPolicy } from '../lifecycle/tool-status-policy';
 import { ToolUnavailableError } from './tool-unavailable-error';
 
@@ -119,6 +120,11 @@ class LRUCache<T> {
   }
 }
 
+/** Sprint 71 (BL-011): sink for per-execution metrics (ToolMetricsTracker). */
+export interface ToolExecutionMetricsRecorder {
+  recordExecution(input: RecordExecutionInput): Promise<void>;
+}
+
 /**
  * Tool Gateway Configuration
  */
@@ -142,6 +148,8 @@ export class ToolGateway implements IToolGateway {
   private config: Required<ToolGatewayConfig>;
   private logger?: any;
   private internalTools: Map<string, InternalToolHandler>;
+  /** Sprint 71 (BL-011): set by tool-orchestrator; used only while tool.execution.metrics.enabled. */
+  private metricsRecorder?: ToolExecutionMetricsRecorder;
 
   constructor(
     toolRegistry: IToolRegistry,
@@ -203,14 +211,22 @@ export class ToolGateway implements IToolGateway {
     context: ToolExecutionContext
   ): Promise<ToolResult> {
     const startTime = Date.now();
+    // Sprint 71 (BL-011): one metric per outcome, recorded in `finally` (fire-and-forget).
+    // 'denied' = rejected before execution (model unknown, RBAC); 'unavailable' = status gate.
+    let metricTool: ToolRegistryDocument | undefined;
+    let outcome: ExecutionOutcome = 'error';
+    let failure: unknown;
+    let resultIsError = false;
 
     try {
       // Step 1: Get tool from registry (with cache)
       const tool = await this.getToolCached(toolId);
       if (!tool) {
+        // Not recorded as a tool metric: there is no tool to attribute it to (logs only).
         this.logEvent('tool_not_found', { toolId, userId: context.userId, modelId: context.modelId }, true);
         throw new Error(`Tool not found: ${toolId}`);
       }
+      metricTool = tool;
 
       // Step 2: Get model from registry (with cache) - Sprint 66: Optional
       let model: ModelRegistryDocument | null | undefined;
@@ -219,6 +235,7 @@ export class ToolGateway implements IToolGateway {
         // Only error if modelId was explicitly provided but not found in registry
         if (!model) {
           this.logEvent('model_not_found', { toolId, modelId: context.modelId }, true);
+          outcome = 'denied';
           throw new Error(`Model not found: ${context.modelId}`);
         }
       }
@@ -251,6 +268,7 @@ export class ToolGateway implements IToolGateway {
           details: rbacResult.details,
         }, true);
 
+        outcome = 'denied';
         throw new Error(`Access denied: ${rbacResult.details || rbacResult.reason}`);
       }
 
@@ -260,6 +278,7 @@ export class ToolGateway implements IToolGateway {
       if (features.enabled(FF_TOOL_STATUS_ENFORCEMENT)) {
         const decision = executionPolicy(tool);
         if (decision.action === 'fail-fast') {
+          outcome = 'unavailable';
           throw new ToolUnavailableError(tool.id, decision.code, tool.status, decision.reason, decision.message);
         }
         if (decision.action === 'execute-with-warning') {
@@ -317,8 +336,12 @@ export class ToolGateway implements IToolGateway {
         durationMs: duration,
       }, false);
 
+      // A result flagged isError (without a throw) is a tool failure for metrics purposes.
+      resultIsError = result?.isError === true;
+      outcome = resultIsError ? 'error' : 'success';
       return result;
     } catch (error: any) {
+      failure = error;
       // Log error
       const duration = Date.now() - startTime;
 
@@ -360,6 +383,48 @@ export class ToolGateway implements IToolGateway {
       }, true);
 
       throw error;
+    } finally {
+      if (metricTool) this.recordExecutionMetric(metricTool, outcome, startTime, context, failure, resultIsError);
+    }
+  }
+
+  /** Sprint 71 (BL-011): connect the per-execution metrics sink (ToolMetricsTracker). */
+  setMetricsRecorder(recorder?: ToolExecutionMetricsRecorder): void {
+    this.metricsRecorder = recorder;
+  }
+
+  /**
+   * Fire-and-forget metric for one execute outcome. Never awaited and never throws, so recording can
+   * neither delay nor change a tool result or error. No-op while tool.execution.metrics.enabled is off.
+   */
+  private recordExecutionMetric(
+    tool: ToolRegistryDocument,
+    outcome: ExecutionOutcome,
+    startTime: number,
+    context: ToolExecutionContext,
+    failure: unknown,
+    resultIsError: boolean,
+  ): void {
+    if (!this.metricsRecorder || !features.enabled(FF_TOOL_EXECUTION_METRICS)) return;
+    const onFailure = (err: unknown) => this.logger?.warn('tool_gateway.metrics_record_failed', {
+      toolId: tool.id, outcome, error: err instanceof Error ? err.message : String(err),
+    });
+    try {
+      const pending = this.metricsRecorder.recordExecution({
+        toolId: tool.id,
+        toolStatus: tool.status,
+        origin: tool.sourceMetadata?.mcpServer?.name,
+        outcome,
+        latencyMs: Date.now() - startTime,
+        ...(failure !== undefined && { error: failure }),
+        ...(resultIsError && { errorType: 'tool_error' as const }),
+        userId: context.userId,
+        correlationId: context.correlationId,
+        modelId: context.modelId,
+      });
+      void Promise.resolve(pending).catch(onFailure);
+    } catch (err) {
+      onFailure(err);
     }
   }
 

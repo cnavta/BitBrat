@@ -384,3 +384,31 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 **Validation**: `npx tsc --noEmit` clean; ESLint clean. Jest over metrics and lifecycle: 131 passed.
 
 **Backlog**: BL-010 `todo → in-progress → done`.
+
+---
+
+## REQ-013 – BL-011 metrics recording in ToolGateway.execute
+**Timestamp**: 2026-12-02T17:35:06Z – 2026-12-02T17:37:14Z
+**Context**: Approved scope (REQ-003), D8.
+
+**Changes**:
+- `ToolGateway.execute` tracks the outcome and records exactly one metric in `finally`, whenever the tool was found:
+  - `success`
+  - `error`: thrown errors, **and results with `isError: true` that weren't thrown**, which are recorded as `errorType: tool_error`. The result is returned unchanged.
+  - `denied`: RBAC denial, **or an unknown `modelId`**. The request was rejected before execution, so it isn't a signal about the tool's reliability; the categorizer labels it `not_found`.
+  - `unavailable`: refused by the status gate.
+  - The record carries `toolStatus` at execution time, origin, latency, userId, correlationId and modelId.
+  - Tool-not-found is not recorded (nothing to attribute); logs only, as before.
+- Recording is fire-and-forget: not awaited, and guarded against both rejections and synchronous throws (warn `tool_gateway.metrics_record_failed`). It can't delay or change a result or error. The flag (`ENABLE_TOOL_EXECUTION_METRICS`) is checked per execution; off means the recorder is never called.
+- `ToolMetricsTracker` (BL-010 adjustments): an optional `errorType` override, and denials are categorized from their error, falling back to `permission_denied`.
+- `tool-orchestrator-service.ts`: the tracker is created and connected via `setMetricsRecorder` at setup.
+  - Its aggregation and retention timers start only when the flag is on at startup, because they query the migration 035 tables. If the flag is switched on at runtime, rows are still recorded and aggregates are computed on read.
+  - `close()` stops the tracker.
+
+**Tests**:
+- New `tool-gateway-metrics.test.ts`, 13 tests: each outcome; degraded status recorded; not-found not recorded; a pending write doesn't block `execute`; rejected and throwing recorders leave the result and error unchanged; flag off; and **end to end through the real tracker: 40 successful and 10 failing executions give errorRate 0.2** with a `tool_error` breakdown.
+- `status-gate-wiring.test.ts`: 2 more (settings come from env, and `close()` stops the timers).
+
+**Validation**: `npx tsc --noEmit` clean; ESLint clean. Jest over tool-orchestrator plus the composition REST/e2e, reflex, MCP-aggregation and ack-guard suites: 484 passed, 44 skipped, 0 failed.
+
+**Backlog**: BL-011 `todo → in-progress → done`.

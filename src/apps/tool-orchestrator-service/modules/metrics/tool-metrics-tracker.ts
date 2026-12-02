@@ -58,6 +58,8 @@ export interface RecordExecutionInput {
   latencyMs: number;
   /** The thrown error for error/denied/unavailable outcomes (categorized and truncated here). */
   error?: unknown;
+  /** Explicit category (e.g. tool_error for a result with isError and no thrown error). */
+  errorType?: ErrorCategory;
   userId?: string;
   correlationId?: string;
   modelId?: string;
@@ -307,7 +309,7 @@ export class ToolMetricsTracker {
         outcome: input.outcome,
         success: !failed,
         latencyMs: Math.max(0, Math.round(input.latencyMs)),
-        ...(failed && { errorType: input.outcome === 'denied' ? 'permission_denied' : categorizeError(input.error) }),
+        ...(failed && { errorType: input.errorType ?? this.categorize(input) }),
         ...(message !== undefined && { errorMessage: message.slice(0, ERROR_MESSAGE_MAX_LENGTH) }),
         timestamp: this.now().toISOString(),
         ...(Object.keys(metadata).length > 0 && { metadata }),
@@ -321,6 +323,12 @@ export class ToolMetricsTracker {
         error: err instanceof Error ? err.message : String(err),
       });
     }
+  }
+
+  /** Category for a failed outcome; denials that match no rule are permission_denied. */
+  private categorize(input: RecordExecutionInput): ErrorCategory {
+    const category = categorizeError(input.error);
+    return category === 'unknown' && input.outcome === 'denied' ? 'permission_denied' : category;
   }
 
   /**

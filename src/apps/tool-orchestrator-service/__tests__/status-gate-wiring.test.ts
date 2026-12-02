@@ -64,3 +64,33 @@ describe('tool-orchestrator status gate wiring (BL-008)', () => {
     expect(JSON.parse(res.body.content[0].text)).toEqual({ error: 'boom', tool: 'mcp:a' });
   });
 });
+
+describe('tool-orchestrator metrics tracker wiring (Sprint 71, BL-011)', () => {
+  const saved = { ...process.env };
+  let server: ToolOrchestratorServer;
+  let s: any;
+
+  beforeEach(() => {
+    server = new ToolOrchestratorServer();
+    s = server as any;
+  });
+  afterEach(async () => {
+    await server.close('test');
+    process.env = { ...saved };
+  });
+
+  it('builds the tracker from the optional numeric settings', () => {
+    process.env.TOOL_METRICS_RETENTION_DAYS = '7';
+    process.env.TOOL_METRICS_AGGREGATE_INTERVAL_MS = '120000';
+    const tracker = s.createMetricsTracker({});
+    expect((tracker as any).deps).toMatchObject({ retentionDays: 7, aggregateIntervalMs: 120000 });
+  });
+
+  it('close() stops the tracker timers', async () => {
+    s.metricsTracker = s.createMetricsTracker({});
+    s.metricsTracker.start();
+    expect(s.metricsTracker.isRunning()).toBe(true);
+    await server.close('test');
+    expect(s.metricsTracker.isRunning()).toBe(false);
+  });
+});
