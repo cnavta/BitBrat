@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-71-ygjyxw-backlog
-  updated_at: 2026-12-02T17:11:28Z
+  updated_at: 2026-12-02T17:16:53Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -256,7 +256,7 @@ items:
   - id: BL-006
     title: tool-orchestrator heartbeat handler, liveness recording, and recovery
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "3-5"
@@ -271,8 +271,13 @@ items:
       - A started event from a new instance also restores heartbeat-degraded tools (alongside Sprint 70 bit.stopped reactivation)
       - Promise.all race tests - heartbeat vs stopped for the same Bit, in both orders, end in the correct state
       - Handler duration logged (debug) for the p95 measurement in BL-016
-    evidence: []
-    updated_at: 2026-12-02T16:54:50Z
+    evidence:
+      - "bit-lifecycle-coordinator.ts: handleHeartbeat/applyHeartbeat (runExclusive, single bit_registry merge, clamp to now), recoverHeartbeatDegradedTools (heartbeat + restart), stop deprecates heartbeat-degraded tools, onToolTransitions hook (fail-open), selfName quiet self-ignore"
+      - "tool-orchestrator-service.ts: internal.bit.heartbeat.v1 subscription (queue tool-orchestrator, ack explicit, ack in finally) under ENABLE_LIFECYCLE_TOOL_DISCOVERY"
+      - "bit-lifecycle-coordinator-heartbeat.test.ts (17 tests: one write, clamp, duration log, ignore self/unknown/stale/stopped/out-of-order/invalid, recovery scope, restart recovery, stop-while-degraded, heartbeat-vs-stopped races both orders, observer fail-open); bit-lifecycle.test.ts wiring tests"
+      - "fake-document-store: != in < <= > >= (ISO timestamps), text orderBy, limit, offset"
+      - "jest src/apps/tool-orchestrator-service + ack guard: 354 passed, 15 skipped, 0 failed"
+    updated_at: 2026-12-02T17:16:53Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -284,6 +289,16 @@ items:
         to: todo
         reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
         turn_id: REQ-003
+      - at: 2026-12-02T17:11:45Z
+        from: todo
+        to: in-progress
+        reason: "Starting heartbeat handler, liveness recording and recovery"
+        turn_id: REQ-008
+      - at: 2026-12-02T17:16:53Z
+        from: in-progress
+        to: done
+        reason: "Heartbeat subscription, one-write liveness recording, ignore rules, recovery on heartbeat and restart, race tests; all acceptance verified"
+        turn_id: REQ-008
 
   - id: BL-007
     title: Heartbeat timeout monitor - stale Bit detection and tool degradation

@@ -192,3 +192,47 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 **Validation**: `npx tsc --noEmit` clean; ESLint clean. `jest src/common`: 51 suites passed (809 tests, 22 skipped), including the Sprint 70 lifecycle suite, the start-override source guard and the on-message ack guard.
 
 **Backlog**: BL-005 `todo → in-progress → done`.
+
+---
+
+## REQ-008 – BL-006 heartbeat handler, liveness and recovery
+**Timestamp**: 2026-12-02T17:11:45Z – 2026-12-02T17:16:53Z
+**Context**: Approved scope (REQ-003), D2 and D5.
+
+**Changes**:
+- `BitRegistryDocument`:
+  - `status` adds `degraded`.
+  - Liveness fields: `heartbeatIntervalMs`, `lastHeartbeatAt`, `lastHeartbeatReceivedAt`, `health`, `uptimeMs`, `toolCount`.
+  - History fields: `degradedAt`, `degradedReason`, `recoveredAt`.
+- `handleHeartbeat` runs inside `runExclusive(bitName)` and performs **one** `bit_registry` merge, with no per-tool writes.
+  - `lastHeartbeatAt` is the event time clamped to the orchestrator's clock. Using event time means a redelivered backlog after an orchestrator restart can't revive a dead Bit. Clamping means a Bit with a fast clock can't hide a later silence.
+  - Clock-skew assumption: staging is a single Docker host. Cross-host deployments need NTP. `lastHeartbeatReceivedAt` is stored so delivery lag and skew can be diagnosed.
+  - Ignored with a debug log and no write: self (via `selfName`, so `isSelf`'s warn doesn't fire every 30 s), unknown Bit, other instance, stopped instance, and a timestamp not newer than `lastHeartbeatAt`. Malformed heartbeats are rejected with the strict guard.
+- Recovery (D5):
+  - A heartbeat from the current instance of a `degraded` Bit sets it back to `active`, writing `recoveredAt` in the same merge. It restores exactly the tools with `degradedBy=heartbeat.timeout`, with complete lifecycle objects.
+  - `started` from a new instance restores them too, alongside the Sprint 70 reactivation.
+  - Deprecated and disabled tools, and degraded tools without the marker, are never touched.
+- `started` records `heartbeatIntervalMs` when the Bit advertises it. The registry doc is fully replaced, so a restart drops the previous instance's liveness fields, and a pre-Sprint-71 Bit is never monitored.
+- `stopped` now also deprecates heartbeat-degraded tools. This applies the BL-004 transition `degraded → deprecated` on `bit.stopped`.
+- New `onToolTransitions(batch)` hook. It is called after each successful tool batch write (deprecate, reactivate, recover) with trigger, correlationId, target status, reason, and per-tool `from`/origin. It is fail-open (warns `bit_lifecycle.transition_observer_failed`). BL-008 wires cache invalidation and BL-009 wires events; it isn't wired in the service yet, so there is no behavior change.
+- `tool-orchestrator-service.ts` subscribes to `internal.bit.heartbeat.v1` on queue `tool-orchestrator`, with explicit ack and ack in `finally`, under the **discovery** flag (D4: data accumulates before the monitor acts).
+- Fake store fixture: adds `!=`, `in`, `<`, `<=`, `>`, `>=` (ISO values compared as timestamps, otherwise numbers, missing fields never match), and text-based `orderBy` (NULLS LAST asc), `limit` and `offset`, all mirroring `PostgresDocumentStore`. This was pulled forward from BL-007 because `stopped` now queries `status in [...]`.
+- **Finding (affects BL-012)**: `PostgresDocumentStore` orders by `data->>'field'`, i.e. as **text**. That is chronological for ISO timestamps but not numeric (`'1000' < '200'`). Top-N by error rate or latency must sort in memory.
+
+**Tests**:
+- New `bit-lifecycle-coordinator-heartbeat.test.ts`, 17 tests:
+  - one write per heartbeat
+  - clamping
+  - the duration log
+  - each ignore rule
+  - invalid payloads
+  - recovery scope, with 5 untouched control rows
+  - restart recovery with the expected transition batches
+  - stop while degraded
+  - heartbeat vs stopped races in both orders, and Bits running independently
+  - observer fail-open
+- `bit-lifecycle.test.ts`: heartbeat subscription and wiring, and the exact topic set updated.
+
+**Validation**: `npx tsc --noEmit` clean. ESLint clean on the lifecycle module, `tool-orchestrator-service.ts` and `tool-gateway.ts`. `jest src/apps/tool-orchestrator-service` plus the on-message ack guard: 354 passed, 15 skipped, 0 failed.
+
+**Backlog**: BL-006 `todo → in-progress → done`.

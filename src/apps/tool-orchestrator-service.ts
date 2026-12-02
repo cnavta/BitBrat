@@ -13,7 +13,7 @@ import { CompositionExecutor } from '../common/composition/executor';
 import { PostgresCompositionStore } from '../common/composition/postgres-composition-store';
 import { z } from 'zod';
 // Sprint 65: MCP server automatic registration
-import { INTERNAL_MCP_REGISTRATION_V1, INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, InternalEventV2 } from '../types/events';
+import { INTERNAL_MCP_REGISTRATION_V1, INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, INTERNAL_BIT_HEARTBEAT_V1, InternalEventV2 } from '../types/events';
 import { features, FF_TOOL_LIFECYCLE_DISCOVERY } from '../common/feature-flags';
 import { BitLifecycleCoordinator } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
 import { isServableTool } from './tool-orchestrator-service/modules/lifecycle/tool-status-policy';
@@ -331,6 +331,7 @@ export class ToolOrchestratorServer extends Bit {
         mcpServerStore: this.mcpServerStore,
         logger: this.getLogger() as any,
         isSelf: (name, path, ctx) => this.isSelfImport(name, path, ctx),
+        selfName: this.serviceName,
         reloadTools: () => this.loadToolsFromRegistry(),
       });
       await this.subscribeBitLifecycle();
@@ -2789,9 +2790,28 @@ Returns composition metadata (id, name, version, contentHash).`,
       }
     );
 
+    // Sprint 71 (BL-006): record liveness under the discovery flag, so heartbeat data accumulates even
+    // while the monitor (tool.heartbeat.monitor.enabled) that acts on it is off (D4).
+    await this.onMessage(
+      { destination: INTERNAL_BIT_HEARTBEAT_V1, queue: 'tool-orchestrator', ack: 'explicit' },
+      async (event: unknown, _attrs, ctx) => {
+        try {
+          await this.bitLifecycle?.handleHeartbeat(event);
+        } catch (err) {
+          this.getLogger().error('bit_lifecycle.heartbeat_handler_failed', {
+            bitName: (event as any)?.bitName,
+            instanceId: (event as any)?.instanceId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        } finally {
+          await ctx.ack();
+        }
+      }
+    );
+
     this.getLogger().info('tool_orchestrator.lifecycle_discovery.enabled', {
       flag: FF_TOOL_LIFECYCLE_DISCOVERY,
-      topics: [INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1],
+      topics: [INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, INTERNAL_BIT_HEARTBEAT_V1],
     });
     return true;
   }

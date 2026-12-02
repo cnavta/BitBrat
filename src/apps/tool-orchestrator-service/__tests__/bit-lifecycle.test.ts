@@ -112,7 +112,7 @@ describe('tool-orchestrator Bit lifecycle (Sprint 70)', () => {
 });
 
 describe('tool-orchestrator lifecycle subscriptions (BL-005/BL-006 wiring)', () => {
-  const { INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1 } = require('../../../types/events');
+  const { INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, INTERNAL_BIT_HEARTBEAT_V1 } = require('../../../types/events');
   const savedServiceName = process.env.SERVICE_NAME;
   let server: ToolOrchestratorServer;
   let s: any;
@@ -128,6 +128,7 @@ describe('tool-orchestrator lifecycle subscriptions (BL-005/BL-006 wiring)', () 
     s.bitLifecycle = {
       handleStarted: jest.fn().mockResolvedValue('registered'),
       handleStopped: jest.fn().mockResolvedValue('stopped'),
+      handleHeartbeat: jest.fn().mockResolvedValue('recorded'),
     };
   });
 
@@ -181,7 +182,31 @@ describe('tool-orchestrator lifecycle subscriptions (BL-005/BL-006 wiring)', () 
       { destination: INTERNAL_BIT_STOPPED_V1, queue: 'tool-orchestrator', ack: 'explicit' },
       expect.any(Function)
     );
-    expect([...handlers.keys()].sort()).toEqual([INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1].sort());
+    expect([...handlers.keys()].sort()).toEqual([INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, INTERNAL_BIT_HEARTBEAT_V1].sort());
+  });
+
+  it('Sprint 71: subscribes to internal.bit.heartbeat.v1 under the discovery flag (not the monitor flag)', async () => {
+    features.setOverride(FF_TOOL_LIFECYCLE_DISCOVERY, 'true');
+    await s.subscribeBitLifecycle();
+    expect(s.onMessage).toHaveBeenCalledWith(
+      { destination: INTERNAL_BIT_HEARTBEAT_V1, queue: 'tool-orchestrator', ack: 'explicit' },
+      expect.any(Function)
+    );
+  });
+
+  it('Sprint 71: heartbeat delegates to the coordinator and acks; fail-open on error', async () => {
+    features.setOverride(FF_TOOL_LIFECYCLE_DISCOVERY, 'true');
+    await s.subscribeBitLifecycle();
+    const ctx = { ack: jest.fn().mockResolvedValue(undefined), nack: jest.fn() };
+    await handlers.get(INTERNAL_BIT_HEARTBEAT_V1)!({ bitName: 'utility' }, {}, ctx);
+    expect(s.bitLifecycle.handleHeartbeat).toHaveBeenCalledWith({ bitName: 'utility' });
+
+    s.bitLifecycle.handleHeartbeat.mockRejectedValue(new Error('db down'));
+    const error = jest.spyOn(s.getLogger(), 'error');
+    await handlers.get(INTERNAL_BIT_HEARTBEAT_V1)!({ bitName: 'utility', instanceId: 'i1' }, {}, ctx);
+    expect(error).toHaveBeenCalledWith('bit_lifecycle.heartbeat_handler_failed', expect.objectContaining({ error: 'db down' }));
+    expect(ctx.ack).toHaveBeenCalledTimes(2);
+    expect(ctx.nack).not.toHaveBeenCalled();
   });
 
   it('stopped: delegates to the coordinator and acks; fail-open on error', async () => {
