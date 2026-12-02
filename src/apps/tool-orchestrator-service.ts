@@ -15,7 +15,8 @@ import { z } from 'zod';
 // Sprint 65: MCP server automatic registration
 import { INTERNAL_MCP_REGISTRATION_V1, INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, InternalEventV2 } from '../types/events';
 import { features, FF_TOOL_LIFECYCLE_DISCOVERY } from '../common/feature-flags';
-import { BitLifecycleCoordinator, LIFECYCLE_DEPRECATED_BY } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
+import { BitLifecycleCoordinator } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
+import { isServableTool } from './tool-orchestrator-service/modules/lifecycle/tool-status-policy';
 import { RegistryWatcher } from '../common/mcp/registry-watcher';
 import {
   createMcpServerStore,
@@ -721,7 +722,7 @@ export class ToolOrchestratorServer extends Bit {
       'List all tools in the registry with optional filtering',
       z.object({
         source: z.array(z.enum(['internal', 'mcp', 'composition'])).optional(),
-        status: z.array(z.enum(['active', 'deprecated', 'disabled'])).optional(),
+        status: z.array(z.enum(['active', 'degraded', 'deprecated', 'disabled'])).optional(),
         category: z.string().optional(),
         tags: z.array(z.string()).optional(),
       }),
@@ -1398,20 +1399,11 @@ Returns composition metadata (id, name, version, contentHash).`,
   }
 
   /**
-   * Tools offered to MCP clients (tools/list). Hidden: `disabled` tools, and tools deprecated for
-   * any reason other than their Bit stopping (e.g. the self-import cleanup). They stay in the
-   * registry and in `tool.list`.
-   *
-   * Lifecycle deprecations (`lifecycle.deprecatedBy = bit.stopped`) stay visible: the Bit is
-   * expected back, and clients such as llm-bot only list tools when they connect (no
-   * tools/list_changed is sent). Hiding them left llm-bot with 74 of 278 tools after a staging
-   * deploy, because it connected while other Bits were between stop and restart.
+   * Tools offered to MCP clients (tools/list): active, degraded, and Bit-stopped deprecations.
+   * Rules and rationale: isServableTool (modules/lifecycle/tool-status-policy.ts).
    */
   private servableTools(tools: ToolRegistryDocument[]): ToolRegistryDocument[] {
-    return tools.filter((tool) =>
-      tool.status === 'active' ||
-      (tool.status === 'deprecated' && tool.lifecycle?.deprecatedBy === LIFECYCLE_DEPRECATED_BY)
-    );
+    return tools.filter(isServableTool);
   }
 
   /**

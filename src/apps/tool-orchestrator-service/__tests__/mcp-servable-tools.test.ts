@@ -5,6 +5,8 @@
  * reached llm-bot. Hidden now: disabled tools and non-lifecycle deprecations. Tools deprecated
  * because their Bit stopped stay visible, because llm-bot lists tools only when it connects and
  * would otherwise keep a partial list after a deploy (seen on staging: 74 of 278).
+ *
+ * Sprint 71 (BL-004): `degraded` tools (Bit missed heartbeats) are served too, for the same reason.
  */
 
 import { McpServer } from '@modelcontextprotocol/server';
@@ -39,11 +41,12 @@ function doc(name: string, status: ToolStatus, lifecycle?: ToolLifecycleInfo): T
 const TOOLS = [
   doc('kept.active', 'active'),
   doc('kept.bit_stopped', 'deprecated', { deprecatedBy: 'bit.stopped', instanceId: 'old' }),
+  doc('kept.degraded', 'degraded', { degradedBy: 'heartbeat.timeout', instanceId: 'cur' }),
   doc('hidden.manual', 'deprecated'),
   doc('hidden.self_import', 'deprecated', { deprecatedBy: 'cleanup.self-import' }),
   doc('hidden.disabled', 'disabled'),
 ];
-const SERVED = ['reflex.kept.active', 'reflex.kept.bit_stopped'];
+const SERVED = ['reflex.kept.active', 'reflex.kept.bit_stopped', 'reflex.kept.degraded'];
 
 describe('tool-orchestrator MCP tool exposure by status (BL-014)', () => {
   let server: ToolOrchestratorServer;
@@ -72,17 +75,17 @@ describe('tool-orchestrator MCP tool exposure by status (BL-014)', () => {
 
   const reflexTools = () => registered.filter((n) => n.startsWith('reflex.')).sort();
 
-  it('getMcpServer (SSE clients such as llm-bot) serves active and Bit-stopped tools only', () => {
+  it('getMcpServer (SSE clients such as llm-bot) serves active, degraded and Bit-stopped tools only', () => {
     s.getMcpServer();
     expect(reflexTools()).toEqual(SERVED);
   });
 
-  it('legacy /mcp (no namespace) serves active and Bit-stopped tools only', async () => {
+  it('legacy /mcp (no namespace) serves active, degraded and Bit-stopped tools only', async () => {
     await s.getMcpServerForNamespaces([], { includeSubnamespaces: false });
     expect(reflexTools()).toEqual(SERVED);
   });
 
-  it('namespace endpoints (prefix and exact) serve active and Bit-stopped tools only', async () => {
+  it('namespace endpoints (prefix and exact) serve active, degraded and Bit-stopped tools only', async () => {
     await s.getMcpServerForNamespaces(['reflex'], { includeSubnamespaces: true });
     expect(reflexTools()).toEqual(SERVED);
 

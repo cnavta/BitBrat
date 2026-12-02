@@ -6,24 +6,45 @@
 
 export type ToolSource = 'internal' | 'mcp' | 'composition';
 
-export type ToolStatus = 'active' | 'deprecated' | 'disabled';
+/**
+ * Registry status of a tool.
+ * - `active`: served and executed normally.
+ * - `degraded` (Sprint 71): its source Bit stopped heartbeating without a `stopped` event. Still served
+ *   and still executed (with a warning); restored when the Bit heartbeats again or restarts.
+ * - `deprecated`: see `lifecycle.deprecatedBy`. `bit.stopped` is temporary (served, fails fast at
+ *   execution, reactivated on restart); any other deprecation is permanent until an admin acts.
+ * - `disabled`: turned off by an admin. Never changed by lifecycle handling.
+ * The TA's `inactive` is `disabled`; its `removed` is a deleted row (planning/sprint-71-ygjyxw D1).
+ */
+export type ToolStatus = 'active' | 'degraded' | 'deprecated' | 'disabled';
 
 /**
- * Sprint 70: lifecycle bookkeeping written by tool-orchestrator's Bit lifecycle handlers.
- * Lets reactivation undo ONLY lifecycle-driven deprecations (never manual/admin ones).
+ * Lifecycle bookkeeping written by tool-orchestrator's Bit lifecycle handlers (Sprint 70) and heartbeat
+ * monitor (Sprint 71). Lets recovery undo ONLY lifecycle-driven transitions (never manual/admin ones).
+ *
+ * Always written as a COMPLETE object (see modules/lifecycle/tool-status-policy.ts): stores merge
+ * shallowly, so a partial `lifecycle` would silently drop the fields it leaves out.
  */
 export interface ToolLifecycleInfo {
   /**
    * Why the tool was deprecated. `bit.stopped`: its source Bit stopped (reactivated on restart).
    * `cleanup.self-import`: a circular self-import row deprecated by a one-off data cleanup
-   * (Sprint 70 BL-014); never reactivated.
+   * (Sprint 70 BL-014); never reactivated. Cleared when the tool is reactivated.
    */
   deprecatedBy?: 'bit.stopped' | 'cleanup.self-import';
   deprecatedAt?: string;       // ISO 8601
   deprecatedReason?: string;   // e.g. 'Source Bit stopped: signal:SIGTERM'
+  /**
+   * Sprint 71: why the tool is degraded. `heartbeat.timeout`: its source Bit went silent. Cleared on
+   * recovery (heartbeat from the same instance, or a restart).
+   */
+  degradedBy?: 'heartbeat.timeout';
+  degradedAt?: string;         // ISO 8601
+  degradedReason?: string;     // e.g. 'No heartbeat from utility for 95s (timeout 90s)'
   /** Bit process instance that triggered the last lifecycle transition. */
   instanceId?: string;
-  reactivatedAt?: string;      // ISO 8601
+  reactivatedAt?: string;      // ISO 8601, last deprecated -> active
+  recoveredAt?: string;        // ISO 8601, last degraded -> active (Sprint 71)
 }
 
 export interface ToolSourceMetadata {

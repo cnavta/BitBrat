@@ -150,3 +150,25 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 **Backlog**: BL-002 `todo → in-progress → done`; BL-003 `todo → in-progress → done`.
 
 **Commit**: `sprint(sprint-71-ygjyxw): add heartbeat/tool lifecycle contracts and Sprint 71 flags` (stages only the files listed in `git status`: the contracts, schemas, catalog, architecture.yaml, flags, config module, tests and planning artifacts).
+
+---
+
+## REQ-006 – BL-004 tool status model
+**Timestamp**: 2026-12-02T17:03:28Z – 2026-12-02T17:07:26Z
+**Context**: Approved scope (REQ-003), D1 and D6.
+
+**Changes**:
+- `ToolStatus` adds `degraded`. `ToolLifecycleInfo` adds `degradedBy: 'heartbeat.timeout'`, `degradedAt`, `degradedReason` and `recoveredAt`. The doc comment states that the `lifecycle` object is always written complete.
+- New pure module `modules/lifecycle/tool-status-policy.ts`:
+  - `TRANSITIONS` and `canTransition`. Six lifecycle transitions; `disabled` never appears.
+  - `executionPolicy(tool)`: `active` or no status executes. `degraded` executes with a warning. `deprecated`+`bit.stopped` fails fast with `TOOL_SOURCE_STOPPED` (temporary), any other deprecation with `TOOL_DEPRECATED`, and `disabled` with `TOOL_DISABLED`. An unrecognized status executes with a warning (fail-open). Messages are written for the calling LLM.
+  - `isServableTool`, which `servableTools()` now delegates to.
+  - `lifecycleFor{BitStopped,Reactivation,Degradation,Recovery}`: each starts from the previous object, removes only the markers of the state being left, and carries every other field forward.
+- **Plan refinement (within D1/D5)**: the transition table adds `degraded → deprecated` on `bit.stopped`. A Bit that was degraded and then shuts down gracefully should get fail-fast tools, not warn-and-execute ones. The coordinator change that applies it is BL-006 work (`deprecateActiveTools` currently queries only `active`).
+- The coordinator's existing Sprint 70 deprecate and reactivate writes now use the complete-object helpers. Reactivation previously wrote `{instanceId, reactivatedAt}` and dropped every other field. The 5 Sprint 70 coordinator and lifecycle suites pass unchanged.
+- `tool.list` zod accepts `degraded`. `ToolGateway.listAvailableTools`, which has test callers only, now includes `degraded`, because degraded tools still execute; its test was updated.
+- Tests: new `tool-status-policy.test.ts`. `mcp-servable-tools.test.ts` adds a degraded tool, now served on all three serving paths. That test fails against the old filter, which dropped `degraded`.
+
+**Validation**: `npx tsc --noEmit` clean; ESLint clean on the changed files. `jest src/apps/tool-orchestrator-service`: 333 passed, 15 skipped, 0 failed, including the unchanged HealthUpdater/observer suites.
+
+**Backlog**: BL-004 `todo → in-progress → done`.

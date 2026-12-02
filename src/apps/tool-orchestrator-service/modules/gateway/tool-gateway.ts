@@ -388,9 +388,9 @@ export class ToolGateway implements IToolGateway {
       return [];
     }
 
-    // Query all active tools
+    // Query executable tools: active, plus degraded (Sprint 71: they still execute, with a warning)
     const tools = await this.toolRegistry.queryTools({
-      status: ['active'],
+      status: ['active', 'degraded'],
     });
 
     // Filter by RBAC

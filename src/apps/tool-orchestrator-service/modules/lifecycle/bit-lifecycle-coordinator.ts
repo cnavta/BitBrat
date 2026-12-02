@@ -26,6 +26,11 @@ import {
   type BitStoppedEventV1,
 } from '../../../../types/events';
 import type { ToolRegistryDocument } from '../types';
+import {
+  DEPRECATED_BY_BIT_STOPPED,
+  lifecycleForBitStopped,
+  lifecycleForReactivation,
+} from './tool-status-policy';
 
 export const BIT_REGISTRY_COLLECTION = 'bit_registry';
 export const TOOL_REGISTRY_COLLECTION = 'platform_tool_registry';
@@ -75,7 +80,7 @@ export type StoppedOutcome =
   | 'stopped';
 
 /** Marker stored in ToolRegistryDocument.lifecycle.deprecatedBy for lifecycle-driven deprecations. */
-export const LIFECYCLE_DEPRECATED_BY = 'bit.stopped' as const;
+export const LIFECYCLE_DEPRECATED_BY = DEPRECATED_BY_BIT_STOPPED;
 
 interface Logger {
   info: (msg: string, ctx?: Record<string, unknown>) => void;
@@ -304,12 +309,12 @@ export class BitLifecycleCoordinator {
         id: tool.id,
         data: {
           status: 'deprecated',
-          lifecycle: {
-            deprecatedBy: LIFECYCLE_DEPRECATED_BY,
-            deprecatedAt: nowIso,
-            deprecatedReason: `Source Bit stopped: ${event.metadata.reason}`,
+          // Complete object: the merge replaces `lifecycle` wholesale (tool-status-policy.ts).
+          lifecycle: lifecycleForBitStopped(tool.lifecycle, {
+            at: nowIso,
+            reason: `Source Bit stopped: ${event.metadata.reason}`,
             instanceId: event.instanceId,
-          },
+          }),
           lastUpdatedAt: nowIso,
         },
         merge: true,
@@ -382,7 +387,7 @@ export class BitLifecycleCoordinator {
       id: tool.id,
       data: {
         status: 'active',
-        lifecycle: { instanceId, reactivatedAt: nowIso },
+        lifecycle: lifecycleForReactivation(tool.lifecycle, { at: nowIso, instanceId }),
         lastUpdatedAt: nowIso,
       },
       merge: true,

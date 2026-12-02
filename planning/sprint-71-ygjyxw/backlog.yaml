@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-71-ygjyxw-backlog
-  updated_at: 2026-12-02T17:03:04Z
+  updated_at: 2026-12-02T17:07:26Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -167,7 +167,7 @@ items:
   - id: BL-004
     title: Tool status model - degraded status, lifecycle markers, status policy, serving rules
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "2-3"
@@ -180,8 +180,13 @@ items:
       - servableTools() serves active, degraded, and deprecated with deprecatedBy=bit.stopped; it still hides disabled and other deprecations (existing BL-014 tests plus new degraded cases)
       - Helpers that build lifecycle objects always write the complete object (shallow merge safe); unit test asserts no field loss across deprecate -> reactivate -> degrade -> recover
       - HealthUpdater behavior unchanged (existing tests pass)
-    evidence: []
-    updated_at: 2026-12-02T16:54:50Z
+    evidence:
+      - "modules/types/tool-registry-document.ts: ToolStatus + 'degraded'; ToolLifecycleInfo + degradedBy/degradedAt/degradedReason/recoveredAt"
+      - "modules/lifecycle/tool-status-policy.ts: TRANSITIONS/canTransition, executionPolicy (execute | execute-with-warning | fail-fast TOOL_SOURCE_STOPPED/TOOL_DEPRECATED/TOOL_DISABLED), isServableTool, lifecycleFor{BitStopped,Reactivation,Degradation,Recovery}"
+      - "tool-status-policy.test.ts (transitions, policy per status/marker, serving table, deprecate->reactivate->degrade->recover no field loss); mcp-servable-tools.test.ts adds degraded on all 3 serving paths"
+      - "Coordinator deprecate/reactivate now write complete lifecycle objects; tool.list zod accepts degraded; listAvailableTools includes degraded"
+      - "jest src/apps/tool-orchestrator-service: 333 passed, 15 skipped, 0 failed (HealthUpdater/observer suites unchanged and passing)"
+    updated_at: 2026-12-02T17:07:26Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -193,6 +198,16 @@ items:
         to: todo
         reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
         turn_id: REQ-003
+      - at: 2026-12-02T17:03:28Z
+        from: todo
+        to: in-progress
+        reason: "Starting tool status model"
+        turn_id: REQ-006
+      - at: 2026-12-02T17:07:26Z
+        from: in-progress
+        to: done
+        reason: "degraded status, lifecycle markers, pure status policy, serving rule and complete lifecycle helpers implemented and tested"
+        turn_id: REQ-006
 
   - id: BL-005
     title: Bit heartbeat publishing in the base class
