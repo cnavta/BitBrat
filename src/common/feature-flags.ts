@@ -126,6 +126,12 @@ export class FeatureGate {
 export const FF_BIT_LIFECYCLE_EVENTS = 'bit.lifecycle.events.enabled';
 export const FF_TOOL_LIFECYCLE_DISCOVERY = 'tool.lifecycle.discovery.enabled';
 
+/** Sprint 71: canonical keys for tool lifecycle reliability flags (all default false). */
+export const FF_TOOL_HEARTBEAT_MONITOR = 'tool.heartbeat.monitor.enabled';
+export const FF_TOOL_STATUS_ENFORCEMENT = 'tool.status.enforcement.enabled';
+export const FF_TOOL_LIFECYCLE_EVENTS = 'tool.lifecycle.events.enabled';
+export const FF_TOOL_EXECUTION_METRICS = 'tool.execution.metrics.enabled';
+
 // Singleton default gate for convenience
 export const features = new FeatureGate();
 

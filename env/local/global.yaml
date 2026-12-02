@@ -156,3 +156,16 @@ DEBUG_USERS_DISCORD: ""  # Add your Discord User IDs here (comma-separated)
 ENABLE_BIT_LIFECYCLE_EVENTS: false
 # tool-orchestrator consumes lifecycle events (manifest: tool.lifecycle.discovery.enabled)
 ENABLE_LIFECYCLE_TOOL_DISCOVERY: false
+
+# Sprint 71: Tool lifecycle reliability (feature flags; see src/common/feature-flags.manifest.json)
+# Bits also publish internal.bit.heartbeat.v1 whenever ENABLE_BIT_LIFECYCLE_EVENTS is true
+# (BIT_HEARTBEAT_INTERVAL_MS, default 30000; 0 disables). Optional numeric settings and their
+# defaults: src/common/tool-lifecycle-config.ts.
+# tool-orchestrator degrades Bits that stop heartbeating (manifest: tool.heartbeat.monitor.enabled)
+ENABLE_TOOL_HEARTBEAT_MONITOR: false
+# ToolGateway.execute fails fast on stopped/deprecated/disabled tools (manifest: tool.status.enforcement.enabled)
+ENABLE_TOOL_STATUS_ENFORCEMENT: false
+# tool-orchestrator publishes internal.tool.*.v1 events (manifest: tool.lifecycle.events.enabled)
+ENABLE_TOOL_LIFECYCLE_EVENTS: false
+# ToolGateway.execute records per-execution metrics; needs migration 035 (manifest: tool.execution.metrics.enabled)
+ENABLE_TOOL_EXECUTION_METRICS: false

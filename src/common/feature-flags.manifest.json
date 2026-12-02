@@ -2,7 +2,7 @@
   "name": "bitbrat-feature-flags",
   "version": 1,
   "description": "Canonical feature flags manifest for BitBrat. This file documents the canonical keys, their environment variable synonyms (for backward compatibility), and default values used when envs are absent or malformed.",
-  "updated": "2026-11-30T22:45:00Z",
+  "updated": "2026-12-02T17:01:00Z",
   "flags": [
     {
       "key": "eventsub.sessions.enabled",
@@ -44,6 +44,30 @@
       "key": "tool.lifecycle.discovery.enabled",
       "description": "Sprint 70: tool-orchestrator consumes Bit lifecycle events to discover tools on start and deprecate them on stop. Runs alongside internal.mcp.registration.v1.",
       "env": ["ENABLE_LIFECYCLE_TOOL_DISCOVERY"],
+      "default": false
+    },
+    {
+      "key": "tool.heartbeat.monitor.enabled",
+      "description": "Sprint 71: tool-orchestrator degrades Bits (and their active tools) that stop sending internal.bit.heartbeat.v1 without a stopped event. Requires tool.lifecycle.discovery.enabled. Deliver via env overlay; not an architecture.yaml env key.",
+      "env": ["ENABLE_TOOL_HEARTBEAT_MONITOR"],
+      "default": false
+    },
+    {
+      "key": "tool.status.enforcement.enabled",
+      "description": "Sprint 71: ToolGateway.execute checks tool status before routing; stopped/deprecated/disabled tools fail fast with ToolUnavailableError, degraded tools execute with a warning. Deliver via env overlay; not an architecture.yaml env key.",
+      "env": ["ENABLE_TOOL_STATUS_ENFORCEMENT"],
+      "default": false
+    },
+    {
+      "key": "tool.lifecycle.events.enabled",
+      "description": "Sprint 71: tool-orchestrator publishes internal.tool.{registered,updated,deprecated,removed}.v1 after each registry transition. Deliver via env overlay; not an architecture.yaml env key.",
+      "env": ["ENABLE_TOOL_LIFECYCLE_EVENTS"],
+      "default": false
+    },
+    {
+      "key": "tool.execution.metrics.enabled",
+      "description": "Sprint 71: ToolGateway.execute records every outcome to tool_execution_metrics (migration 035) and maintains tool_metrics_aggregates. Deliver via env overlay; not an architecture.yaml env key.",
+      "env": ["ENABLE_TOOL_EXECUTION_METRICS"],
       "default": false
     }
   ]

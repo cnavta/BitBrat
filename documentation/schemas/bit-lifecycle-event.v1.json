@@ -2,14 +2,20 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://bitbrat.dev/schemas/bit-lifecycle-event.v1.json",
   "title": "Bit Lifecycle Event v1",
-  "description": "Payload for internal.bit.started.v1 and internal.bit.stopped.v1 (Sprint 70). Plain JSON published by the Bit base class; not an Envelope v1 message. TypeScript source of truth: BitLifecycleEventV1 in src/types/events.ts.",
+  "description": "Payload for internal.bit.started.v1, internal.bit.stopped.v1 (Sprint 70) and internal.bit.heartbeat.v1 (Sprint 71). Plain JSON published by the Bit base class; not an Envelope v1 message. TypeScript source of truth: BitLifecycleEventV1 / BitHeartbeatEventV1 in src/types/events.ts.",
   "type": "object",
   "required": ["v", "eventType", "correlationId", "instanceId", "bitName", "bitCategory", "bitProfile", "mcpExposure", "host", "port", "healthEndpoint", "timestamp"],
   "additionalProperties": true,
+  "allOf": [
+    {
+      "if": { "properties": { "eventType": { "const": "heartbeat" } }, "required": ["eventType"] },
+      "then": { "required": ["heartbeatIntervalMs", "metadata"], "properties": { "metadata": { "required": ["uptime", "health", "toolCount"] } } }
+    }
+  ],
   "properties": {
     "v": { "const": "1" },
-    "eventType": { "enum": ["started", "restarted", "stopped", "heartbeat"], "description": "Sprint 70 emits only 'started' and 'stopped'." },
-    "correlationId": { "type": "string", "minLength": 1, "description": "bit-<bitName>-<instanceId>-<eventType>" },
+    "eventType": { "enum": ["started", "restarted", "stopped", "heartbeat"], "description": "Emitted: 'started' and 'stopped' (Sprint 70), 'heartbeat' (Sprint 71). 'restarted' is reserved and not emitted." },
+    "correlationId": { "type": "string", "minLength": 1, "description": "bit-<bitName>-<instanceId>-<eventType>; heartbeats append a per-process sequence (bit-<bitName>-<instanceId>-heartbeat-<seq>) so Redis idempotency never drops them." },
     "instanceId": { "type": "string", "minLength": 1, "description": "Random UUID generated once per Bit process." },
     "bitName": { "type": "string", "minLength": 1 },
     "bitCategory": { "enum": ["platform", "domain"] },
@@ -20,6 +26,7 @@
     "mcpEndpoint": { "type": "string", "minLength": 1, "description": "Present only when MCP is enabled; identical to the internal.mcp.registration.v1 url." },
     "healthEndpoint": { "type": "string" },
     "timestamp": { "type": "string", "format": "date-time" },
+    "heartbeatIntervalMs": { "type": "number", "exclusiveMinimum": 0, "description": "Sprint 71 (additive): heartbeat period in ms. Present on started and heartbeat only when heartbeats are enabled; required on heartbeat." },
     "mcpAuth": { "const": "bearer", "description": "started only; present when the MCP endpoint requires a bearer token. Consumers reference ${MCP_AUTH_TOKEN}; the value is never sent." },
     "mcpCapabilities": {
       "type": "object",
@@ -32,12 +39,14 @@
     },
     "metadata": {
       "type": "object",
-      "description": "stopped: { reason, graceful, uptime? }",
+      "description": "stopped: { reason, graceful, uptime? }. heartbeat: { uptime, health, toolCount } (all required).",
       "additionalProperties": true,
       "properties": {
         "reason": { "type": "string" },
         "graceful": { "type": "boolean" },
-        "uptime": { "type": "integer", "minimum": 0 }
+        "uptime": { "type": "integer", "minimum": 0 },
+        "health": { "enum": ["healthy", "degraded", "unhealthy"] },
+        "toolCount": { "type": "integer", "minimum": 0 }
       }
     }
   }

@@ -90,3 +90,63 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 - Backlog transitions are made with a local helper script (outside the repo, not a deliverable) that edits the file in place without reformatting and validates the YAML after each edit: allowed status values, and a `blocked_reason` for blocked items.
 
 **Next**: commit the planning artifacts as the first sprint commit, then start BL-001 (staging read-only baseline).
+
+---
+
+## REQ-004 – BL-001 staging read-only baseline
+**Timestamp**: 2026-12-02T16:55:13Z – 2026-12-02T16:56:42Z
+**Context**: First approved backlog item (REQ-003). No staging writes. psql ran with `PGOPTIONS='-c default_transaction_read_only=on'` (verified `default_transaction_read_only = on`). NATS and Loki were read-only too: `stream info`/`stream subjects` and `query_range`.
+
+**Staging baseline (2026-12-02 ~16:56Z)**:
+| Check | Result |
+|-------|--------|
+| Containers | 26 running, up about 20 h (the Sprint 70 deploy 6 at 2026-12-01T20:43Z). `context-pack` reports **unhealthy**: pre-existing, not caused by Sprint 71 |
+| `platform_tool_registry` | 259 rows, all `active`. 0 with origin `tool-orchestrator`, so the self-import baseline is zero. 0 rows mention `degraded`. Newest `importedAt` is `2026-12-01T20:43:05.674Z` |
+| Origins | 18 Bits (11–25 tools each), `Tavily Web Search` (2 external MCP tools, no Bit), and 1 composition (`grockle`, no `mcpServer`). Neither non-Bit origin has a `bit_registry` doc, so heartbeat degradation can't touch them |
+| `bit_registry` | 18 docs, all `active`, all with `instanceId`. `lastEventAt` 2026-12-01T20:42:57Z–20:43:10Z, `restartCount` 5–8. No heartbeat fields (expected). tool-orchestrator has no doc (self-guard) |
+| Migration 035 tables | `tool_execution_metrics` and `tool_metrics_aggregates` don't exist (expected) |
+| JetStream `BITBRAT` | subjects `staging.>`; `retention: limits` with **`max_age 0`, `max_bytes -1`, `max_msgs -1`, so retention is unbounded**; file storage, `discard old`. State: 140,271 msgs / 187.4 MB since 2026-11-25T20:17Z (about 20k msgs/day), 30 subjects. `staging.internal.bit.started.v1` 138 msgs, `stopped.v1` 118 |
+| Last successful llm-bot run | `llm_bot.processed` `status: OK` at **2026-12-02T02:08:00Z** (dev-MCP chat). Earlier: 2026-12-01T21:07:44Z (Twitch) |
+| llm-bot served tools | `mcp.client_manager.list_tools.completed` `toolCount: 288` from tool-orchestrator at 2026-12-01T20:43:07Z (connect-time list). Note: this log is emitted at `level: error` although it reports success. Pre-existing log-level misclassification, out of scope |
+
+**Heartbeat retention impact (risk §13)**: the stream retains every `staging.>` subject without limit. About 19 heartbeat-capable Bits at the default 30 s interval add about 2,280 msgs/h, **about 55k msgs/day (2.7× today's total rate)**. At an estimated 0.5–0.7 KB per heartbeat that is about 27–38 MB/day, about 1 GB/month. The plan calls for raising this with the human before BL-016. It doesn't block implementation, because heartbeat code only runs on staging after the BL-016 deploy. Options for the human (decision needed before BL-016):
+- (a) accept as is;
+- (b) set a stream `max_age` (infra change, outside Sprint 71 scope unless amended);
+- (c) use a longer `BIT_HEARTBEAT_INTERVAL_MS` on staging (e.g. 60 s, which halves the volume; the timeout scales as `max(90 s, 3×interval)`).
+
+**Worktree overlay**: copied the main checkout's `env/staging/` into the worktree (`cp -Rp`; `diff -rq` reports them identical). It contains `ENABLE_BIT_LIFECYCLE_EVENTS: true` (`global.yaml`) and `ENABLE_LIFECYCLE_TOOL_DISCOVERY: true` (`tool-orchestrator.yaml`). `git status` doesn't list it: it is excluded by `.git/info/exclude` (`/env/staging/`). `.secure.staging` was already present in the worktree.
+
+**Backlog**: BL-001 `todo → in-progress → done`.
+
+---
+
+## REQ-005 – BL-002 event contracts and BL-003 flags/config
+**Timestamp**: 2026-12-02T16:56:52Z – 2026-12-02T17:03:04Z
+**Context**: Continuing approved scope (REQ-003). These are the first two code items. They are committed together, as planned in execution plan §6.
+
+**BL-002 (contracts)**:
+- `src/types/events.ts` additions:
+  - additive `heartbeatIntervalMs` on the lifecycle base type (required on `BitHeartbeatEventV1`)
+  - `isBitHeartbeatEventV1`, a strict guard: positive interval, and `metadata.uptime/health/toolCount`
+  - the four `INTERNAL_TOOL_*_V1` constants and `TOOL_LIFECYCLE_TOPICS`
+  - the `ToolLifecycleEventV1` base plus four subtypes (adds `eventId`, `correlationId`, `origin`, `trigger`), and `isToolLifecycleEventV1`
+- Schemas: new `documentation/schemas/tool-lifecycle-event.v1.json`, which uses per-type `if/then` required fields. `bit-lifecycle-event.v1.json` now covers heartbeat (conditional required fields), and its "Sprint 70 emits only started/stopped" text was removed. The edits are minimal text changes, because re-serializing reformatted the whole file (that attempt was reverted).
+- `architecture.yaml`: five topics. `brat config validate`: valid. `topic-catalog.md`: heartbeat entry, a new "Tool Lifecycle Topics" section with the emission map, and quick-reference rows.
+- **Deviation from TA §3.3, within D7**: `registered.source.type` carries the registry `ToolSource` (`mcp|internal|composition`) instead of the TA's `bit|external-mcp`. The orchestrator can't reliably tell a Bit from an external MCP server when it creates a row. `updated` gains an optional `reason`. `ToolLifecycleStatus` is `active|degraded|deprecated|disabled` (D1: no `inactive`/`removed`).
+- **Finding (affects BL-005)**: every heartbeat needs a unique `correlationId`. Redis idempotency is on in staging and local (`REDIS_IDEMPOTENCY_ENABLED: true`, TTL 300 s), and its key is `bitbrat:idempotency:{topic}:{correlationId}:{source}` (`src/common/idempotency-middleware.ts`). With the Sprint 70 convention `bit-<bit>-<instance>-<eventType>`, which is stable per process, tool-orchestrator would skip every heartbeat after the first for 300 s. `lastHeartbeatAt` would then move only about every 5 minutes, and a 90 s monitor would degrade every live Bit. Resolution: heartbeats use `bit-<bit>-<instance>-heartbeat-<seq>`. This is documented in the type, the schema and the catalog, and BL-005 will cover it with a unit test.
+
+**BL-003 (flags/config)**:
+- The manifest adds `tool.heartbeat.monitor.enabled`, `tool.status.enforcement.enabled`, `tool.lifecycle.events.enabled` and `tool.execution.metrics.enabled` (env `ENABLE_TOOL_*`), all default `false`, with `FF_*` constants.
+- New `src/common/tool-lifecycle-config.ts`:
+  - `readNumericSetting` reads the five optional settings with code defaults 30000/90000/60000/60000/30.
+  - Non-integer, negative or below-minimum values fall back to the default and log `config.numeric_setting.invalid` at warn.
+  - Minimums are 1000 ms, and 1 day for retention. A heartbeat interval of `0` is valid and means disabled.
+  - `effectiveHeartbeatTimeoutMs = max(base, 3×interval)`.
+- `env/local/global.yaml` sets the four flags `false` with comments. `architecture.yaml` gets only a comment in the tool-orchestrator block; no `env:` entries.
+- Source guard test: it walks every `env:` list in `architecture.yaml` and calls `Bit.computeRequiredKeysFromArchitecture` for every service. Neither may contain the four flags or the five numeric settings.
+
+**Validation**: `npx tsc --noEmit` clean; `npm run build` OK; ESLint on the 5 changed TS files clean; `brat config validate` valid. Jest: `src/types`, the feature-flags suites and `tools/brat/src/cli/setup.test.ts` pass, 6 suites and 87 tests.
+
+**Backlog**: BL-002 `todo → in-progress → done`; BL-003 `todo → in-progress → done`.
+
+**Commit**: `sprint(sprint-71-ygjyxw): add heartbeat/tool lifecycle contracts and Sprint 71 flags` (stages only the files listed in `git status`: the contracts, schemas, catalog, architecture.yaml, flags, config module, tests and planning artifacts).

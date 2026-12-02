@@ -18,6 +18,11 @@ Complete reference for all internal message bus topics in the BitBrat platform. 
 | `internal.deadletter.v1` | Unrecoverable failures | any-service | persistence | Error Handling |
 | `internal.bit.started.v1` | Bit finished startup (tool discovery trigger) | any Bit | tool-orchestrator | Platform Lifecycle |
 | `internal.bit.stopped.v1` | Bit began graceful shutdown (tool deprecation trigger) | any Bit | tool-orchestrator | Platform Lifecycle |
+| `internal.bit.heartbeat.v1` | Periodic Bit liveness (crash detection) | any Bit | tool-orchestrator | Platform Lifecycle |
+| `internal.tool.registered.v1` | New tool added to the registry | tool-orchestrator | (none yet) | Tool Lifecycle |
+| `internal.tool.updated.v1` | Tool status transition | tool-orchestrator | (none yet) | Tool Lifecycle |
+| `internal.tool.deprecated.v1` | Tool deprecated (source Bit stopped) | tool-orchestrator | (none yet) | Tool Lifecycle |
+| `internal.tool.removed.v1` | Tool row deleted | tool-orchestrator | (none yet) | Tool Lifecycle |
 
 ## Topic Naming Conventions
 
@@ -665,14 +670,15 @@ docker exec bitbrat-postgres-1 psql -U bitbrat -d bitbrat -c \
 
 ## Platform Lifecycle Topics
 
-Bit lifecycle events drive event-driven tool discovery (Sprint 70). They are **plain JSON payloads, not Envelope v1**. Schema: `documentation/schemas/bit-lifecycle-event.v1.json`; TypeScript: `BitLifecycleEventV1` in `src/types/events.ts`.
+Bit lifecycle events drive event-driven tool discovery (Sprint 70) and crash detection (Sprint 71 heartbeats). They are **plain JSON payloads, not Envelope v1**. Schema: `documentation/schemas/bit-lifecycle-event.v1.json`; TypeScript: `BitLifecycleEventV1` in `src/types/events.ts`.
 
 | Feature flag (manifest key) | Env var | Default | Effect |
 |---|---|---|---|
-| `bit.lifecycle.events.enabled` | `ENABLE_BIT_LIFECYCLE_EVENTS` | `false` | Bits publish started/stopped |
-| `tool.lifecycle.discovery.enabled` | `ENABLE_LIFECYCLE_TOOL_DISCOVERY` | `false` | tool-orchestrator consumes them |
+| `bit.lifecycle.events.enabled` | `ENABLE_BIT_LIFECYCLE_EVENTS` | `false` | Bits publish started/stopped and heartbeats |
+| `tool.lifecycle.discovery.enabled` | `ENABLE_LIFECYCLE_TOOL_DISCOVERY` | `false` | tool-orchestrator consumes them (and records heartbeats) |
+| `tool.heartbeat.monitor.enabled` | `ENABLE_TOOL_HEARTBEAT_MONITOR` | `false` | tool-orchestrator degrades Bits that stop heartbeating |
 
-**Common payload fields**: `v` ("1"), `eventType`, `correlationId` (`bit-<bitName>-<instanceId>-<eventType>`), `instanceId` (UUID per process), `bitName`, `bitCategory`, `bitProfile`, `mcpExposure` (`platform-only` | `platform+domain` | `none`), `host`, `port`, `mcpEndpoint` (MCP-enabled Bits only; identical to the `internal.mcp.registration.v1` url), `healthEndpoint`, `timestamp`.
+**Common payload fields**: `v` ("1"), `eventType`, `correlationId` (`bit-<bitName>-<instanceId>-<eventType>`; heartbeats append `-<seq>`), `instanceId` (UUID per process), `bitName`, `bitCategory`, `bitProfile`, `mcpExposure` (`platform-only` | `platform+domain` | `none`), `host`, `port`, `mcpEndpoint` (MCP-enabled Bits only; identical to the `internal.mcp.registration.v1` url), `healthEndpoint`, `timestamp`, `heartbeatIntervalMs` (Sprint 71, additive: on `started` and `heartbeat` when heartbeats are enabled).
 
 ### internal.bit.started.v1
 
@@ -696,7 +702,42 @@ Bit lifecycle events drive event-driven tool discovery (Sprint 70). They are **p
 
 **Extra fields**: `metadata.reason`, `metadata.graceful`, `metadata.uptime`.
 
-**Reserved (not emitted in Sprint 70)**: `internal.bit.restarted.v1` (restarts are detected by tool-orchestrator), `internal.bit.heartbeat.v1` (Sprint 71).
+---
+
+### internal.bit.heartbeat.v1
+
+**Purpose**: Periodic liveness signal, so tool-orchestrator can detect Bits that died without publishing `stopped` (crash, SIGKILL, network partition). Sprint 71.
+
+**Producers**: every Bit, via the `Bit` base class. The timer starts in `publishLifecycleStarted()` (so Bits that override `start()` get it too) and fires every `BIT_HEARTBEAT_INTERVAL_MS` (default `30000`; `0` disables). It is cleared as the first step of `close()`, before `stopped` is published, so no heartbeat follows `stopped`. A publish failure is logged and never throws.
+
+**Consumers**: `tool-orchestrator`. One `bit_registry/<bit>` merge per heartbeat (`lastHeartbeatAt`, `heartbeatIntervalMs`, `health`, `uptimeMs`, `toolCount`); no per-tool writes. Ignores heartbeats from itself, from a non-current or stopped instance, and out-of-order ones. With `tool.heartbeat.monitor.enabled`, a Bit silent for longer than `max(BIT_HEARTBEAT_TIMEOUT_MS (90000), 3 × heartbeatIntervalMs)` is marked `degraded` with its active tools. A later heartbeat from the same instance (or a restart) restores them.
+
+**Extra fields**: `heartbeatIntervalMs` (required); `metadata.uptime` (ms), `metadata.health` (`healthy` | `degraded` | `unhealthy`, from the Bit's readiness check), `metadata.toolCount`. `correlationId` is `bit-<bitName>-<instanceId>-heartbeat-<seq>`: unique per heartbeat because Redis idempotency (keyed on topic + correlationId) would otherwise drop repeats for its TTL.
+
+**Volume**: one message per Bit per interval (about 2 per Bit per minute at the default). The NATS JetStream stream retains every `<prefix>.>` subject; check stream retention before enabling on long-lived environments.
+
+**Reserved (not emitted)**: `internal.bit.restarted.v1` (restarts are detected by tool-orchestrator).
+
+---
+
+## Tool Lifecycle Topics
+
+Tool lifecycle events report every tool registry state transition (Sprint 71). They are **plain JSON payloads, not Envelope v1**, published by tool-orchestrator's `ToolEventPublisher` **after** the registry write succeeds. Publishing is fail-open: a failed publish never fails the transition. Schema: `documentation/schemas/tool-lifecycle-event.v1.json`; TypeScript: `ToolLifecycleEventV1` and subtypes in `src/types/events.ts`. There is no platform consumer yet; they are intended for UIs, audit, and future LLM-facing tool-list refresh.
+
+| Feature flag (manifest key) | Env var | Default | Effect |
+|---|---|---|---|
+| `tool.lifecycle.events.enabled` | `ENABLE_TOOL_LIFECYCLE_EVENTS` | `false` | tool-orchestrator publishes the four topics below |
+
+**Common payload fields**: `v` ("1"), `eventType`, `eventId` (UUID per event; dedupe key), `correlationId` (the triggering Bit lifecycle event's `correlationId` when there is one, otherwise `tool-<eventType>-<eventId>`), `timestamp`, `toolId`, `origin` (source server name; absent for compositions), `trigger` (`discovery` | `bit.started` | `bit.stopped` | `bit.heartbeat` | `heartbeat.timeout` | `admin` | `dedupe`).
+
+| Topic | Emitted when | Extra fields |
+|-------|--------------|--------------|
+| `internal.tool.registered.v1` | Discovery creates a **new** registry row (re-discovery of an existing tool does not emit) | `canonicalName`, `description`, `inputSchema`, `namespaces`, `source{type, name?, mcpEndpoint?}`, `status`, `registeredAt`, `registeredBy` |
+| `internal.tool.updated.v1` | Status transition: `active→degraded` (heartbeat timeout), `degraded→active` (heartbeat or restart), `deprecated→active` (restart) | `changes[{field:'status', oldValue, newValue}]`, `reason?`, `updatedAt`, `updatedBy` |
+| `internal.tool.deprecated.v1` | Source Bit published `stopped` | `reason`, `deprecatedAt`, `replacementToolId?`, `sunsetDate?` |
+| `internal.tool.removed.v1` | Registry row deleted (admin delete, duplicate cleanup) | `reason`, `removedAt`, `removedBy` |
+
+A heartbeat timeout publishes `internal.tool.updated.v1` (status `degraded`), **not** `internal.tool.deprecated.v1`: the tool is still served and still executes.
 
 ---
 

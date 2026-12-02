@@ -1,0 +1,75 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://bitbrat.dev/schemas/tool-lifecycle-event.v1.json",
+  "title": "Tool Lifecycle Event v1",
+  "description": "Payload for internal.tool.registered.v1, internal.tool.updated.v1, internal.tool.deprecated.v1 and internal.tool.removed.v1 (Sprint 71). Plain JSON published by tool-orchestrator's ToolEventPublisher after the registry write succeeds; not an Envelope v1 message. TypeScript source of truth: ToolLifecycleEventV1 and subtypes in src/types/events.ts.",
+  "type": "object",
+  "required": ["v", "eventType", "eventId", "correlationId", "timestamp", "toolId", "trigger"],
+  "additionalProperties": true,
+  "properties": {
+    "v": { "const": "1" },
+    "eventType": { "enum": ["registered", "updated", "deprecated", "removed"] },
+    "eventId": { "type": "string", "minLength": 1, "description": "Random UUID per published event; consumer dedupe key." },
+    "correlationId": { "type": "string", "minLength": 1, "description": "The triggering Bit lifecycle event's correlationId when there is one, otherwise tool-<eventType>-<eventId>." },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "toolId": { "type": "string", "minLength": 1 },
+    "origin": { "type": "string", "minLength": 1, "description": "Source server name (sourceMetadata.mcpServer.name); absent for compositions." },
+    "trigger": { "enum": ["discovery", "bit.started", "bit.stopped", "bit.heartbeat", "heartbeat.timeout", "admin", "dedupe"] },
+    "canonicalName": { "type": "string", "minLength": 1 },
+    "displayName": { "type": "string" },
+    "description": { "type": "string" },
+    "inputSchema": { "type": "object" },
+    "namespaces": { "type": "array", "items": { "type": "string" } },
+    "source": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "minLength": 1, "description": "Registry source type: mcp | internal | composition." },
+        "name": { "type": "string" },
+        "mcpEndpoint": { "type": "string" }
+      }
+    },
+    "status": { "enum": ["active", "degraded", "deprecated", "disabled"] },
+    "registeredAt": { "type": "string", "format": "date-time" },
+    "registeredBy": { "type": "string", "minLength": 1 },
+    "changes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["field"],
+        "properties": {
+          "field": { "type": "string", "minLength": 1 },
+          "oldValue": {},
+          "newValue": {}
+        }
+      }
+    },
+    "reason": { "type": "string" },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "updatedBy": { "type": "string", "minLength": 1 },
+    "replacementToolId": { "type": "string" },
+    "deprecatedAt": { "type": "string", "format": "date-time" },
+    "sunsetDate": { "type": "string" },
+    "removedAt": { "type": "string", "format": "date-time" },
+    "removedBy": { "type": "string", "minLength": 1 }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "eventType": { "const": "registered" } }, "required": ["eventType"] },
+      "then": { "required": ["canonicalName", "description", "inputSchema", "namespaces", "source", "status", "registeredAt", "registeredBy"] }
+    },
+    {
+      "if": { "properties": { "eventType": { "const": "updated" } }, "required": ["eventType"] },
+      "then": { "required": ["changes", "updatedAt", "updatedBy"] }
+    },
+    {
+      "if": { "properties": { "eventType": { "const": "deprecated" } }, "required": ["eventType"] },
+      "then": { "required": ["reason", "deprecatedAt"], "properties": { "reason": { "minLength": 1 } } }
+    },
+    {
+      "if": { "properties": { "eventType": { "const": "removed" } }, "required": ["eventType"] },
+      "then": { "required": ["reason", "removedAt", "removedBy"], "properties": { "reason": { "minLength": 1 } } }
+    }
+  ]
+}

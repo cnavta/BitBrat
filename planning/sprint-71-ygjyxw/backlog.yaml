@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-71-ygjyxw-backlog
-  updated_at: 2026-12-02T16:54:50Z
+  updated_at: 2026-12-02T17:03:04Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -32,7 +32,7 @@ items:
   - id: BL-001
     title: Staging read-only baseline and worktree overlay copy
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "1"
@@ -45,8 +45,12 @@ items:
       - BITBRAT JetStream stream limits (max age, max bytes, max msgs) recorded via nats-box read-only; heartbeat retention impact estimated, and raised with the human if retention is unbounded
       - Last successful llm_bot.processed timestamp from Loki recorded (LEARN-008 pre-existing-failure check)
       - Main checkout's git-excluded env/staging/ copied into the worktree (not committed); git status confirms it is ignored
-    evidence: []
-    updated_at: 2026-12-02T16:54:50Z
+    evidence:
+      - "request-log.md REQ-004 (baseline table: 259 active tools, 0 self-origin, 18 active bit_registry docs, no 035 tables)"
+      - "JetStream BITBRAT unbounded (max_age 0, max_bytes -1, max_msgs -1); heartbeat impact ~55k msgs/day raised for decision before BL-016"
+      - "Last llm_bot.processed OK 2026-12-02T02:08:00Z; llm-bot toolCount 288"
+      - "env/staging copied to worktree, diff -rq identical, git-excluded"
+    updated_at: 2026-12-02T16:56:42Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -58,11 +62,21 @@ items:
         to: todo
         reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
         turn_id: REQ-003
+      - at: 2026-12-02T16:55:13Z
+        from: todo
+        to: in-progress
+        reason: "Starting staging read-only baseline"
+        turn_id: REQ-004
+      - at: 2026-12-02T16:56:42Z
+        from: in-progress
+        to: done
+        reason: "All acceptance criteria verified read-only; retention concern recorded for human decision before BL-016"
+        turn_id: REQ-004
 
   - id: BL-002
     title: Event contracts - heartbeat fields, tool lifecycle event types, topics, schemas, catalog
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "2-3"
@@ -77,8 +91,13 @@ items:
       - architecture.yaml messaging.topics declares internal.bit.heartbeat.v1 (producers any-service, consumer tool-orchestrator) and the four internal.tool.*.v1 topics (producer tool-orchestrator); brat config validate passes
       - documentation/reference/topic-catalog.md documents the five topics (payload fields, flags), and the reserved-for-Sprint-71 note is removed
       - npx tsc --noEmit clean
-    evidence: []
-    updated_at: 2026-12-02T16:54:50Z
+    evidence:
+      - "src/types/events.ts: heartbeatIntervalMs (additive), isBitHeartbeatEventV1, INTERNAL_TOOL_*_V1, Tool*EventV1, TOOL_LIFECYCLE_TOPICS, isToolLifecycleEventV1"
+      - "src/types/__tests__/tool-lifecycle-events.test.ts + bit-lifecycle-events.test.ts: 49/49 pass (guard and ajv schema validation for valid/invalid cases of each type)"
+      - "documentation/schemas/tool-lifecycle-event.v1.json (new), bit-lifecycle-event.v1.json (heartbeat, conditional required fields)"
+      - "architecture.yaml: 5 topics; brat config validate -> Config valid"
+      - "topic-catalog.md: heartbeat + Tool Lifecycle Topics; reserved-for-Sprint-71 note removed"
+    updated_at: 2026-12-02T17:00:59Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -90,11 +109,21 @@ items:
         to: todo
         reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
         turn_id: REQ-003
+      - at: 2026-12-02T16:56:52Z
+        from: todo
+        to: in-progress
+        reason: "Starting event contracts"
+        turn_id: REQ-005
+      - at: 2026-12-02T17:00:59Z
+        from: in-progress
+        to: done
+        reason: "Contracts, guards, schemas, topic registry and catalog complete; tests pass"
+        turn_id: REQ-005
 
   - id: BL-003
     title: Feature flags and configuration defaults
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "1"
@@ -107,8 +136,12 @@ items:
       - Unit/source-guard test - none of the four flags nor the numeric settings (BIT_HEARTBEAT_INTERVAL_MS, BIT_HEARTBEAT_TIMEOUT_MS, HEARTBEAT_CHECK_INTERVAL_MS, TOOL_METRICS_AGGREGATE_INTERVAL_MS, TOOL_METRICS_RETENTION_DAYS) is listed under any architecture.yaml env list
       - env/local/global.yaml sets the four flags false with comments; architecture.yaml tool-orchestrator block comments point to overlay delivery
       - Numeric settings have code defaults (30000, 90000, 60000, 60000, 30); invalid or negative values fall back to defaults with a warn log (unit-tested)
-    evidence: []
-    updated_at: 2026-12-02T16:54:50Z
+    evidence:
+      - "src/common/feature-flags.manifest.json + feature-flags.ts: FF_TOOL_HEARTBEAT_MONITOR, FF_TOOL_STATUS_ENFORCEMENT, FF_TOOL_LIFECYCLE_EVENTS, FF_TOOL_EXECUTION_METRICS (default false)"
+      - "src/common/tool-lifecycle-config.ts: readNumericSetting (defaults 30000/90000/60000/60000/30; invalid, negative, below-min -> default + warn), effectiveHeartbeatTimeoutMs"
+      - "src/common/__tests__/feature-flags-sprint71.test.ts: flag defaults, architecture.yaml env-list walker + computeRequiredKeysFromArchitecture guard for every service, numeric parsing (23/23 with Sprint 70 flag suite)"
+      - "env/local/global.yaml (4 flags false, commented); architecture.yaml tool-orchestrator comment block"
+    updated_at: 2026-12-02T17:03:04Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -120,6 +153,16 @@ items:
         to: todo
         reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
         turn_id: REQ-003
+      - at: 2026-12-02T17:00:59Z
+        from: todo
+        to: in-progress
+        reason: "Starting feature flags and config defaults"
+        turn_id: REQ-005
+      - at: 2026-12-02T17:03:04Z
+        from: in-progress
+        to: done
+        reason: "Four flags (default false), numeric settings module with validated defaults, overlay/comments, source guard; tests pass"
+        turn_id: REQ-005
 
   - id: BL-004
     title: Tool status model - degraded status, lifecycle markers, status policy, serving rules
