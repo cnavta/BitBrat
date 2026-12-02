@@ -60,6 +60,13 @@ describe('Bit heartbeat contract (Sprint 71, BL-002)', () => {
     expect(validateBit(heartbeat)).toBe(true);
   });
 
+  it('accepts the BL-013 additive fields instanceStartedAt and mcpAuth on heartbeats', () => {
+    const extended = { ...heartbeat, instanceStartedAt: '2026-12-02T16:00:00.000Z', mcpAuth: 'bearer' as const };
+    expect(isBitHeartbeatEventV1(extended)).toBe(true);
+    expect(validateBit(extended)).toBe(true);
+    expect(validateBit({ ...extended, instanceStartedAt: 'yesterday' })).toBe(false);
+  });
+
   it('accepts a started event that advertises heartbeatIntervalMs, and one that does not', () => {
     const started: BitStartedEventV1 = {
       ...heartbeat,
@@ -79,6 +86,8 @@ describe('Bit heartbeat contract (Sprint 71, BL-002)', () => {
     ['zero interval', { ...heartbeat, heartbeatIntervalMs: 0 }],
     ['negative interval', { ...heartbeat, heartbeatIntervalMs: -5 }],
     ['string interval', { ...heartbeat, heartbeatIntervalMs: '30000' }],
+    ['empty instanceStartedAt (BL-013)', { ...heartbeat, instanceStartedAt: '' }],
+    ['unparseable instanceStartedAt (BL-013)', { ...heartbeat, instanceStartedAt: 'yesterday' }],
   ])('base guard rejects %s', (_label, value) => {
     expect(isBitLifecycleEventV1(value)).toBe(false);
   });

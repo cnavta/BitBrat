@@ -2168,6 +2168,10 @@ export class Bit {
         ...(mcpEnabled && { mcpEndpoint: this.resolveAdvertisedMcpUrl() }),
         healthEndpoint: `http://${this.serviceName}:${port}/healthz`,
         timestamp: new Date().toISOString(),
+        // Sprint 71 (BL-013): lets tool-orchestrator order instances when a started event was lost.
+        ...(eventType !== 'stopped' && this.lifecycleStartedAt !== undefined && {
+          instanceStartedAt: new Date(this.lifecycleStartedAt).toISOString(),
+        }),
       };
 
       let event: BitStartedEventV1 | BitStoppedEventV1 | BitHeartbeatEventV1;
@@ -2198,6 +2202,8 @@ export class Bit {
           ...base,
           eventType: 'heartbeat',
           heartbeatIntervalMs: this.heartbeatIntervalMs,
+          // Same condition as `started`, so a promoted heartbeat (BL-013) can record the auth reference.
+          ...(mcpEnabled && process.env.MCP_AUTH_TOKEN && { mcpAuth: 'bearer' as const }),
           metadata: {
             uptime: this.lifecycleStartedAt !== undefined ? Date.now() - this.lifecycleStartedAt : 0,
             health: await this.computeHeartbeatHealth(timeoutMs),

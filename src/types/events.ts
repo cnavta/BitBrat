@@ -431,6 +431,12 @@ export interface BitLifecycleEventV1 {
    * their timeout as max(BIT_HEARTBEAT_TIMEOUT_MS, 3 × heartbeatIntervalMs).
    */
   heartbeatIntervalMs?: number;
+  /**
+   * Sprint 71 (additive, BL-013): when this Bit process announced itself (ISO 8601), on `started` and
+   * `heartbeat`. Lets tool-orchestrator tell a NEWER instance whose `started` was lost (promote it to the
+   * started path) from an OLDER instance still shutting down (ignore it).
+   */
+  instanceStartedAt?: string;
   metadata?: {
     reason?: string;
     graceful?: boolean;
@@ -483,6 +489,8 @@ export type BitHeartbeatHealth = 'healthy' | 'degraded' | 'unhealthy';
 export interface BitHeartbeatEventV1 extends BitLifecycleEventV1 {
   eventType: 'heartbeat';
   heartbeatIntervalMs: number;
+  /** Same as BitStartedEventV1.mcpAuth, so a promoted heartbeat (BL-013) records the auth reference. */
+  mcpAuth?: 'bearer';
   metadata: {
     uptime: number;             // ms since start()
     health: BitHeartbeatHealth; // healthy: readinessCheck passed/absent; degraded: false; unhealthy: threw
@@ -512,7 +520,8 @@ export function isBitLifecycleEventV1(value: unknown): value is BitLifecycleEven
     BIT_MCP_EXPOSURES.includes(e.mcpExposure as BitMcpExposure) &&
     (e.mcpEndpoint === undefined || nonEmpty(e.mcpEndpoint)) &&
     typeof e.port === 'number' &&
-    (e.heartbeatIntervalMs === undefined || isPositiveFiniteNumber(e.heartbeatIntervalMs))
+    (e.heartbeatIntervalMs === undefined || isPositiveFiniteNumber(e.heartbeatIntervalMs)) &&
+    (e.instanceStartedAt === undefined || (nonEmpty(e.instanceStartedAt) && !Number.isNaN(Date.parse(e.instanceStartedAt as string))))
   );
 }
 

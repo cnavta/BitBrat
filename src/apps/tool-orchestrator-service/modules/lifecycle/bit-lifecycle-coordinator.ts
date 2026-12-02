@@ -120,7 +120,8 @@ export type HeartbeatOutcome =
   | 'stopped'        // registered instance already stopped: a late heartbeat
   | 'out-of-order'   // not newer than the last accepted heartbeat (redelivery, reordering)
   | 'recorded'
-  | 'recovered';     // degraded Bit heartbeated again: Bit and its heartbeat-degraded tools active
+  | 'recovered'      // degraded Bit heartbeated again: Bit and its heartbeat-degraded tools active
+  | 'promoted';      // BL-013: unknown Bit or newer instance whose started was lost -> started path
 
 /** Result of a heartbeat-timeout evaluation for one Bit (degradeIfSilent). */
 export type DegradeOutcome =
@@ -535,8 +536,18 @@ export class BitLifecycleCoordinator {
       logger.debug('bit_lifecycle.heartbeat_ignored', { ...ctx, why: outcome, ...extra });
       return outcome;
     };
-    if (!prev) return ignore('unknown');
-    if (prev.instanceId !== event.instanceId) return ignore('stale', { currentInstanceId: prev.instanceId });
+    if (!prev) {
+      // BL-013: the Bit's started was lost (publish timeout is fail-open); heal from its heartbeat.
+      return this.canPromote(event) ? this.promoteHeartbeat(event, ctx, undefined, startedMs) : ignore('unknown');
+    }
+    if (prev.instanceId !== event.instanceId) {
+      // BL-013: promote only a STRICTLY NEWER instance; an older one is still shutting down.
+      const newer = !!event.instanceStartedAt
+        && Date.parse(event.instanceStartedAt) > Date.parse(prev.startedAt);
+      return newer && this.canPromote(event)
+        ? this.promoteHeartbeat(event, ctx, prev, startedMs)
+        : ignore('stale', { currentInstanceId: prev.instanceId, instanceStartedAt: event.instanceStartedAt ?? null });
+    }
     if (prev.status === 'stopped') return ignore('stopped');
 
     const nowMs = this.now().getTime();
@@ -551,12 +562,7 @@ export class BitLifecycleCoordinator {
     const nowIso = new Date(nowMs).toISOString();
     const recovering = prev.status === 'degraded';
     await this.deps.store.set(BIT_REGISTRY_COLLECTION, event.bitName, {
-      lastHeartbeatAt: new Date(beatMs).toISOString(),
-      lastHeartbeatReceivedAt: nowIso,
-      heartbeatIntervalMs: event.heartbeatIntervalMs,
-      health: event.metadata.health,
-      uptimeMs: event.metadata.uptime,
-      toolCount: event.metadata.toolCount,
+      ...this.livenessFields(event, nowMs),
       ...(recovering && { status: 'active', recoveredAt: nowIso, lastEventAt: event.timestamp, updatedAt: nowIso }),
     }, true);
 
@@ -575,6 +581,70 @@ export class BitLifecycleCoordinator {
       durationMs: Date.now() - startedMs,
     });
     return 'recovered';
+  }
+
+  /** bit_registry liveness fields for an accepted heartbeat (event time clamped to our clock). */
+  private livenessFields(event: BitHeartbeatEventV1, nowMs: number): Partial<BitRegistryDocument> {
+    return {
+      lastHeartbeatAt: new Date(Math.min(Date.parse(event.timestamp), nowMs)).toISOString(),
+      lastHeartbeatReceivedAt: new Date(nowMs).toISOString(),
+      heartbeatIntervalMs: event.heartbeatIntervalMs,
+      health: event.metadata.health,
+      uptimeMs: event.metadata.uptime,
+      toolCount: event.metadata.toolCount,
+    };
+  }
+
+  /** A heartbeat can stand in for `started` only with the discovery data `started` would carry. */
+  private canPromote(event: BitHeartbeatEventV1): boolean {
+    return event.mcpExposure === 'none' || !!event.mcpEndpoint;
+  }
+
+  /**
+   * BL-013 self-healing: run the started path (bit_registry, server record, restart detection,
+   * reactivation and recovery) for a heartbeat whose `started` never arrived, then record its liveness.
+   * Runs inside the caller's runExclusive. If the real `started` arrives later it is a 'duplicate'
+   * (same instanceId) and changes nothing.
+   */
+  private async promoteHeartbeat(
+    event: BitHeartbeatEventV1,
+    ctx: Record<string, unknown>,
+    prev: BitRegistryDocument | undefined,
+    startedMs: number,
+  ): Promise<HeartbeatOutcome> {
+    const synthetic: BitStartedEventV1 = {
+      v: '1',
+      eventType: 'started',
+      correlationId: `bit-${event.bitName}-${event.instanceId}-started`,
+      instanceId: event.instanceId,
+      bitName: event.bitName,
+      bitCategory: event.bitCategory,
+      bitProfile: event.bitProfile,
+      mcpExposure: event.mcpExposure,
+      host: event.host,
+      port: event.port,
+      ...(event.mcpEndpoint && { mcpEndpoint: event.mcpEndpoint }),
+      healthEndpoint: event.healthEndpoint,
+      timestamp: event.instanceStartedAt ?? event.timestamp,
+      heartbeatIntervalMs: event.heartbeatIntervalMs,
+      ...(event.instanceStartedAt && { instanceStartedAt: event.instanceStartedAt }),
+      ...(event.mcpAuth && { mcpAuth: event.mcpAuth }),
+      ...(event.mcpEndpoint && { mcpCapabilities: { tools: event.metadata.toolCount, resources: 0, prompts: 0 } }),
+    };
+    this.deps.logger.info('bit_lifecycle.heartbeat_promoted', {
+      ...ctx,
+      why: prev ? 'newer-instance' : 'unknown-bit',
+      previousInstanceId: prev?.instanceId ?? null,
+      instanceStartedAt: event.instanceStartedAt ?? null,
+    });
+    const startedOutcome = await this.applyStarted(synthetic, { ...ctx, promotedFrom: 'heartbeat' });
+    if (startedOutcome === 'registered' || startedOutcome === 'restarted') {
+      await this.deps.store.set(BIT_REGISTRY_COLLECTION, event.bitName, this.livenessFields(event, this.now().getTime()), true);
+    }
+    this.deps.logger.debug('bit_lifecycle.heartbeat_recorded', {
+      ...ctx, health: event.metadata.health, promoted: startedOutcome, durationMs: Date.now() - startedMs,
+    });
+    return 'promoted';
   }
 
   /**

@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-71-ygjyxw-backlog
-  updated_at: 2026-12-02T17:39:20Z
+  updated_at: 2026-12-02T17:42:42Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -571,7 +571,7 @@ items:
   - id: BL-013
     title: Heartbeat-driven self-healing for lost started events
     priority: P2
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "2-3"
@@ -582,8 +582,12 @@ items:
       - started and heartbeat carry additive instanceStartedAt (process start time)
       - A heartbeat from an instance with no bit_registry doc, or newer (instanceStartedAt > registered startedAt) than the registered instance, is promoted to the started path (registry, server record, restart detection, reactivation) inside runExclusive; logged as bit_lifecycle.heartbeat_promoted
       - A heartbeat from an older instance (the old process still shutting down) is ignored (unit test); promotion requires mcpEndpoint and honors mcpExposure none and the self guard
-    evidence: []
-    updated_at: 2026-12-02T16:54:50Z
+    evidence:
+      - "events.ts + schema: additive instanceStartedAt (started, heartbeat; guard validates ISO) and heartbeat mcpAuth; base-server sets both (stopped excluded; token never sent)"
+      - "bit-lifecycle-coordinator.ts: applyHeartbeat promotes unknown (canPromote: mcpExposure none or mcpEndpoint) or newer (instanceStartedAt > registered startedAt) via promoteHeartbeat -> applyStarted inside runExclusive, then records liveness; logs bit_lifecycle.heartbeat_promoted"
+      - "bit-lifecycle-coordinator-self-healing.test.ts (10: unknown with auth ref, newer as restart with reactivation+recovery, older/equal/missing instanceStartedAt ignored, exposure none, missing endpoint, self, late real started is duplicate, normal recording after); base-server-heartbeat.test.ts (+2); events guard/schema (+3)"
+      - "jest src/apps/tool-orchestrator-service + src/common: 1314 passed, 37 skipped, 0 failed"
+    updated_at: 2026-12-02T17:42:42Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -595,6 +599,16 @@ items:
         to: todo
         reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
         turn_id: REQ-003
+      - at: 2026-12-02T17:40:02Z
+        from: todo
+        to: in-progress
+        reason: "Starting heartbeat-driven self-healing"
+        turn_id: REQ-015
+      - at: 2026-12-02T17:42:42Z
+        from: in-progress
+        to: done
+        reason: "Heartbeats promote to the started path for unknown Bits or strictly newer instances; older instances ignored; exposure and self guards honored; tests pass"
+        turn_id: REQ-015
 
   - id: BL-014
     title: Documentation - heartbeat, status state machine, execution behavior, tool events, metrics

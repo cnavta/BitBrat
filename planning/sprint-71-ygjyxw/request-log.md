@@ -416,7 +416,7 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 ---
 
 ## REQ-014 – BL-012 tool.metrics read tool (P2)
-**Timestamp**: 2026-12-02T17:37:31Z – 2026-12-02T17:39:30Z
+**Timestamp**: 2026-12-02T17:37:31Z – 2026-12-02T17:39:20Z
 **Context**: Approved scope (REQ-003: P2 items kept), D9.
 
 **Changes**:
@@ -439,3 +439,31 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 **Validation**: ESLint clean. Jest over tool-orchestrator, MCP-aggregation and composition REST: 494 passed, 29 skipped, 0 failed.
 
 **Backlog**: BL-012 `todo → in-progress → done`.
+
+---
+
+## REQ-015 – BL-013 heartbeat-driven self-healing (P2)
+**Timestamp**: 2026-12-02T17:40:02Z – 2026-12-02T17:43:40Z
+**Context**: Approved scope (REQ-003: P2 items kept), execution plan §3 self-healing note.
+
+**Changes**:
+- Contract (additive):
+  - `instanceStartedAt` (ISO) on `started` and `heartbeat`. It is set from `lifecycleStartedAt` and not sent on `stopped`. The guard rejects empty or unparseable values, and the schema has `format: date-time`.
+  - `mcpAuth` on heartbeats, under the same condition as `started`.
+  - **Gap found while implementing**: a promoted heartbeat recreates the MCP server record, and without `mcpAuth` a token-protected Bit would get a record the RegistryWatcher can't authenticate with. The token value is never sent; this is tested.
+- Coordinator `applyHeartbeat`:
+  - **Unknown Bit**: promote when `canPromote` (`mcpExposure: none`, or `mcpEndpoint` present); otherwise ignore as `unknown`.
+  - **Different instance**: promote only when it is **strictly newer** (`instanceStartedAt > registered startedAt`). An older instance, an equal timestamp, or a missing `instanceStartedAt` is ignored as `stale`.
+  - `promoteHeartbeat` builds a synthetic `started` with the same instanceId, correlationId `bit-<bit>-<instance>-started`, timestamp from `instanceStartedAt`, the interval, `mcpAuth`, and `mcpCapabilities.tools` from `toolCount`. It runs `applyStarted` inside the caller's `runExclusive`, so registry, server record, restart detection, reactivation and recovery all happen. It then writes the heartbeat's liveness fields and logs `bit_lifecycle.heartbeat_promoted` (`why`: `unknown-bit` | `newer-instance`).
+  - If the real `started` arrives late it is a `duplicate`, because the instanceId is the same.
+- `topic-catalog.md`: heartbeat extra fields and the self-healing rule.
+- Behavior change to a BL-006 test, intended by the plan: "unknown Bit is ignored" now applies only to heartbeats that can't be promoted. The test uses a heartbeat without `mcpEndpoint`.
+
+**Tests**:
+- New `bit-lifecycle-coordinator-self-healing.test.ts`, 10 tests: unknown Bit (registry, server record with auth reference, log); newer instance as a restart with reactivation and recovery; older, equal and missing `instanceStartedAt` ignored; exposure `none` (no server record); missing endpoint not promoted; self never promoted; late real `started` is a duplicate; subsequent heartbeats recorded normally.
+- `base-server-heartbeat.test.ts` +2: same `instanceStartedAt` on started and heartbeat, none on stopped; `mcpAuth` on heartbeat, token absent.
+- Guard and schema tests +3.
+
+**Validation**: `npx tsc --noEmit` clean; ESLint clean. `jest src/apps/tool-orchestrator-service src/common`: 1314 passed, 37 skipped, 0 failed. `jest src/types`: 54 passed.
+
+**Backlog**: BL-013 `todo → in-progress → done`. All implementation items (BL-001 to BL-013) are now done. Next: BL-014 documentation.

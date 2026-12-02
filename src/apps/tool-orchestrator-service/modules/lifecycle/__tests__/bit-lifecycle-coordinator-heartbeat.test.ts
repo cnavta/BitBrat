@@ -166,8 +166,8 @@ describe('BitLifecycleCoordinator heartbeats (BL-006)', () => {
       expectIgnored('self');
     });
 
-    it('ignores a Bit with no bit_registry record', async () => {
-      expect(await coordinator.handleHeartbeat(heartbeat('utility', 'i1', iso(-1000)))).toBe('unknown');
+    it('ignores a Bit with no bit_registry record when it cannot be promoted (BL-013: no mcpEndpoint)', async () => {
+      expect(await coordinator.handleHeartbeat(heartbeat('utility', 'i1', iso(-1000), { mcpEndpoint: undefined }))).toBe('unknown');
       expect(bitDoc('utility')).toBeUndefined();
       expectIgnored('unknown');
     });

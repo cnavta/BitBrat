@@ -27,7 +27,8 @@
     "healthEndpoint": { "type": "string" },
     "timestamp": { "type": "string", "format": "date-time" },
     "heartbeatIntervalMs": { "type": "number", "exclusiveMinimum": 0, "description": "Sprint 71 (additive): heartbeat period in ms. Present on started and heartbeat only when heartbeats are enabled; required on heartbeat." },
-    "mcpAuth": { "const": "bearer", "description": "started only; present when the MCP endpoint requires a bearer token. Consumers reference ${MCP_AUTH_TOKEN}; the value is never sent." },
+    "instanceStartedAt": { "type": "string", "format": "date-time", "description": "Sprint 71 (additive): when this Bit process announced itself; on started and heartbeat. Distinguishes a newer instance with a lost started (promoted) from an older one shutting down (ignored)." },
+    "mcpAuth": { "const": "bearer", "description": "started and heartbeat (Sprint 71); present when the MCP endpoint requires a bearer token. Consumers reference ${MCP_AUTH_TOKEN}; the value is never sent." },
     "mcpCapabilities": {
       "type": "object",
       "description": "started only; counts of MCP primitives served.",

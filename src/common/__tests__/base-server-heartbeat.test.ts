@@ -278,6 +278,28 @@ describe('Bit heartbeats (Sprint 71, BL-005)', () => {
     expect(heartbeats()[0].payload.bitName).toBe('hb-own-listener');
   });
 
+  it('BL-013: started and heartbeats carry the same instanceStartedAt; stopped does not', async () => {
+    const bit = makeBit('hb-instance-start');
+    await bit.start(3215);
+    await jest.advanceTimersByTimeAsync(30_000);
+    await bit.close('signal:SIGTERM');
+    const started = ofType(INTERNAL_BIT_STARTED_V1)[0].payload;
+    const hb = heartbeats()[0].payload;
+    expect(started.instanceStartedAt).toEqual(expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/));
+    expect(hb.instanceStartedAt).toBe(started.instanceStartedAt);
+    expect(ofType(INTERNAL_BIT_STOPPED_V1)[0].payload).not.toHaveProperty('instanceStartedAt');
+  });
+
+  it('BL-013: heartbeats advertise mcpAuth=bearer exactly like started (never the token)', async () => {
+    process.env.MCP_AUTH_TOKEN = 'super-secret-token-value';
+    const bit = makeBit('hb-auth');
+    await bit.start(3216);
+    await jest.advanceTimersByTimeAsync(30_000);
+    expect(ofType(INTERNAL_BIT_STARTED_V1)[0].payload.mcpAuth).toBe('bearer');
+    expect(heartbeats()[0].payload.mcpAuth).toBe('bearer');
+    expect(JSON.stringify(heartbeats()[0].payload)).not.toContain('super-secret-token-value');
+  });
+
   it('a Bit that never started never heartbeats', async () => {
     makeBit('hb-never-started');
     await jest.advanceTimersByTimeAsync(120_000);
