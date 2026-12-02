@@ -511,3 +511,32 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 - Staging `LOG_LEVEL` is `debug` (`env/staging/global.yaml`), so the `bit_lifecycle.heartbeat_recorded` duration logs for the p95 measurement reach Loki without a runtime change.
 
 **Backlog**: BL-014 `todo → in-progress → done`; BL-015 `todo → in-progress → done`.
+
+---
+
+## REQ-017 – BL-016 staging deploy plan (awaiting human confirmation)
+**Timestamp**: 2026-12-02T17:51:12Z
+**Context**: BL-016's dependencies are done (BL-001, BL-015). Staging is shared, so per the execution plan §8 and standing guidance, nothing is written to staging until the human confirms this plan. BL-016 is `blocked`.
+
+**Blockers (human)**:
+1. Confirm the plan below.
+2. Run `gcloud auth login` interactively. The local token refresh fails, and every staging `bit deploy` runs `.brat/hooks/staging/pre-deploy-gcp-auth.sh`.
+3. Decide on heartbeat retention (REQ-004). `BITBRAT` retains `staging.>` without limit, and heartbeats add about 55k msgs/day (about 27–38 MB/day). Options:
+   - (a) accept for now and record a follow-up;
+   - (b) `BIT_HEARTBEAT_INTERVAL_MS=60000` on staging, which halves the volume, makes the timeout 180 s, and pushes detection to about 240 s;
+   - (c) set a stream `max_age` (infra change, needs a scope amendment).
+
+**Proposed plan** (all from this worktree):
+1. Apply migration 035 on staging: `docker exec -i bitbrat-staging-postgres-1 psql -U bitbrat -d bitbrat -v ON_ERROR_STOP=1 < migrations/035-create-tool-execution-metrics.sql`. It is additive and idempotent, and was dry-run in REQ-012.
+2. Add `ENABLE_TOOL_HEARTBEAT_MONITOR`, `ENABLE_TOOL_STATUS_ENFORCEMENT`, `ENABLE_TOOL_LIFECYCLE_EVENTS` and `ENABLE_TOOL_EXECUTION_METRICS` (all `true`) to the worktree's git-excluded `env/staging/tool-orchestrator.yaml`. Heartbeats use the existing `ENABLE_BIT_LIFECYCLE_EVENTS: true` in `global.yaml`. Retention option (b) would add `BIT_HEARTBEAT_INTERVAL_MS: 60000` to `global.yaml`.
+3. Deploy with `npm run brat -- bit deploy --all --loki --context staging`. It takes about 9 minutes and recreates every container, including postgres, NATS and redis.
+4. Run the scenarios from execution plan §8. Evidence goes in `verification-report.md`; verification queries are read-only psql, Loki and NATS.
+   - S1: 10-minute healthy window. Heartbeats about every 30 s, `lastHeartbeatAt` advancing, 0 degraded, p95 `heartbeat_recorded.durationMs`.
+   - S2: `docker kill bitbrat-staging-utility-1` (SIGKILL). Utility and its active tools become `degraded` within 150 s; one `tool.updated.v1` per tool; other Bits unaffected.
+   - S3: execute a utility tool while degraded: `warn` logged, metric row with `toolStatus=degraded`.
+   - S4: `docker start bitbrat-staging-utility-1`. Restart detected, tools `active`, `tool.updated.v1` per tool.
+   - S5: `docker stop bitbrat-staging-scheduler-1`. Tools `deprecated`, one `tool.deprecated.v1` each; executing one fails fast in under 100 ms with no MCP call; `docker start` reactivates them.
+   - S6: 40 successful and 10 failing executions of one tool via tool-orchestrator `POST /v1/tools/:tool` from inside the staging network. `errorRate` 0.2, read back through `tool.metrics`.
+   - S7: `docker restart bitbrat-staging-tool-orchestrator-1`. No degradation during the grace period; self-heartbeats skipped; 0 rows with origin `tool-orchestrator` (`importedAt` check).
+   - S8: `message_send` `@BitBrat` on platform `api` gets a reply; llm-bot's tool count is compared with the 288 baseline.
+5. End state: the flags stay on and migration 035 stays on staging, unless the human says otherwise. The flag overlay is copied back to the main checkout only with separate approval (as in Sprint 70 REQ-012).

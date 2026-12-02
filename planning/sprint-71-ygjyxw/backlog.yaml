@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-71-ygjyxw-backlog
-  updated_at: 2026-12-02T17:50:23Z
+  updated_at: 2026-12-02T17:51:12Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -698,13 +698,13 @@ items:
   - id: BL-016
     title: Staging end-to-end validation
     priority: P0
-    status: todo
+    status: blocked
     approval: approved
     owner: partnership
     estimate_hours: "4-8"
     plan_ref: [IP Task 11; Execution Plan §8 scenarios 1-9; Sprint 70 LEARN-004, LEARN-008, LEARN-010]
     dependencies: [BL-001, BL-015]
-    blocked_reason: null
+    blocked_reason: "Needs human: (1) confirmation of the staging deploy plan in request-log REQ-017 (migration 035, four flags in env/staging/tool-orchestrator.yaml, bit deploy --all --loki --context staging, container kill/stop/start scenarios); (2) interactive 'gcloud auth login' (local token refresh fails, required by the staging pre-deploy hook); (3) decision on heartbeat retention in the unbounded BITBRAT JetStream stream (REQ-004)"
     acceptance:
       - Human confirms the staging deploy plan (migration 035, the four flags in env/staging, bit deploy --all --loki --context staging) before any staging write; recorded in request-log.md
       - Scenarios 1-8 of Execution Plan §8 pass with evidence (timestamps, log keys, read-only SQL results, event counts) in verification-report.md; scenario 9 covered by unit tests
@@ -712,7 +712,7 @@ items:
       - Consumer view verified (LEARN-010) - llm-bot's served tool count after the deploy matches the BL-001 baseline, degraded tools still served, chat round trip replies
       - Staging end state documented (flags, migration, row counts); flag overlays copied back to the main checkout only with human approval
     evidence: []
-    updated_at: 2026-12-02T16:54:50Z
+    updated_at: 2026-12-02T17:51:12Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -724,6 +724,11 @@ items:
         to: todo
         reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
         turn_id: REQ-003
+      - at: 2026-12-02T17:51:12Z
+        from: todo
+        to: blocked
+        reason: "Dependencies done (BL-001, BL-015); staging writes require human confirmation and gcloud re-auth"
+        turn_id: REQ-017
 
   - id: BL-017
     title: Closeout artifacts and completion handoff
