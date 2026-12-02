@@ -14,7 +14,9 @@ import { PostgresCompositionStore } from '../common/composition/postgres-composi
 import { z } from 'zod';
 // Sprint 65: MCP server automatic registration
 import { INTERNAL_MCP_REGISTRATION_V1, INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, INTERNAL_BIT_HEARTBEAT_V1, InternalEventV2 } from '../types/events';
-import { features, FF_TOOL_LIFECYCLE_DISCOVERY, FF_TOOL_HEARTBEAT_MONITOR } from '../common/feature-flags';
+import { features, FF_TOOL_LIFECYCLE_DISCOVERY, FF_TOOL_HEARTBEAT_MONITOR, FF_TOOL_LIFECYCLE_EVENTS } from '../common/feature-flags';
+import { createMessagePublisher } from '../services/message-bus';
+import { ToolEventPublisher } from './tool-orchestrator-service/modules/registry/tool-event-publisher';
 import { BIT_HEARTBEAT_TIMEOUT_MS, HEARTBEAT_CHECK_INTERVAL_MS, readNumericSetting } from '../common/tool-lifecycle-config';
 import { HeartbeatMonitor } from './tool-orchestrator-service/modules/lifecycle/heartbeat-monitor';
 import type { IDocumentStore } from '../common/persistence/interfaces';
@@ -127,6 +129,8 @@ export class ToolOrchestratorServer extends Bit {
   private bitLifecycle?: BitLifecycleCoordinator;
   // Sprint 71 (BL-007): degrades Bits that stop heartbeating (tool.heartbeat.monitor.enabled)
   private heartbeatMonitor?: HeartbeatMonitor;
+  // Sprint 71 (BL-009): internal.tool.*.v1 events (tool.lifecycle.events.enabled, checked per publish)
+  private toolEvents?: ToolEventPublisher;
   // 60 s registry cache refresh; stored so close() can clear it (was leaked before Sprint 71)
   private cacheRefreshInterval?: NodeJS.Timeout;
 
@@ -156,6 +160,11 @@ export class ToolOrchestratorServer extends Bit {
 
       // Initialize ToolRegistry module
       this.toolRegistry = new ToolRegistry(store, this.getLogger() as any);
+
+      // Sprint 71 (BL-009): tool lifecycle events. Constructed unconditionally; the flag is checked on
+      // every publish, so `bit.flags.set` can turn events on or off at runtime.
+      this.toolEvents = this.createToolEventPublisher();
+      this.toolRegistry.setRemovalObserver((removed, ctx) => this.handleToolRemoved(removed, ctx));
       this.getLogger().info('tool_orchestrator.tool_registry_initialized');
 
       // Initialize ModelRegistry module
@@ -2380,7 +2389,9 @@ Returns composition metadata (id, name, version, contentHash).`,
 
       // Delete from ToolRegistry
       if (this.toolRegistry) {
-        await this.toolRegistry.deleteTool(args.name);
+        await this.toolRegistry.deleteTool(args.name, {
+          trigger: 'admin', removedBy: 'admin', reason: `composition deleted (version ${args.version})`,
+        });
       }
 
       logger.info('composition_admin.delete.success', {
@@ -2673,7 +2684,11 @@ Returns composition metadata (id, name, version, contentHash).`,
           }
 
           // New tool, register it
-          return await this.toolRegistry!.registerTool(registryDoc);
+          await this.toolRegistry!.registerTool(registryDoc);
+          // Sprint 71 (BL-009): internal.tool.registered.v1 for NEW rows only (re-discovery returns above).
+          // Fire-and-forget (the publisher never throws): a stalled bus must not slow bulk discovery.
+          void this.toolEvents?.publishRegistered(registryDoc, { trigger: 'discovery' });
+          return;
         } catch (err) {
           // If duplicate error still occurs (race condition), log and continue
           if (err instanceof Error && err.message.includes('already exists')) {
@@ -2845,6 +2860,31 @@ Returns composition metadata (id, name, version, contentHash).`,
    */
   private async handleToolTransitions(batch: ToolTransitionBatch): Promise<void> {
     this.toolGateway?.invalidateTools(batch.tools.map((t) => t.id));
+    // Sprint 71 (BL-009): one internal.tool.updated/deprecated.v1 per tool (fail-open, bounded).
+    await this.toolEvents?.publishTransitionBatch(batch);
+  }
+
+  /** Sprint 71 (BL-009): a registry row was deleted (admin, dedupe, legacy id migration). */
+  private async handleToolRemoved(
+    removed: { id: string; origin?: string },
+    ctx: { reason: string; removedBy: string; trigger: 'admin' | 'dedupe' | 'discovery' },
+  ): Promise<void> {
+    this.toolGateway?.invalidateTools([removed.id]);
+    await this.toolEvents?.publishRemoved(removed, ctx);
+  }
+
+  /** Sprint 71 (BL-009): ToolEventPublisher over the message bus (same prefix/attrs as lifecycle events). */
+  private createToolEventPublisher(): ToolEventPublisher {
+    const prefix = this.getConfig().busPrefix || '';
+    return new ToolEventPublisher({
+      publish: async (topic, payload) => {
+        await createMessagePublisher(`${prefix}${topic}`).publishJson(payload, { source: this.serviceName, type: topic });
+      },
+      enabled: () => features.enabled(FF_TOOL_LIFECYCLE_EVENTS),
+      logger: this.getLogger() as any,
+      timeoutMs: Number(process.env.BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS) || 3000,
+      actor: this.serviceName,
+    });
   }
 
   /**

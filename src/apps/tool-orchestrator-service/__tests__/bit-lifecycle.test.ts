@@ -298,6 +298,88 @@ describe('tool-orchestrator registry adapter (BL-006, D5)', () => {
     expect(s.toolRegistry.deleteTool).not.toHaveBeenCalled();
     expect(s.toolRegistry.updateTool).not.toHaveBeenCalled();
   });
+
+  describe('Sprint 71 (BL-009): internal.tool.registered.v1 only for new rows', () => {
+    const bitTool = { id: 'mcp:get_current_time', displayName: 'get_current_time', description: 'd', originServer: 'utility', inputSchema: { type: 'object' } };
+
+    beforeEach(() => {
+      s.toolEvents = { publishRegistered: jest.fn().mockResolvedValue(true) };
+      s.toolRegistry = { getTool: jest.fn(), registerTool: jest.fn().mockResolvedValue(undefined), updateTool: jest.fn().mockResolvedValue(undefined) };
+    });
+
+    it('publishes registered after a new row is written', async () => {
+      s.toolRegistry.getTool.mockResolvedValue(null);
+      await s.createToolRegistryAdapter().registerTool(bitTool);
+      expect(s.toolRegistry.registerTool).toHaveBeenCalledTimes(1);
+      expect(s.toolEvents.publishRegistered).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'mcp:get_current_time', sourceMetadata: { mcpServer: { name: 'utility', version: undefined } } }),
+        { trigger: 'discovery' },
+      );
+    });
+
+    it('does not publish on re-discovery of an existing tool', async () => {
+      s.toolRegistry.getTool.mockResolvedValue({ id: 'mcp:get_current_time' });
+      await s.createToolRegistryAdapter().registerTool(bitTool);
+      expect(s.toolRegistry.updateTool).toHaveBeenCalled();
+      expect(s.toolEvents.publishRegistered).not.toHaveBeenCalled();
+    });
+
+    it('does not publish when the write fails', async () => {
+      s.toolRegistry.getTool.mockResolvedValue(null);
+      s.toolRegistry.registerTool.mockRejectedValue(new Error('db down'));
+      await expect(s.createToolRegistryAdapter().registerTool(bitTool)).rejects.toThrow('db down');
+      expect(s.toolEvents.publishRegistered).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('tool-orchestrator tool event wiring (Sprint 71, BL-009)', () => {
+  let server: ToolOrchestratorServer;
+  let s: any;
+
+  beforeEach(() => {
+    server = new ToolOrchestratorServer();
+    s = server as any;
+    s.toolGateway = { invalidateTools: jest.fn() };
+    s.toolEvents = { publishTransitionBatch: jest.fn().mockResolvedValue(2), publishRemoved: jest.fn().mockResolvedValue(true) };
+  });
+  afterEach(async () => { await server.close('test'); });
+
+  it('transitions invalidate the cache and publish the batch', async () => {
+    const batch = { bitName: 'utility', instanceId: 'i1', trigger: 'bit.stopped', correlationId: 'c', to: 'deprecated', at: 't', tools: [{ id: 'mcp:a', from: 'active' }] };
+    await s.handleToolTransitions(batch);
+    expect(s.toolGateway.invalidateTools).toHaveBeenCalledWith(['mcp:a']);
+    expect(s.toolEvents.publishTransitionBatch).toHaveBeenCalledWith(batch);
+  });
+
+  it('removals invalidate the cache and publish removed', async () => {
+    const ctx = { reason: 'r', removedBy: 'admin', trigger: 'admin' };
+    await s.handleToolRemoved({ id: 'grockle' }, ctx);
+    expect(s.toolGateway.invalidateTools).toHaveBeenCalledWith(['grockle']);
+    expect(s.toolEvents.publishRemoved).toHaveBeenCalledWith({ id: 'grockle' }, ctx);
+  });
+
+  it('the real publisher sends on the bus prefix + topic with source/type attributes', async () => {
+    const messageBus = require('../../../services/message-bus');
+    const original = messageBus.createMessagePublisher;
+    const publishJson = jest.fn().mockResolvedValue('id');
+    messageBus.createMessagePublisher = jest.fn(() => ({ publishJson }));
+    const { FF_TOOL_LIFECYCLE_EVENTS } = require('../../../common/feature-flags');
+    features.setOverride(FF_TOOL_LIFECYCLE_EVENTS, 'true');
+    try {
+      const publisher = s.createToolEventPublisher();
+      await publisher.publishRemoved({ id: 'grockle' }, { reason: 'r', removedBy: 'admin', trigger: 'admin' });
+      const prefix = s.getConfig().busPrefix || '';
+      expect(messageBus.createMessagePublisher).toHaveBeenCalledWith(`${prefix}internal.tool.removed.v1`);
+      expect(publishJson).toHaveBeenCalledWith(
+        expect.objectContaining({ eventType: 'removed', toolId: 'grockle', removedBy: 'admin' }),
+        { source: s.serviceName, type: 'internal.tool.removed.v1' },
+      );
+    } finally {
+      messageBus.createMessagePublisher = original;
+      features.reset();
+    }
+  });
 });
 
 describe('tool-orchestrator internal.mcp.registration.v1 subscription acks (BL-013)', () => {

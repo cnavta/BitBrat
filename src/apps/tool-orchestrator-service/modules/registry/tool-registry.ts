@@ -16,6 +16,8 @@ import {
   IToolRegistry,
   McpToolDefinition,
   BitBratTool,
+  ToolRemovalContext,
+  ToolRemovalObserver,
 } from './interfaces';
 import { randomUUID } from 'crypto';
 import { Step, CallStep, isCallStep, CompositionDefinition } from '../../../../common/composition/types';
@@ -28,12 +30,20 @@ const COLLECTION_NAME = 'platform_tool_registry';
  * ToolRegistry implementation using PostgreSQL DocumentStore
  */
 export class ToolRegistry implements IToolRegistry {
+  /** Sprint 71 (BL-009): notified after each successful delete (tool lifecycle events, cache). */
+  private removalObserver?: ToolRemovalObserver;
+
   constructor(
     private readonly store: IDocumentStore,
     private readonly logger: Logger,
     private readonly modelRegistry?: IModelRegistry,
     private readonly rbacValidator?: RbacValidator
   ) {}
+
+  /** Sprint 71: set (or clear) the observer notified after a tool row is deleted. */
+  setRemovalObserver(observer?: ToolRemovalObserver): void {
+    this.removalObserver = observer;
+  }
 
   /**
    * Register a new tool in the registry
@@ -295,10 +305,30 @@ export class ToolRegistry implements IToolRegistry {
   /**
    * Delete a tool from the registry
    */
-  async deleteTool(id: string): Promise<void> {
+  async deleteTool(id: string, ctx?: ToolRemovalContext): Promise<void> {
     this.logger.debug({ toolId: id }, 'tool_registry.delete_tool');
+    // Read first only when someone listens: the event carries the origin, and a missing row emits nothing.
+    const existing = this.removalObserver
+      ? await this.store.get<ToolRegistryDocument>(COLLECTION_NAME, id).catch(() => null)
+      : null;
     await this.store.delete(COLLECTION_NAME, id);
     this.logger.info({ toolId: id }, 'tool_registry.tool_deleted');
+
+    if (this.removalObserver && existing) {
+      try {
+        await this.removalObserver(
+          { id, origin: existing.sourceMetadata?.mcpServer?.name },
+          {
+            reason: ctx?.reason ?? 'deleted',
+            removedBy: ctx?.removedBy ?? 'tool-orchestrator',
+            trigger: ctx?.trigger ?? 'admin',
+          },
+        );
+      } catch (err) {
+        // Fail-open: the delete already succeeded.
+        this.logger.warn({ toolId: id, error: err instanceof Error ? err.message : String(err) }, 'tool_registry.removal_observer_failed');
+      }
+    }
   }
 
   /**
@@ -331,7 +361,9 @@ export class ToolRegistry implements IToolRegistry {
     // Delete tools from non-preferred sources
     for (const duplicate of duplicates) {
       if (duplicate.source !== preferredSource) {
-        await this.deleteTool(duplicate.id);
+        await this.deleteTool(duplicate.id, {
+          trigger: 'dedupe', removedBy: 'tool-orchestrator', reason: `duplicate of ${toolId} (preferred source: ${preferredSource})`,
+        });
         this.logger.info({
           deletedToolId: duplicate.id,
           deletedSource: duplicate.source,
@@ -341,7 +373,9 @@ export class ToolRegistry implements IToolRegistry {
 
     // If current tool is not from preferred source, also delete it
     if (tool.source !== preferredSource) {
-      await this.deleteTool(tool.id);
+      await this.deleteTool(tool.id, {
+        trigger: 'dedupe', removedBy: 'tool-orchestrator', reason: `duplicate resolved in favour of source ${preferredSource}`,
+      });
       this.logger.info({
         deletedToolId: tool.id,
         deletedSource: tool.source,
@@ -580,7 +614,9 @@ export class ToolRegistry implements IToolRegistry {
           existing = await this.getTool(bitTool.id);
           if (existing) {
             // Legacy tool found - migrate to sanitized ID by deleting old and creating new
-            await this.deleteTool(bitTool.id);
+            await this.deleteTool(bitTool.id, {
+              trigger: 'discovery', removedBy: 'tool-orchestrator', reason: `legacy id migrated to ${sanitizedId}`,
+            });
             this.logger.debug({
               oldId: bitTool.id,
               newId: sanitizedId,

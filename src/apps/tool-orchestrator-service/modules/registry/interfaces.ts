@@ -12,6 +12,19 @@ import {
 /**
  * MCP Tool Definition (from external MCP servers)
  */
+/** Sprint 71: why a tool row was deleted (carried on internal.tool.removed.v1). */
+export interface ToolRemovalContext {
+  reason?: string;
+  removedBy?: string;
+  trigger?: 'admin' | 'dedupe' | 'discovery';
+}
+
+/** Sprint 71: notified after a tool row was deleted (only when the row existed). */
+export type ToolRemovalObserver = (
+  removed: { id: string; origin?: string },
+  ctx: Required<ToolRemovalContext>,
+) => void | Promise<void>;
+
 export interface McpToolDefinition {
   name: string;
   description: string;
@@ -44,7 +57,11 @@ export interface IToolRegistry {
   getTool(id: string): Promise<ToolRegistryDocument | null>;
   queryTools(filters: ToolQueryFilters): Promise<ToolRegistryDocument[]>;
   updateTool(id: string, updates: Partial<ToolRegistryDocument>): Promise<void>;
-  deleteTool(id: string): Promise<void>;
+  /**
+   * Delete a tool row. `ctx` (Sprint 71) describes why, for the internal.tool.removed.v1 event;
+   * defaults to an admin deletion.
+   */
+  deleteTool(id: string, ctx?: ToolRemovalContext): Promise<void>;
 
   // Deduplication
   findDuplicates(tool: ToolRegistryDocument): Promise<ToolRegistryDocument[]>;

@@ -301,3 +301,39 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 **Validation**: `npx tsc --noEmit` clean; ESLint clean on the gateway module, the service and the tests. Jest over tool-orchestrator plus the composition REST, reflex and MCP-aggregation integration suites: 400 passed, 35 skipped, 0 failed.
 
 **Backlog**: BL-008 `todo → in-progress → done`.
+
+---
+
+## REQ-011 – BL-009 tool lifecycle events
+**Timestamp**: 2026-12-02T17:24:57Z – 2026-12-02T17:29:26Z
+**Context**: Approved scope (REQ-003), D7.
+
+**Changes**:
+- New `modules/registry/tool-event-publisher.ts` (`ToolEventPublisher`):
+  - `publishRegistered`.
+  - `publishTransitionBatch`, which covers the backlog's "publishUpdated/publishDeprecated": one `deprecated` event per tool when the target is `deprecated`, otherwise one `updated` event with `changes[{field:'status', oldValue, newValue}]`.
+  - `publishRemoved`.
+  - Every payload is checked with `isToolLifecycleEventV1` before sending. Each publish is bounded by a timeout (`BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS`, default 3000) and fail-open (warns `tool_events.publish_failed`, never throws). A batch publishes in parallel, so a stalled bus costs one timeout per batch. The flag is checked on every call, so `bit.flags.set` can toggle it at runtime.
+- **Emission points**:
+  - **registered**: the registry adapter, after `registerTool` writes a **new** row. Re-discovery returns early and emits nothing. It is fire-and-forget, because bulk discovery of about 260 tools must not wait on a stalled bus; the publisher never throws.
+  - **updated / deprecated**: `onToolTransitions` → `handleToolTransitions`, which invalidates the cache (BL-008) and then awaits the batch publish. That covers coordinator deprecate, reactivate and recover, and monitor degrade. The correlationId is the triggering Bit event's (`bit-…-stopped`, `bit-…-heartbeat-N`) or `heartbeat-timeout-<bit>-<instance>-<ms>`.
+  - **removed**: a new `ToolRegistry.setRemovalObserver`. `deleteTool(id, ctx?)` reads the row (only when observed), deletes, then notifies with origin and cause. It does nothing if the row didn't exist, and it is fail-open. Causes: composition admin delete (`admin`/`admin`), `resolveConflict` (`dedupe`), and the legacy-id migration in `importBitTools` (`discovery`, "legacy id migrated to …"). The service's `handleToolRemoved` invalidates the cache and publishes.
+- `IToolRegistry.deleteTool` gains an optional `ctx`, which is backward compatible. `ToolRemovalContext` and `ToolRemovalObserver` were added to `registry/interfaces.ts`.
+- **Not emitted, per D7 scope**: composition (re)registration, because `loadCompositions` re-upserts every composition on every boot, so events would be noise rather than new-tool signals. Schema or description changes are out of scope (plan §4).
+
+**Tests**:
+- `tool-event-publisher.test.ts`, 14 tests:
+  - payloads for each type, validated with both the guard and ajv against `tool-lifecycle-event.v1.json`
+  - an explicit check that a heartbeat timeout produces `updated` and not `deprecated`
+  - restart and heartbeat recovery
+  - flag off: zero publisher calls
+  - fail-open on rejection and on hanging publishes (parallel, bounded)
+  - guard-invalid payloads never sent
+  - end to end with the real coordinator: degrade → recover → stop yields exactly one event per affected tool per transition, with the registry already updated when each event is published; the disabled tool is excluded; a failed write publishes nothing
+- `tool-registry-removal.test.ts`, 7 tests: notified after delete with origin, caller cause, missing row, observer failure, delete failure, dedupe cause, no pre-read without an observer.
+- `bit-lifecycle.test.ts`, 6 tests: adapter new-row/re-discovery/failed-write cases and service wiring, including the real publisher's prefix, topic and attributes.
+- Two test-side mistakes were fixed before green: a stray `registeredBy: undefined` matcher, and a hard-coded service name.
+
+**Validation**: `npx tsc --noEmit` clean; ESLint clean. Jest over tool-orchestrator, composition REST/e2e and the ack guard: 427 passed, 36 skipped, 0 failed.
+
+**Backlog**: BL-009 `todo → in-progress → done`.

@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-71-ygjyxw-backlog
-  updated_at: 2026-12-02T17:24:29Z
+  updated_at: 2026-12-02T17:29:26Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -395,7 +395,7 @@ items:
   - id: BL-009
     title: ToolEventPublisher and tool lifecycle event emission at every transition
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "4-6"
@@ -409,8 +409,12 @@ items:
       - Heartbeat timeout publishes tool.updated.v1, not tool.deprecated.v1 (explicit test)
       - Each payload passes isToolLifecycleEventV1 and validates against documentation/schemas/tool-lifecycle-event.v1.json in tests; correlationId links to the triggering Bit lifecycle event where one exists
       - Flag off - no publisher calls (unit test)
-    evidence: []
-    updated_at: 2026-12-02T16:54:50Z
+    evidence:
+      - "modules/registry/tool-event-publisher.ts: publishRegistered, publishTransitionBatch (realizes publishUpdated/publishDeprecated: one updated or deprecated event per tool by target status), publishRemoved; guard check before send; per-publish timeout; fail-open; FF_TOOL_LIFECYCLE_EVENTS checked per call"
+      - "Emission points: registry adapter new rows only (fire-and-forget); coordinator/monitor via onToolTransitions (awaited, parallel per batch); ToolRegistry.deleteTool removal observer with cause ctx (admin composition delete, dedupe, legacy id migration)"
+      - "tool-event-publisher.test.ts (14 incl. ajv schema validation, heartbeat timeout -> updated not deprecated, end-to-end degrade->recover->stop one event per tool after write, failed write publishes nothing); tool-registry-removal.test.ts (7); bit-lifecycle.test.ts adapter + wiring (6)"
+      - "jest tool-orchestrator + composition REST/e2e + ack guard: 427 passed, 36 skipped, 0 failed"
+    updated_at: 2026-12-02T17:29:26Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -422,6 +426,16 @@ items:
         to: todo
         reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
         turn_id: REQ-003
+      - at: 2026-12-02T17:24:57Z
+        from: todo
+        to: in-progress
+        reason: "Starting ToolEventPublisher and emission map"
+        turn_id: REQ-011
+      - at: 2026-12-02T17:29:26Z
+        from: in-progress
+        to: done
+        reason: "ToolEventPublisher + emission map wired (adapter new rows, coordinator/monitor transitions, registry deletes); one event per tool after write; fail-open; flag-gated; schema-valid"
+        turn_id: REQ-011
 
   - id: BL-010
     title: ToolMetricsTracker - recording, error categorization, aggregation, retention, migration 035
