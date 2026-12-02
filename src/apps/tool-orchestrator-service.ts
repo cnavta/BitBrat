@@ -18,7 +18,8 @@ import { features, FF_TOOL_LIFECYCLE_DISCOVERY, FF_TOOL_HEARTBEAT_MONITOR } from
 import { BIT_HEARTBEAT_TIMEOUT_MS, HEARTBEAT_CHECK_INTERVAL_MS, readNumericSetting } from '../common/tool-lifecycle-config';
 import { HeartbeatMonitor } from './tool-orchestrator-service/modules/lifecycle/heartbeat-monitor';
 import type { IDocumentStore } from '../common/persistence/interfaces';
-import { BitLifecycleCoordinator } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
+import { BitLifecycleCoordinator, type ToolTransitionBatch } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
+import { isToolUnavailableError } from './tool-orchestrator-service/modules/gateway/tool-unavailable-error';
 import { isServableTool } from './tool-orchestrator-service/modules/lifecycle/tool-status-policy';
 import { RegistryWatcher } from '../common/mcp/registry-watcher';
 import {
@@ -340,6 +341,7 @@ export class ToolOrchestratorServer extends Bit {
         isSelf: (name, path, ctx) => this.isSelfImport(name, path, ctx),
         selfName: this.serviceName,
         reloadTools: () => this.loadToolsFromRegistry(),
+        onToolTransitions: (batch) => this.handleToolTransitions(batch),
       });
       const lifecycleSubscribed = await this.subscribeBitLifecycle();
       if (lifecycleSubscribed) this.startHeartbeatMonitor(store);
@@ -553,7 +555,8 @@ export class ToolOrchestratorServer extends Bit {
         );
         const isNotFoundError = error.message && error.message.toLowerCase().includes('not found');
 
-        const statusCode = isRbacError ? 403 : isNotFoundError ? 404 : 500;
+        // Sprint 71 (BL-008): status gate refusals (stopped/deprecated/disabled tool) are 503.
+        const statusCode = isToolUnavailableError(error) ? 503 : isRbacError ? 403 : isNotFoundError ? 404 : 500;
 
         // Return error in MCP format
         return res.status(statusCode).json({
@@ -562,6 +565,7 @@ export class ToolOrchestratorServer extends Bit {
             text: JSON.stringify({
               error: error.message || 'Internal server error',
               tool: toolName,
+              ...(isToolUnavailableError(error) && { code: error.code, toolStatus: error.toolStatus }),
             })
           }],
           isError: true
@@ -932,6 +936,8 @@ export class ToolOrchestratorServer extends Bit {
           }
 
           await this.toolRegistry.updateTool(args.toolId, updates);
+          // Sprint 71: the gateway caches tools for 5 minutes; apply the new config on the next call.
+          this.toolGateway?.invalidateTools([args.toolId]);
 
           return {
             content: [{
@@ -2830,6 +2836,15 @@ Returns composition metadata (id, name, version, contentHash).`,
       topics: [INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, INTERNAL_BIT_HEARTBEAT_V1],
     });
     return true;
+  }
+
+  /**
+   * Sprint 71: react to a tool status transition written by the lifecycle coordinator or the heartbeat
+   * monitor. Drops the affected tools from the gateway's tool cache so the status gate (BL-008) sees
+   * the new status on the next call instead of after the 5-minute TTL.
+   */
+  private async handleToolTransitions(batch: ToolTransitionBatch): Promise<void> {
+    this.toolGateway?.invalidateTools(batch.tools.map((t) => t.id));
   }
 
   /**

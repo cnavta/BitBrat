@@ -26,6 +26,9 @@ import {
   ToolInvocationEvent,
 } from '../../types/tool-invocation-event';
 import { z } from 'zod';
+import { features, FF_TOOL_STATUS_ENFORCEMENT } from '../../../../common/feature-flags';
+import { executionPolicy } from '../lifecycle/tool-status-policy';
+import { ToolUnavailableError } from './tool-unavailable-error';
 
 /**
  * Schema for agent.sendProgressUpdate tool.
@@ -100,6 +103,11 @@ class LRUCache<T> {
 
     // Add new entry
     this.cache.set(key, { value, timestamp: Date.now() });
+  }
+
+  /** Remove one entry; returns true when it was cached. */
+  delete(key: string): boolean {
+    return this.cache.delete(key);
   }
 
   clear(): void {
@@ -246,6 +254,26 @@ export class ToolGateway implements IToolGateway {
         throw new Error(`Access denied: ${rbacResult.details || rbacResult.reason}`);
       }
 
+      // Step 3b (Sprint 71, BL-008): status gate, after RBAC and before routing. Every execution path
+      // (SSE MCP, namespace endpoints, REST, compositions) passes through here. Fail-fast outcomes make
+      // no MCP call; degraded tools execute and warn; results are never modified.
+      if (features.enabled(FF_TOOL_STATUS_ENFORCEMENT)) {
+        const decision = executionPolicy(tool);
+        if (decision.action === 'fail-fast') {
+          throw new ToolUnavailableError(tool.id, decision.code, tool.status, decision.reason, decision.message);
+        }
+        if (decision.action === 'execute-with-warning') {
+          this.logger?.warn('tool_gateway.execute.degraded', {
+            toolId,
+            toolStatus: tool.status,
+            reason: decision.reason,
+            origin: tool.sourceMetadata?.mcpServer?.name,
+            userId: context.userId,
+            modelId: context.modelId,
+          });
+        }
+      }
+
       // Step 4: Route execution based on tool source
       let result: ToolResult;
 
@@ -333,6 +361,20 @@ export class ToolGateway implements IToolGateway {
 
       throw error;
     }
+  }
+
+  /**
+   * Sprint 71 (BL-008): drop tools from the 5-minute tool cache so the next execute reads their
+   * current status (called on every lifecycle/monitor status transition and admin config change).
+   * @returns the number of ids that were cached.
+   */
+  invalidateTools(toolIds: string[]): number {
+    let removed = 0;
+    for (const id of toolIds) if (this.toolCache.delete(id)) removed++;
+    if (toolIds.length > 0) {
+      this.logger?.debug('tool_gateway.cache.invalidated', { requested: toolIds.length, removed });
+    }
+    return removed;
   }
 
   /**

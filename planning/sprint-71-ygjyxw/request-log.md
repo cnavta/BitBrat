@@ -268,3 +268,36 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 **Validation**: `npx tsc --noEmit` clean; ESLint clean on the changed files. `jest src/apps/tool-orchestrator-service` plus the ack guard: 384 passed, 15 skipped, 0 failed.
 
 **Backlog**: BL-007 `todo → in-progress → done`.
+
+---
+
+## REQ-010 – BL-008 execution status gate and cache invalidation
+**Timestamp**: 2026-12-02T17:21:30Z – 2026-12-02T17:24:29Z
+**Context**: Approved scope (REQ-003), D6.
+
+**Changes**:
+- `ToolGateway.execute`: a new step 3b runs after RBAC and before routing. It is the single choke point for SSE MCP (`:1733`), namespace endpoints (`:2099`), REST (`:518`) and compositions (`:221`), all verified to call `execute`.
+  - With `ENABLE_TOOL_STATUS_ENFORCEMENT` on, it applies `executionPolicy(tool)`. `fail-fast` throws a `ToolUnavailableError` (`code`, `toolStatus`, `reason`, LLM-readable message), so no MCP client is fetched or called. `execute-with-warning` logs `tool_gateway.execute.degraded` at warn and executes; the result is never modified.
+  - Gated failures go through the existing catch block, so `tool.invocation` (status `error`) and the legacy events are still emitted.
+  - With the flag off, nothing changes.
+- New `modules/gateway/tool-unavailable-error.ts` with `isToolUnavailableError`.
+- `ToolGateway.invalidateTools(ids)` (via `LRUCache.delete`). `tool-orchestrator-service.ts` wires the coordinator's `onToolTransitions` to `handleToolTransitions`, which invalidates every tool in the batch. That covers every coordinator and monitor transition: deprecate, reactivate, degrade and recover.
+- **Small adjacent changes, logged for review**:
+  - `tool.update_config` now invalidates the updated tool. Previously RBAC and config changes waited up to 5 minutes; one line.
+  - The REST endpoint maps `ToolUnavailableError` to **503** and adds `code`/`toolStatus` to the error body. Before this it would have returned 500, because the error text matches neither the "denied" nor the "not found" heuristics. Other errors are unchanged, which is tested.
+- No MCP-path change was needed: errors thrown in an MCP tool handler already reach the client as an `isError` result carrying the message.
+
+**Tests**:
+- New `tool-gateway-status-gate.test.ts`, 12 tests:
+  - active, and degraded (warns, result unmodified)
+  - each fail-fast case: Bit-stopped, other deprecation, no-marker deprecation, disabled. Each asserts the typed error, the message, under 100 ms, and zero `getClient`/`callTool` calls.
+  - invocation event emitted with status error
+  - not-found unchanged
+  - RBAC applied before the gate
+  - flag off unchanged
+  - cache TTL behavior with and without `invalidateTools`
+- New `status-gate-wiring.test.ts`, 4 tests: batch invalidation, `update_config` invalidation, REST 503 with code and status, REST 500 unchanged.
+
+**Validation**: `npx tsc --noEmit` clean; ESLint clean on the gateway module, the service and the tests. Jest over tool-orchestrator plus the composition REST, reflex and MCP-aggregation integration suites: 400 passed, 35 skipped, 0 failed.
+
+**Backlog**: BL-008 `todo → in-progress → done`.
