@@ -62,7 +62,7 @@ Set both flags to `false` and redeploy. The registration path is unchanged, and 
 
 - Heartbeat and crash detection (`bit.heartbeat.v1`), and tool lifecycle events (`tool.*.v1`)
 - Reactivate on actual re-import rather than on restart, so tools removed in a new Bit version stay deprecated
-- Delete the 367 self-imported `tool-orchestrator` rows on staging (deprecated in BL-014; backup `platform_tool_registry_backup_s70_bl014`); remove the stale `tool-gateway` service_registry record
+- Remove the stale `tool-gateway` service_registry record on staging (the 367 self-imported rows were deleted in REQ-011; drop the backup `platform_tool_registry_backup_s70_bl014` once no longer needed)
 - Push tool-list changes to connected MCP clients (`tools/list_changed`); then stopped Bits' tools can be hidden too
 - Tell the user when llm-bot fails (today egress drops the empty reply: `integration-bit.egress-missing-text`)
 - Shrink the LLM tool list (about 280 tools, including every Bit's `bit.*` admin tools)

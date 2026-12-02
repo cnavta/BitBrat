@@ -189,3 +189,13 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Staging deploy 6 (`--all --loki`, 20:38–20:43Z, 19 succeeded): llm-bot connected mid-deploy and received all 288 tools without a restart. Live message `d69f0e5c3664b62bce85344c5a1632e5`: 292 tools sent, longest name 76, no self-import tools, reply delivered (`egress.forwarded` 1/0). Self-import rows still 367 deprecated; 259 active; 18/18 Bits active; 0 lifecycle handler errors.
 - Validation at `47c411ca`: 27/0/0. Full jest at `60f1eefe` (comment-only follow-up): 468 suites passed, 0 failed (4932 tests passed). Agent-dev residue (`.env.brat`) removed. BL-014 → done. Re-handoff push follows.
 - Re-handoff: pushed `3695d95ed7b1c2cec8599589fd97af1c1b93f85a` at 2026-12-01T20:46:48Z; `publication.yaml` history updated; manifest set to `published` via `update-sprint-status`.
+
+## Request 11 (REQ-011)
+
+**Timestamp**: 2026-12-02T02:05:00Z
+**Prompt**: "Please delete the deprecated rows"
+**Interpretation**: Delete the 367 self-import rows on staging that BL-014 deprecated (`lifecycle.deprecatedBy = cleanup.self-import`), keeping the backup table. Data-only change on staging; no code change, no redeploy. The stale `tool-gateway` service_registry record is not in scope.
+- Pre-checks (read-only): the only deprecated rows were those 367 (all `cleanup.self-import`, all origin `tool-orchestrator`); 259 active. Backup `platform_tool_registry_backup_s70_bl014` holds 367 rows with all four columns (`id`, `data`, `created_at`, `updated_at`), and the live rows match it apart from the cleanup fields. No foreign keys or triggers on `platform_tool_registry`; no other row mentions a self-import id.
+- Delete (one checked transaction, 2026-12-02T02:07Z): removed rows that are in the backup and are `deprecated` + `cleanup.self-import` + origin `tool-orchestrator`; aborts unless exactly 367 are removed. Result: 367 deleted; `platform_tool_registry` = 259 rows, all active, 0 self-import rows; backup still 367.
+- After: tool-orchestrator's 60 s cache refresh at 02:08:06Z loaded 259 tools (was 626). Live `@BitBrat` message `46914fd333ae2f49065d7b6bea89e3aa` got an llm-bot reply. llm-bot's list is unchanged (the rows were already hidden by `servableTools`).
+- Restore if needed: `INSERT INTO platform_tool_registry SELECT * FROM platform_tool_registry_backup_s70_bl014 ON CONFLICT (id) DO NOTHING;` (restores the original active rows; the BL-004 guard stops them being re-imported, but restored rows would be served again).

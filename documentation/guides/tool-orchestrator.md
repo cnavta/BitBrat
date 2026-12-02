@@ -198,7 +198,7 @@ Origin lookups use DocumentStore nested-path filters (`{ field: 'sourceMetadata.
 - Crashes publish no `stopped` event; heartbeat-based detection is Sprint 71.
 - A restart reactivates *all* lifecycle-deprecated tools of the Bit, including any the new version no longer exposes. Reactivating on re-import would be more precise.
 - Domain tool ids (`mcp:<name>`) are not Bit-qualified; if two Bits expose the same domain tool name, the first registrant owns it.
-- Self-imported rows (origin `tool-orchestrator`) are not deleted; the guard only stops new ones. On staging the 367 existing rows were set `deprecated` with `lifecycle.deprecatedBy = 'cleanup.self-import'` (backup table `platform_tool_registry_backup_s70_bl014`), so they are no longer served.
+- Self-imported rows (origin `tool-orchestrator`) are not removed by code; the guard only stops new ones, so existing rows need a manual cleanup. Rows deprecated with any `deprecatedBy` other than `bit.stopped` are not served. On staging the 367 existing rows were first deprecated (`lifecycle.deprecatedBy = 'cleanup.self-import'`), then deleted (backup table `platform_tool_registry_backup_s70_bl014`).
 
 ---
 

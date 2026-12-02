@@ -155,7 +155,7 @@ Goal: event-driven synchronization between Bits and tool-orchestrator via `inter
 
 ### FOLLOW-004 – Sprint 71 lifecycle items
 
-- Rationale: heartbeat/crash detection; reactivate on re-import instead of on restart; clean up 367 self-import rows and the stale `tool-gateway` record (needs human approval for staging deletions).
+- Rationale: heartbeat/crash detection; reactivate on re-import instead of on restart; remove the stale `tool-gateway` record (needs human approval for staging deletions). The 367 self-import rows were deleted on 2026-12-02 (REQ-011).
 - Suggested owner: partnership
 - Priority: high
 - Related evidence: README.md follow-ups; BL-006 known limitation
