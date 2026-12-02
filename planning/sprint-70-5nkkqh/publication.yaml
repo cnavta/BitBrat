@@ -1,6 +1,6 @@
 branch: feature/sprint-70-5nkkqh-sprint-70-event-driven-tool-di
 remote: origin
-headCommit: 3695d95ed7b1c2cec8599589fd97af1c1b93f85a # re-handoff push after BL-014 (REQ-010: llm-bot outage fix, self-import cleanup); later commits only record publication/status and the REQ-011 staging row deletion (records only, no code)
+headCommit: 3695d95ed7b1c2cec8599589fd97af1c1b93f85a # re-handoff push after BL-014 (REQ-010: llm-bot outage fix, self-import cleanup); later commits only record publication/status, the REQ-011 staging row deletion and the REQ-013 completion (records only, no code)
 pushStatus: succeeded # pending | succeeded | failed | waived
 pushedAt: "2026-12-01T20:46:48Z"
 validation:

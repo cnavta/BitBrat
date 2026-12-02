@@ -199,3 +199,20 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Delete (one checked transaction, 2026-12-02T02:07Z): removed rows that are in the backup and are `deprecated` + `cleanup.self-import` + origin `tool-orchestrator`; aborts unless exactly 367 are removed. Result: 367 deleted; `platform_tool_registry` = 259 rows, all active, 0 self-import rows; backup still 367.
 - After: tool-orchestrator's 60 s cache refresh at 02:08:06Z loaded 259 tools (was 626). Live `@BitBrat` message `46914fd333ae2f49065d7b6bea89e3aa` got an llm-bot reply. llm-bot's list is unchanged (the rows were already hidden by `servableTools`).
 - Restore if needed: `INSERT INTO platform_tool_registry SELECT * FROM platform_tool_registry_backup_s70_bl014 ON CONFLICT (id) DO NOTHING;` (restores the original active rows; the BL-004 guard stops them being re-imported, but restored rows would be served again).
+
+## Request 12 (REQ-012)
+
+**Timestamp**: 2026-12-02T02:15:00Z
+**Prompt**: "Copy over the settings to the main worktree now"
+**Interpretation**: Copy the staging flag overlays from this worktree's git-excluded `env/staging/` to the main checkout, so deploys from `main` keep both flags on.
+- Compared all `env/staging/*` files first: only `global.yaml` differed (main lacked the Sprint 70 `ENABLE_BIT_LIFECYCLE_EVENTS: true` block, nothing else), and `tool-orchestrator.yaml` (`ENABLE_LIFECYCLE_TOOL_DISCOVERY: true`) was missing in main.
+- Copied both files; both are byte-identical to the worktree copies. `env/staging/` is git-excluded in main, so nothing to commit there.
+
+## Request 13 (REQ-013)
+
+**Timestamp**: 2026-12-02T05:25:00Z
+**Prompt**: "Sprint complete. Please use the MCP tooling to complete the sprint, finishing all required documentation, and then commit and push all changes."
+**Interpretation**: Human declares normal completion (AGENTS.md §2.9). Record it, set the sprint to `complete` with the sprint MCP tool, finish the records, and push the sprint branch. No PR (human-owned) and no release.
+- `complete-sprint` (completionMode `normal`): validated verification-report, retro and key-learnings; manifest and sprint index set to `complete`, `completedAt` 2026-12-02T05:25:36.696Z.
+- Records finished: backlog `sprint.status: complete`; verification-report, retro, README and publication record show the final state; REQ-012 and REQ-013 logged.
+- Final state: all 14 backlog items done; validation 27/0/0 and full jest 468 suites / 4932 tests passing at the last code change; PR not yet created (owner: human); worktree to be removed after the PR merges.

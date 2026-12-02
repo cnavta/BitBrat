@@ -6,7 +6,9 @@ goal: Establish event-driven synchronization between Bits and tool-orchestrator
   flags for gradual rollout.
 owner: christophernavta
 createdAt: 2026-11-30T18:28:25.584Z
-status: published
+status: complete
 links:
   branch: feature/sprint-70-5nkkqh-sprint-70-event-driven-tool-di
 notes: Sprint initialized via MCP start-sprint tool
+completedAt: 2026-12-02T05:25:36.696Z
+completionMode: normal

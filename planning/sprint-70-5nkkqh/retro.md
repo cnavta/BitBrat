@@ -2,7 +2,7 @@
 
 ## Outcome Summary
 
-Goal: event-driven synchronization between Bits and tool-orchestrator via `internal.bit.started.v1` / `internal.bit.stopped.v1`, with circular-import prevention and feature flags. Delivered all 14 backlog items, including the human-added BL-012 (DocumentStore nested-path queries), BL-013 (registration acks, REQ-009) and BL-014 (llm-bot outage fix and self-import cleanup, REQ-010). The sprint branch runs on staging with both flags ON. Live scenarios 1–5 passed, plus an unplanned mass-restart scenario. Accepted exceptions: scenario 6 (flags off) was waived on staging (REQ-007), and the deploy path changed to `bit deploy --all --loki` (REQ-008). Completion state: ready for handoff; the human owns the PR.
+Goal: event-driven synchronization between Bits and tool-orchestrator via `internal.bit.started.v1` / `internal.bit.stopped.v1`, with circular-import prevention and feature flags. Delivered all 14 backlog items, including the human-added BL-012 (DocumentStore nested-path queries), BL-013 (registration acks, REQ-009) and BL-014 (llm-bot outage fix and self-import cleanup, REQ-010). The sprint branch runs on staging with both flags ON. Live scenarios 1–5 passed, plus an unplanned mass-restart scenario. Accepted exceptions: scenario 6 (flags off) was waived on staging (REQ-007), and the deploy path changed to `bit deploy --all --loki` (REQ-008). Completion state: the human declared "Sprint complete" on 2026-12-02 (completionMode `normal`, REQ-013). The 367 self-import rows were deleted on staging (REQ-011) and the staging flag overlays copied to the main checkout (REQ-012). The PR is human-owned and not yet created.
 
 ## Observations
 

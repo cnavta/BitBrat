@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-70-5nkkqh-backlog
-  updated_at: 2026-12-01T20:46:19Z
+  updated_at: 2026-12-02T05:25:36Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   source_plan: planning/sprint-70-5nkkqh/execution-plan.md
@@ -12,7 +12,7 @@ sprint:
     with lifecycle events (bit.started.v1, bit.stopped.v1), eliminating
     dual-registration complexity. Includes circular import prevention and feature
     flags for gradual rollout.
-  status: published
+  status: complete # human declared "Sprint complete" 2026-12-02 (REQ-013)
   wip_limit: 1
 
 items:

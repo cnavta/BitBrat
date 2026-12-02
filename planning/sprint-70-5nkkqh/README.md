@@ -2,6 +2,7 @@
 
 **What**: Bits announce `internal.bit.started.v1` / `internal.bit.stopped.v1`. tool-orchestrator discovers tools on start, deprecates them (never deletes) on stop, and reactivates them on restart. The circular self-import is blocked on every path. DocumentStore now supports nested-path queries.
 **How**: Feature-flagged (both default off), running alongside `internal.mcp.registration.v1`.
+**Status**: Complete (normal), 2026-12-02. All 14 backlog items done; PR human-owned.
 **Reference**: [Tool Orchestrator Guide → Tool Discovery & Bit Lifecycle](../../documentation/guides/tool-orchestrator.md#tool-discovery--bit-lifecycle) · [Execution plan](execution-plan.md) · [Backlog](backlog.yaml) · Architecture: `planning/sprint-69-jgzfwu/technical-architecture.md`
 
 ## Deliverables
