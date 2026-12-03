@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-71-ygjyxw-backlog
-  updated_at: 2026-12-03T04:46:21Z
+  updated_at: 2026-12-03T05:38:06Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -698,13 +698,13 @@ items:
   - id: BL-016
     title: Staging end-to-end validation
     priority: P0
-    status: blocked
+    status: in-progress
     approval: approved
     owner: partnership
     estimate_hours: "4-8"
     plan_ref: [IP Task 11; Execution Plan §8 scenarios 1-9; Sprint 70 LEARN-004, LEARN-008, LEARN-010]
     dependencies: [BL-001, BL-015, BL-018, BL-019]
-    blocked_reason: "Needs human: confirmation of the amended staging deploy plan in request-log REQ-021 (REQ-017 with REQ-019/REQ-021: migration 035, four flags in env/staging/tool-orchestrator.yaml, bit deploy --all --loki --context staging, container kill/stop/start scenarios; on the BITBRAT stream max_age 0 -> 7 days, which deletes about 8-10k messages older than 7 days, and allow_msg_ttl on, which is permanent). Resolved: heartbeat retention (BL-018), gcloud auth (REQ-020), 7-day retention (BL-019)"
+    blocked_reason: null
     acceptance:
       - Human confirms the staging deploy plan (migration 035, the four flags in env/staging, bit deploy --all --loki --context staging) before any staging write; recorded in request-log.md
       - Scenarios 1-8 of Execution Plan §8 pass with evidence (timestamps, log keys, read-only SQL results, event counts) in verification-report.md; scenario 9 covered by unit tests
@@ -713,8 +713,11 @@ items:
       - Staging end state documented (flags, migration, row counts); flag overlays copied back to the main checkout only with human approval
       - "BL-018 on staging: nats stream info BITBRAT shows per-message TTL allowed; after 10 minutes staging.internal.bit.heartbeat.v1 holds at most about 10 x the heartbeating Bits; nats.stream.msg_ttl_enabled logged, no msg_ttl_unavailable"
       - "BL-019 on staging: nats stream info BITBRAT shows max age 7d; the first message is no older than 7 days; nats.stream.max_age_updated logged once per Bit at most, no ensure_failed"
-    evidence: []
-    updated_at: 2026-12-03T04:46:21Z
+    evidence:
+      - "Deploy (REQ-023): migration 035 applied; four flags in env/staging/tool-orchestrator.yaml; bit deploy --all --loki --context staging 05:04-05:11Z, 19 succeeded (attempt 1 stopped before any staging change: worktree lacked .secure.staging secrets)"
+      - "BL-018/BL-019 on staging: max_age 0 -> 7 days (8,464 older messages deleted), allow_msg_ttl on, each logged once by one Bit, no ensure_failed or msg_ttl_unavailable; heartbeat subject steady at 19 Bits x 10; nats stream info: Maximum Age 7d0h0m0s, Allows Per-Message TTL true"
+      - "S1-S8 pass (REQ-024): 18 Bits x 20 heartbeats in 10 min, p95 4 ms, 0 false degradations; kill -> degraded in 64 s (25 tools, +25 tool.updated); recovery +25; stop -> 16 deprecated, fail-fast 503 in 2 ms; 40/10 -> errorRate 0.2 via tool.metrics; orchestrator restart clean, 0 self rows; chat reply OK, tool count 289 = 288 + tool.metrics"
+    updated_at: 2026-12-03T05:38:06Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -751,6 +754,11 @@ items:
         to: blocked
         reason: "BL-019 done; deploy plan amended (REQ-021) and awaiting human confirmation"
         turn_id: REQ-021
+      - at: 2026-12-03T05:01:54Z
+        from: blocked
+        to: in-progress
+        reason: "Human confirmed the amended staging deploy plan (REQ-021)"
+        turn_id: REQ-022
 
   - id: BL-017
     title: Closeout artifacts and completion handoff

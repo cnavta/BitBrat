@@ -665,3 +665,58 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 5. End state: flags on, migration 035 stays, stream at 7 days with TTL allowed; the overlay is copied to the main checkout only with separate approval.
 
 **Backlog**: BL-019 in-progress → done. BL-016 stays blocked only on confirmation of this plan.
+
+## REQ-022 – Human confirms the amended staging deploy plan (BL-016)
+**Timestamp**: 2026-12-03T05:01:54Z
+**Human** (answer to the confirmation question, which restated the plan: migration 035, the four flags, `bit deploy --all --loki --context staging`, the kill/stop/restart scenarios, and the stream changes: 7-day `max_age` deleting the oldest ~8–10k messages, `allow_msg_ttl` on for good): "Run the full plan (Recommended)".
+
+**Interpretation**: REQ-017 blocker 1 is resolved for the plan in REQ-021. BL-016 starts. Staging writes are limited to that plan; anything outside it (for example copying the flag overlay to the main checkout) still needs separate approval.
+
+**Backlog**: BL-016 blocked → in-progress.
+
+## REQ-023 – BL-016 deploy (steps 1–3)
+**Timestamp**: 2026-12-03T05:12:16Z
+**Context**: LLM progress within REQ-022. Deploy from this worktree at `62948656`.
+
+**Step 1, migration 035** (2026-12-03T05:02:43Z): `CREATE TABLE` ×2, `CREATE INDEX` ×3, exit 0. Both tables exist and are empty.
+
+**Step 2, flags**: the four Sprint 71 flags (`true`) appended to the worktree's git-excluded `env/staging/tool-orchestrator.yaml`. After the deploy, tool-orchestrator's environment shows all six lifecycle flags `true` (flag names and values only).
+
+**Step 3, deploy**:
+- Attempt 1 (05:02:57Z) failed after 9 s, before any build or compose step: `.secure.staging/gcp-credentials.json` was missing in the worktree. The worktree's `.secure.staging/` held only the tracked `.gitignore`/`.gitkeep`. REQ-004 ("`.secure.staging` was already present") was wrong: only the directory was. Staging unchanged (all containers still up 32 h). A later failure would have been worse: without `.secure.staging/.env` the containers would have started with no secrets.
+- Fix (local only): copied `.secure.staging/.env` and `gcp-credentials.json` from the main checkout (`cp -p`, verified identical with `cmp`, contents not read; both git-ignored).
+- Attempt 2: `npm run brat -- bit deploy --all --loki --context staging`, 05:04:12Z–05:11:03Z, **19 succeeded, 0 failed**. All 26 containers up; `context-pack` was unhealthy before the deploy (BL-001), so it was not checked as part of this deploy.
+
+**Stream (BL-018/BL-019)**, from `/jsz` and Loki:
+- 05:10:50.381Z context-pack logged `nats.stream.max_age_updated` (`fromSeconds` 0 → `toSeconds` 604800). The other Bits logged `nats.stream.exists` with `maxAgeSeconds` 604800. No `ensure_failed`.
+- At 05:11:15Z: `max_age` 604800 s; first sequence 8465 (first message 2026-11-26T05:11:22Z), so **8,464 messages older than 7 days were deleted** (estimate 8–10k); 150,301 messages, 194.7 MB; 97 consumers.
+- 05:11:20.728Z context-pack logged `nats.stream.msg_ttl_enabled`; `allow_msg_ttl` true by 05:11:23Z. No `msg_ttl_unavailable` or `msg_ttl_lost`.
+
+**After the deploy** (read-only psql, Loki):
+- `bit_registry`: 18 Bits `active`, all with `lastHeartbeatAt` 05:11:20–05:11:33Z, `heartbeatIntervalMs` 30000, `health` healthy, `toolCount` equal to their registry rows.
+- `platform_tool_registry`: 259 rows, all `active`; 0 with origin `tool-orchestrator`; newest `importedAt` 05:10:59Z (re-discovery on start, as in Sprint 70 deploys).
+- llm-bot `list_tools.completed` from tool-orchestrator: `toolCount` 289 at 05:11:01Z, against the BL-001 baseline 288. The +1 is BL-012's `tool.metrics`, the only MCP tool this sprint registers (`git diff 53b1966d..HEAD`).
+
+**S1** (healthy window) runs 05:11:30Z–05:21:30Z.
+
+## REQ-024 – BL-016 scenarios S1–S8 on staging
+**Timestamp**: 2026-12-03T05:32:15Z
+**Context**: LLM progress within REQ-022. Evidence from read-only psql (`default_transaction_read_only=on`), Loki and nats-box. Tool executions went through tool-orchestrator `POST /v1/tools/:tool` from inside its container (`X-Model-ID: reflex`; an earlier call with an unknown model id was refused as `denied`).
+
+| # | Result | Evidence |
+|---|---|---|
+| S1 healthy window 05:11:30–05:21:30Z | **Pass** | 360 `heartbeat_recorded`, exactly 20 per Bit for all 18 Bits (30 s). Handler `durationMs` p50 2, **p95 4**, p99 7, max 42. 0 `bit_degraded`, 0 promoted; 20 `heartbeat_ignored`, all `why=self` (tool-orchestrator). End: 18 Bits active, `lastHeartbeatAt` 05:21:20–05:21:33Z; 259 tools active. Heartbeat subject 190 msgs = 19 heartbeating Bits × 10 (BL-018). |
+| S2 `docker kill` utility 05:21:53Z | **Pass** | Last heartbeat 05:21:27.223Z → `bit_degraded` 05:22:57.764Z (`silenceMs` 90498, `timeoutMs` 90000, `degradedTools` 25): 64 s after the kill, under 150 s. 25/25 utility tools `degraded`, `degradedBy=heartbeat.timeout`; `tool.updated.v1` 256 → 281 (+25); other 17 Bits and 234 tools active. |
+| S3 execute degraded tool | **Pass** | `mcp:utility/bit.health`: `tool_gateway.execute.degraded` (warn) then MCP attempt "fetch failed" (500, 37 ms server side); metric row `outcome=error`, `toolStatus=degraded`, `errorType=network`. |
+| S4 `docker start` utility 05:23:33Z | **Pass** | `started_received` 05:23:34.350Z, `restart_detected` (`restartCount` 10, previous instance `0baad903…`), `tools_recovered` 25; `tool.updated.v1` 281 → 306 (+25); 25/25 active, no `degradedBy` left. |
+| S5 `docker stop` scheduler 05:23:53Z | **Pass** | `stopped` published 14 ms after SIGTERM; 16/16 tools `deprecated` (`deprecatedBy=bit.stopped`); `tool.deprecated.v1` 56 → 72 (+16). `mcp:list_schedules` while stopped: 503 in 49/4/4 ms client side (2 ms server side), LLM-readable "temporarily unavailable … stopped … available again when the service restarts", no MCP call. `docker start` 05:24:52Z: `restart_detected`, `tools_reactivated` 16, `tool.updated.v1` 306 → 322 (+16); the tool executes again (200). |
+| S6 metrics | **Pass** | `mcp:counter.list`: 40 × `{}` (200) and 10 × invalid `scopeType` (500, input validation). 50 raw rows: 40 `success`, 10 `error`/`tool_error`, `toolStatus=active`. Aggregate (05:25:52Z) read through `tool.metrics`: `errorRate` 0.2, success 40, failure 10, p50/p95/p99 10/15/69 ms, breakdown 100 % `tool_error`. |
+| S7 `docker restart` tool-orchestrator 05:27:19Z | **Pass** | `heartbeat_monitor.stopped` → `started` 05:27:30.924Z; 3 checks with `degraded: []`; 6 `heartbeat_ignored why=self`; `skipping_self` on 4 paths; 0 rows with origin `tool-orchestrator`; 259 tools and 18 Bits active; no tool events. The only row with a new `importedAt` is the composition `grockle` (re-registered by `registerCompositionTool()` on every start, Sprint 65 code, unchanged this sprint). |
+| S8 chat | **Pass** | `staging-chat-check.js` (dev MCP `message_send` path; the bitbrat-dev MCP server was not connected this session): correlation `be72f588…`, ack after 8.7 s; llm-bot `llm_call.finish` "It is 05:31 UTC.", `llm_bot.processed` OK 05:31:31.970Z; api-gateway `egress.forwarded`. llm-bot tool count 289 = baseline 288 + `tool.metrics`. |
+
+**Stream at 05:31:59Z** (`nats stream info BITBRAT`): Maximum Age 7d0h0m0s; Allows Per-Message TTL true; Required API Level 1; first sequence 8,985 @ 2026-11-26 05:32:07 (rolling); 150,100 msgs, 186 MiB; 597 interior deletions (expired heartbeats).
+
+**Findings (pre-existing, not caused by Sprint 71)**:
+1. **tool-orchestrator's own MCP tools receive no arguments.** In the `getMcpServer()` override, own tools are registered with their Zod `inputSchema`, so the SDK calls the callback as `(args, ctx)` (`createToolExecutor` in `@modelcontextprotocol/server`). The callback treats the first parameter as the context (Sprint 65 HOTFIX-007, written for the schema-less aggregated tools) and reads `args.mcpReq.params.arguments`, which is undefined, so every own tool runs with `{}` (`mcp_server.tool_handler_invoked hasArgs:false`). Effect here: `tool.metrics` `toolId`, `sortBy`, `limit` and `minExecutions` are ignored over MCP (the S6 read used the default top-N mode). Same for every other argument-taking tool-orchestrator tool. Aggregated tools (llm-bot's normal path) are not affected.
+2. **`docker stop` always ends in SIGKILL after 10 s** (exit 137): `close()` runs (the `stopped` event goes out in ~14 ms) but nothing calls `process.exit()` and the HTTP server stays open. Same at `53b1966d`.
+3. `registerCompositionTool()` rewrites `importedAt` for compositions on every orchestrator start, so `importedAt` is not an import signal for compositions (refines Sprint 70 LEARN-002).
