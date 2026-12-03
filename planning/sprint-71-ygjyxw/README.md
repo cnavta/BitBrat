@@ -13,7 +13,7 @@
 
 **How**: Six feature flags, all default `false`; four are new. Each can be enabled or rolled back on its own.
 
-**Status**: Implementation complete: BL-001 to BL-013, plus amendments BL-018 (heartbeat message expiry, REQ-018) BL-019 (7-day stream retention, REQ-020), BL-020 (MCP tool arguments, REQ-025) and BL-021 (tool parameters for the LLM, REQ-027). Documentation and validation are BL-014/BL-015. Staging E2E (BL-016) passed on three deploys: S1–S8, stream retention, and both MCP fixes ([verification report](verification-report.md)). Ready for handoff (BL-017).
+**Status**: Implementation complete: BL-001 to BL-013, plus amendments BL-018 (heartbeat message expiry, REQ-018) BL-019 (7-day stream retention, REQ-020), BL-020 (MCP tool arguments, REQ-025) and BL-021 (tool parameters for the LLM, REQ-027). Documentation and validation are BL-014/BL-015. Staging E2E (BL-016) passed on three deploys: S1–S8, stream retention, and both MCP fixes ([verification report](verification-report.md)). **Complete** (human declaration 2026-12-03, `completionMode: normal`; REQ-030).
 
 **Reference**: [Tool Orchestrator Guide → Tool Reliability](../../documentation/guides/tool-orchestrator.md#tool-reliability-heartbeats-degradation-status-enforcement-events-metrics) · [Topic Catalog → Tool Lifecycle Topics](../../documentation/reference/topic-catalog.md#tool-lifecycle-topics) · [Execution plan](execution-plan.md) · [Backlog](backlog.yaml) · [Request log](request-log.md) · Architecture: `planning/sprint-69-jgzfwu/technical-architecture.md`
 

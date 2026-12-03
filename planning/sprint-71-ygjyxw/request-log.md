@@ -792,3 +792,14 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 **Backlog**: BL-016 in-progress → done; BL-017 todo → in-progress (done at the handoff push).
 - The sprint MCP tool rejects `ready-for-handoff` (accepts planning, in-progress, validating, verifying, published, complete), so `sprint-manifest.yaml` was set to `ready-for-handoff` directly, as AGENTS.md defines it; the tool's index still shows the previous status.
 - Handoff push: 2026-12-03T17:22:24Z, `origin/feature/sprint-71-ygjyxw-sprint-71-tool-lifecycle-relia` (new branch) at `0df1fb93`, exit 0. BL-017 in-progress → done. Completion waits for the human's declaration; the PR is the human's (REQ-003).
+
+## REQ-030 – Human declares "Sprint complete"
+**Timestamp**: 2026-12-03T17:34:26Z
+**Human**: "Sprint complete. Please use the MCP tooling to complete the sprint and be sure to complete all required sprint artifacts. Then commit and push all changes."
+
+**Interpretation**: completion declaration per AGENTS.md §2.9, `completionMode: normal`. Complete the sprint with the sprint MCP tool, finish the artifacts (manifest, backlog sprint status, verification report, publication record), commit, and push. Not included: copying the Sprint 71 flag overlay to the main checkout (no approval given; FOLLOW-001 stays open) and worktree cleanup (after the PR is merged, per §2.9).
+
+**Actions**:
+- `complete-sprint` (sprint MCP, `completionMode: normal`) at 2026-12-03T17:34:28.291Z: validated `verification-report.md`, `retro.md`, `key-learnings.md`; set `sprint-manifest.yaml` to `status: complete`, `completedAt`, `completionMode: normal`.
+- The tool also wrote the Sprint 71 entry (status `complete`) to `planning/sprint-index.yaml` in the main checkout's working tree. That checkout is on an unrelated branch with other uncommitted changes (other sprints' manifests and index entries), so the index change is left uncommitted there as the tool's state; it is not part of this branch.
+- Backlog `sprint.status: complete` (`completion_mode: normal`); verification report, README and publication record updated; committed and pushed to the sprint branch.

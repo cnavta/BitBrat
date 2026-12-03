@@ -11,7 +11,9 @@ goal: "Make the event-driven tool lifecycle (Sprint 70 foundation) resilient to
   and validated end-to-end."
 owner: christophernavta
 createdAt: 2026-12-02T16:29:26.433Z
-status: ready-for-handoff
+status: complete
 links:
   branch: feature/sprint-71-ygjyxw-sprint-71-tool-lifecycle-relia
 notes: Sprint initialized via MCP start-sprint tool
+completedAt: 2026-12-03T17:34:28.291Z
+completionMode: normal

@@ -1,6 +1,7 @@
 # Deliverable Verification – sprint-71-ygjyxw
 
-**Result**: All 21 backlog items reconciled: 20 done with evidence; BL-017 (this closeout) is completed by the handoff push. Four scope amendments were directed by the human during the sprint (BL-018 to BL-021). The sprint branch is deployed on staging with all Sprint 71 flags on; scenarios S1–S8 pass, plus the stream retention checks and the re-verification of the two MCP fixes after redeploys 2 and 3.
+**Result**: All 21 backlog items done with evidence. Four scope amendments were directed by the human during the sprint (BL-018 to BL-021). The sprint branch is deployed on staging with all Sprint 71 flags on; scenarios S1–S8 pass, plus the stream retention checks and the re-verification of the two MCP fixes after redeploys 2 and 3.
+**Completion**: the human declared "Sprint complete" on 2026-12-03; status `complete`, `completionMode: normal`, completed 2026-12-03T17:34:28Z via the sprint MCP `complete-sprint` tool (REQ-030).
 **Branch**: `feature/sprint-71-ygjyxw-sprint-71-tool-lifecycle-relia` · **Validation**: `planning/sprint-71-ygjyxw/validate_deliverable.sh` (see Validation) · **Request log**: REQ-001 to REQ-028
 
 ## Completed
@@ -25,7 +26,7 @@
 - [x] **BL-019** 7-day stream retention, `max_age` (`405673ba`). Staging: `max_age` 0 → 7 days at 05:10:50Z (one Bit), 8,464 older messages deleted, window rolling (`Maximum Age: 7d0h0m0s`).
 - [x] **BL-020** tool-orchestrator MCP tools receive their arguments (`2dcff5b9`). Staging: `tool.metrics` honours `toolId`/ranking arguments; relayed `utility.counter.list` arguments reach utility's validation.
 - [x] **BL-021** The LLM sees tool parameters (`c6022872`). Staging: the LLM now sends `scopeType, scopeValue, includeExpired` to `counter.list` (before: `{}`); OpenAI accepted all 293 schemas.
-- [ ] **BL-017** Closeout: this report, `retro.md`, `key-learnings.md`, `publication.yaml`; completed by the handoff push.
+- [x] **BL-017** Closeout: this report, `retro.md`, `key-learnings.md`, `publication.yaml`; handoff push `0df1fb93` (2026-12-03T17:22:24Z), completion push recorded in `publication.yaml`.
 
 ## Partial
 
@@ -79,7 +80,6 @@
 
 ## Backlog Reconciliation
 
-- `done` (20): BL-001 to BL-016, BL-018 to BL-021; each has acceptance evidence in `backlog.yaml`.
-- `in-progress` (1): BL-017, completed by this report, `retro.md`, `key-learnings.md`, `publication.yaml` and the handoff push.
+- `done` (21): BL-001 to BL-021; each has acceptance evidence in `backlog.yaml`.
 - `blocked`, `deferred`, `cancelled`: none.
 - No difference between backlog and implementation remains open.

@@ -15,6 +15,10 @@ pr:
   url: null
 release:
   decision: human # no version bump, tag or release by the LLM
+completion:
+  declaredAt: "2026-12-03T17:34:26Z" # human: "Sprint complete" (REQ-030)
+  completedAt: "2026-12-03T17:34:28Z" # sprint MCP complete-sprint
+  completionMode: normal
 history:
   - pushedAt: "2026-12-03T17:22:24Z"
     headCommit: 0df1fb93edaa65be9791ee89f0b9657913f43fe1
