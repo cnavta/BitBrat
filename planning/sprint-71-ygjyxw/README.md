@@ -6,10 +6,11 @@
 - `ToolGateway.execute` enforces tool status, failing fast with LLM-readable errors.
 - Every tool status change is published as `internal.tool.{registered,updated,deprecated,removed}.v1`.
 - Every execution is recorded for per-tool error rates, latency percentiles and error breakdowns (`tool.metrics`).
+- Heartbeat messages expire from the NATS stream after max(5 min, 3 × interval) (amendment BL-018).
 
 **How**: Six feature flags, all default `false`; four are new. Each can be enabled or rolled back on its own.
 
-**Status**: Implementation complete (BL-001 to BL-013). Documentation and validation are BL-014/BL-015; staging E2E (BL-016) needs human confirmation of the deploy plan.
+**Status**: Implementation complete: BL-001 to BL-013, plus amendment BL-018 (heartbeat message expiry, REQ-018). Documentation and validation are BL-014/BL-015. Staging E2E (BL-016) needs human confirmation of the deploy plan.
 
 **Reference**: [Tool Orchestrator Guide → Tool Reliability](../../documentation/guides/tool-orchestrator.md#tool-reliability-heartbeats-degradation-status-enforcement-events-metrics) · [Topic Catalog → Tool Lifecycle Topics](../../documentation/reference/topic-catalog.md#tool-lifecycle-topics) · [Execution plan](execution-plan.md) · [Backlog](backlog.yaml) · [Request log](request-log.md) · Architecture: `planning/sprint-69-jgzfwu/technical-architecture.md`
 
@@ -30,6 +31,7 @@
 | BL-011 | One metric per `execute` outcome | `modules/gateway/tool-gateway.ts` | `d5b9fa46` |
 | BL-012 (P2) | `tool.metrics` read tool | `tool-orchestrator-service.ts`, `modules/metrics/metrics-query.ts` | `7baed2d2` |
 | BL-013 (P2) | Heartbeat-driven self-healing (`instanceStartedAt`) | coordinator, `events.ts`, `base-server.ts` | `d7a4d53c` |
+| BL-018 (amendment) | Heartbeat message expiry: `PublishOptions.ttlSeconds`; the NATS driver enables `allow_msg_ttl` lazily and sends `Nats-TTL` | `src/services/message-bus/{index,nats-driver}.ts`, `base-server.ts`, `verify-nats-message-ttl.js` | see `git log` |
 
 ## Feature Flags
 
@@ -41,6 +43,8 @@
 | `ENABLE_TOOL_STATUS_ENFORCEMENT` | `tool.status.enforcement.enabled` | `false` | tool-orchestrator |
 | `ENABLE_TOOL_LIFECYCLE_EVENTS` | `tool.lifecycle.events.enabled` | `false` | tool-orchestrator |
 | `ENABLE_TOOL_EXECUTION_METRICS` | `tool.execution.metrics.enabled` | `false` | tool-orchestrator (needs migration 035) |
+
+The heartbeat message TTL is derived, not configured: max(300 s, 3 × `BIT_HEARTBEAT_INTERVAL_MS`). It is active wherever heartbeats are on.
 
 Optional settings: `BIT_HEARTBEAT_INTERVAL_MS` (30000; 0 = off), `BIT_HEARTBEAT_TIMEOUT_MS` (90000), `HEARTBEAT_CHECK_INTERVAL_MS` (60000), `TOOL_METRICS_AGGREGATE_INTERVAL_MS` (60000), `TOOL_METRICS_RETENTION_DAYS` (30). None of the flags or settings is listed under `env:` in `architecture.yaml`, because listed keys are required; a source-guard test enforces this.
 
@@ -76,6 +80,16 @@ Optional settings: `BIT_HEARTBEAT_INTERVAL_MS` (30000; 0 = off), `BIT_HEARTBEAT_
 | Adjacent fixes | 60 s cache-refresh interval stored and cleared; `tool.update_config` invalidates the gateway cache | Timer leak; 5-minute config lag | REQ-009, REQ-010 |
 | Test fixture | Fake store mirrors Postgres comparisons, text `orderBy`, and truthy-only `LIMIT` | Tests must not pass against semantics production lacks | REQ-008, REQ-012 |
 
+### Amendment (REQ-018): heartbeat message expiry (BL-018)
+
+| Item | Decision | Why |
+|---|---|---|
+| Mechanism | JetStream per-message TTL (`Nats-TTL`, NATS 2.11+) on heartbeats only. No stream-wide `max_age`. | The human ruled out persistent heartbeats. A per-message TTL bounds them without changing retention for any other event on shared staging. |
+| TTL | max(300 s, 3 × interval), 300 s by default. At most about 10 heartbeats per Bit stay in the stream. | It must outlast a tool-orchestrator restart; an older heartbeat is useless. |
+| Stream setting | The driver turns `allow_msg_ttl` on lazily, at the first TTL publish, and changes nothing else. | `BITBRAT` is created by code, not by infrastructure, and is never updated otherwise. |
+| Irreversible | The server refuses to turn `allow_msg_ttl` off again. The stream then needs NATS 2.11+ (`_nats.req.level: 1`). | Verified on a local 2.15.3 server; listed in the BL-016 deploy plan. |
+| Fallback | On NATS older than 2.11, heartbeats are published without a TTL and a warning is logged. | Liveness matters more than retention; verified against a local 2.10 server. |
+
 ## Testing
 
 | Layer | Location | Coverage |
@@ -88,7 +102,8 @@ Optional settings: `BIT_HEARTBEAT_INTERVAL_MS` (30000; 0 = off), `BIT_HEARTBEAT_
 | Gateway | `tool-gateway-status-gate.test.ts`, `tool-gateway-metrics.test.ts` | Each status, no MCP call on fail-fast, cache invalidation, each metrics outcome, fire-and-forget, end-to-end 40/10 → 0.2 |
 | Events | `modules/registry/__tests__/tool-event-publisher.test.ts`, `tool-registry-removal.test.ts` | Emission map, after-write ordering, one event per tool, fail-open, schema validity |
 | Metrics | `modules/metrics/__tests__/*` | Categorizer table, aggregate math, throttling, retention paging, `tool.metrics` |
-| Sprint gate | [`validate_deliverable.sh`](validate_deliverable.sh) | Build, lint, config, contract checks, targeted and full Jest |
+| Message TTL | `src/services/message-bus/__tests__/nats-driver-message-ttl.test.ts`; [`verify-nats-message-ttl.js`](verify-nats-message-ttl.js) against real NATS 2.15.3 and 2.10 | Lazy enable, only one setting changed, shared attempt, fallback and backoff, re-enable after 10166, expiry on a real server |
+| Sprint gate | [`validate_deliverable.sh`](validate_deliverable.sh) | Build, lint, config, contract checks, targeted and full Jest; `NATS_VERIFY_URL` adds the real-server TTL check |
 | End-to-end | Staging (BL-016) | Execution plan §8 scenarios 1–9 |
 
 ## Rollback
@@ -97,7 +112,8 @@ Set the affected flags to `false` and redeploy. Turn `ENABLE_TOOL_HEARTBEAT_MONI
 
 ## Follow-ups (candidates, not committed)
 
-- JetStream stream retention on staging: `max_age` is unbounded, and heartbeats add about 55k messages/day (REQ-004; human decision before BL-016).
+- Stream-wide retention for `BITBRAT`: heartbeats now expire (BL-018), but every other subject is kept indefinitely. On staging that is about 22k messages/day, mostly `persistence.snapshot`, `ingress` and `router.dlq`. `architecture.yaml` declares 7 days (`messaging.config.retention: 604800`), but nothing applies it (REQ-018).
+- `router.dlq.v1` volume on staging: about 48.8k of 153k messages, roughly one per ingress message. event-router routes chat without `@BitBrat` there, and these are also kept indefinitely.
 - llm-bot consuming `internal.tool.*.v1` or `tools/list_changed` (Sprint 70 FOLLOW-010).
 - Schema and description change detection on re-discovery, which would add `tool.updated.v1` for schema changes.
 - HealthUpdater using `tool_metrics_aggregates` instead of Loki.

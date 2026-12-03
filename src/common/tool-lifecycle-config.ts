@@ -88,3 +88,16 @@ export function readNumericSetting(
 export function effectiveHeartbeatTimeoutMs(baseTimeoutMs: number, heartbeatIntervalMs: number): number {
   return Math.max(baseTimeoutMs, 3 * heartbeatIntervalMs);
 }
+
+/** Floor for the heartbeat message TTL (Sprint 71, BL-018). */
+export const HEARTBEAT_MESSAGE_TTL_FLOOR_MS = 300_000;
+
+/**
+ * How long the message bus keeps one heartbeat message, in whole seconds: max(5 min, 3 × interval).
+ * A heartbeat only matters until tool-orchestrator reads it, normally within milliseconds. The TTL just
+ * has to outlast an orchestrator restart, so the latest heartbeat of each Bit is still there when it
+ * resumes. Without a TTL the JetStream stream would keep every heartbeat forever (REQ-018).
+ */
+export function heartbeatMessageTtlSeconds(heartbeatIntervalMs: number): number {
+  return Math.ceil(Math.max(HEARTBEAT_MESSAGE_TTL_FLOOR_MS, 3 * heartbeatIntervalMs) / 1000);
+}

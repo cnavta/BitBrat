@@ -41,13 +41,26 @@ export type AttributeMap = Record<string, string>;
 /** Result returned by some drivers when publishing. Currently unused by factories. */
 export interface PublishResult { messageId: string | null }
 
+/** Per-message publish options. A driver ignores the options it cannot honor. */
+export interface PublishOptions {
+  /**
+   * Expire this message after this many seconds (rounded up; values below 1 are ignored). Use it for
+   * messages that are worthless once old, such as heartbeats (Sprint 71, BL-018).
+   * - NATS JetStream: per-message TTL (`Nats-TTL` header, server 2.11+). On first use the driver
+   *   enables `allow_msg_ttl` on the stream (it can never be disabled again). If the server cannot
+   *   enable it, the message is published without a TTL and a warning is logged.
+   * - Pub/Sub and noop: ignored.
+   */
+  ttlSeconds?: number;
+}
+
 /**
  * Publisher that serializes JSON data and sends it to a subject/topic.
  * Implementations must be idempotent w.r.t. retries at transport level.
  */
 export interface MessagePublisher {
   /** Publish a JSON-serializable payload with optional attributes. Returns a driver-specific message id or null. */
-  publishJson(data: unknown, attributes?: AttributeMap): Promise<string | null>;
+  publishJson(data: unknown, attributes?: AttributeMap, options?: PublishOptions): Promise<string | null>;
   /** Flush any buffers (no-op for some drivers). */
   flush(): Promise<void>;
 }

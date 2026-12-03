@@ -26,6 +26,7 @@ import type {
   MessageHandler,
   MessagePublisher,
   MessageSubscriber,
+  PublishOptions,
   SubscribeOptions,
   UnsubscribeFn,
 } from './index';
@@ -154,8 +155,11 @@ export class PubSubPublisher implements MessagePublisher {
     });
   }
 
-  /** Serialize data to JSON and publish with optional attributes. */
-  async publishJson(data: unknown, attributes: AttributeMap = {}): Promise<string | null> {
+  /**
+   * Serialize data to JSON and publish with optional attributes. `_options.ttlSeconds` is ignored:
+   * Pub/Sub has no per-message TTL (retention is set on the subscription).
+   */
+  async publishJson(data: unknown, attributes: AttributeMap = {}, _options?: PublishOptions): Promise<string | null> {
     const ensureMode = getEnsureMode();
     const ensureTimeout = getEnsureTimeoutMs();
     const publishTimeout = getPublishTimeoutMs();

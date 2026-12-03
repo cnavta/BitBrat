@@ -16,22 +16,22 @@ import {
   isBitHeartbeatEventV1,
 } from '../../types/events';
 
-type Published = { subject: string; payload: any; attrs: any };
+type Published = { subject: string; payload: any; attrs: any; opts?: any };
 
 describe('Bit heartbeats (Sprint 71, BL-005)', () => {
   const messageBus = require('../../services/message-bus');
   const originalCreatePublisher = messageBus.createMessagePublisher;
   const savedEnv = { ...process.env };
   let published: Published[];
-  let publishImpl: (subject: string, payload: any, attrs: any) => Promise<void>;
+  let publishImpl: (subject: string, payload: any, attrs: any, opts?: any) => Promise<void>;
   const bits: Bit[] = [];
 
   beforeEach(() => {
     jest.useFakeTimers();
     published = [];
-    publishImpl = async (subject, payload, attrs) => { published.push({ subject, payload, attrs }); };
+    publishImpl = async (subject, payload, attrs, opts) => { published.push({ subject, payload, attrs, opts }); };
     messageBus.createMessagePublisher = jest.fn((subject: string) => ({
-      publishJson: (payload: any, attrs: any) => publishImpl(subject, payload, attrs),
+      publishJson: (payload: any, attrs: any, opts?: any) => publishImpl(subject, payload, attrs, opts),
     }));
     delete process.env.BIT_HEARTBEAT_INTERVAL_MS;
     delete process.env.BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS;
@@ -100,6 +100,26 @@ describe('Bit heartbeats (Sprint 71, BL-005)', () => {
     expect(new Set(ids).size).toBe(3);
     const instanceId = heartbeats()[0].payload.instanceId;
     expect(ids).toEqual([1, 2, 3].map((n) => `bit-hb-ids-${instanceId}-heartbeat-${n}`));
+  });
+
+  it('BL-018: heartbeats carry a message TTL of max(300 s, 3 x interval); started and stopped do not', async () => {
+    const bit = makeBit('hb-ttl');
+    await bit.start(3210);
+    await jest.advanceTimersByTimeAsync(60_000);
+    await bit.close('test');
+    expect(heartbeats()).toHaveLength(2);
+    for (const hb of heartbeats()) expect(hb.opts).toEqual({ ttlSeconds: 300 });
+    expect(ofType(INTERNAL_BIT_STARTED_V1)[0].opts).toBeUndefined();
+    expect(ofType(INTERNAL_BIT_STOPPED_V1)[0].opts).toBeUndefined();
+  });
+
+  it('BL-018: a long interval stretches the heartbeat TTL to three intervals', async () => {
+    process.env.BIT_HEARTBEAT_INTERVAL_MS = '200000';
+    const bit = makeBit('hb-ttl-long');
+    await bit.start(3211);
+    await jest.advanceTimersByTimeAsync(200_000);
+    expect(heartbeats()).toHaveLength(1);
+    expect(heartbeats()[0].opts).toEqual({ ttlSeconds: 600 });
   });
 
   it('honors a custom interval and advertises it on started', async () => {
@@ -218,7 +238,7 @@ describe('Bit heartbeats (Sprint 71, BL-005)', () => {
     publishImpl = () => new Promise<void>(() => undefined); // hangs; bounded by the publish timeout
     await jest.advanceTimersByTimeAsync(31_000);
 
-    publishImpl = async (subject, payload, attrs) => { published.push({ subject, payload, attrs }); };
+    publishImpl = async (subject, payload, attrs, opts) => { published.push({ subject, payload, attrs, opts }); };
     await jest.advanceTimersByTimeAsync(30_000);
     expect(heartbeats()).toHaveLength(1);
     // Only the first failure of the streak warns; the second is debug.

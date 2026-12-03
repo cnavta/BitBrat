@@ -17,6 +17,7 @@ import {
   SPRINT_71_NUMERIC_SETTINGS,
   readNumericSetting,
   effectiveHeartbeatTimeoutMs,
+  heartbeatMessageTtlSeconds,
 } from '../tool-lifecycle-config';
 import { Bit } from '../base-server';
 
@@ -125,5 +126,13 @@ describe('Sprint 71 numeric settings (BL-003)', () => {
     expect(effectiveHeartbeatTimeoutMs(90000, 30000)).toBe(90000);
     expect(effectiveHeartbeatTimeoutMs(90000, 60000)).toBe(180000);
     expect(effectiveHeartbeatTimeoutMs(90000, 1000)).toBe(90000);
+  });
+
+  it('BL-018: heartbeat message TTL is max(300 s, 3 x interval), in whole seconds', () => {
+    expect(heartbeatMessageTtlSeconds(30000)).toBe(300);
+    expect(heartbeatMessageTtlSeconds(1000)).toBe(300);
+    expect(heartbeatMessageTtlSeconds(100000)).toBe(300);
+    expect(heartbeatMessageTtlSeconds(200000)).toBe(600);
+    expect(heartbeatMessageTtlSeconds(100333)).toBe(301);
   });
 });

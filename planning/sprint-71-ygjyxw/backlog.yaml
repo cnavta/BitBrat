@@ -703,8 +703,8 @@ items:
     owner: partnership
     estimate_hours: "4-8"
     plan_ref: [IP Task 11; Execution Plan §8 scenarios 1-9; Sprint 70 LEARN-004, LEARN-008, LEARN-010]
-    dependencies: [BL-001, BL-015]
-    blocked_reason: "Needs human: (1) confirmation of the staging deploy plan in request-log REQ-017 (migration 035, four flags in env/staging/tool-orchestrator.yaml, bit deploy --all --loki --context staging, container kill/stop/start scenarios); (2) interactive 'gcloud auth login' (local token refresh fails, required by the staging pre-deploy hook); (3) decision on heartbeat retention in the unbounded BITBRAT JetStream stream (REQ-004)"
+    dependencies: [BL-001, BL-015, BL-018]
+    blocked_reason: "Needs human: (1) confirmation of the staging deploy plan in request-log REQ-017, amended by REQ-018 (migration 035, four flags in env/staging/tool-orchestrator.yaml, bit deploy --all --loki --context staging, container kill/stop/start scenarios, allow_msg_ttl enabled on the BITBRAT stream); (2) interactive 'gcloud auth login' (local token refresh fails, required by the staging pre-deploy hook). Also waits on BL-018. Blocker (3), heartbeat retention, was resolved by REQ-018 (per-message TTL, BL-018)"
     acceptance:
       - Human confirms the staging deploy plan (migration 035, the four flags in env/staging, bit deploy --all --loki --context staging) before any staging write; recorded in request-log.md
       - Scenarios 1-8 of Execution Plan §8 pass with evidence (timestamps, log keys, read-only SQL results, event counts) in verification-report.md; scenario 9 covered by unit tests
@@ -712,7 +712,7 @@ items:
       - Consumer view verified (LEARN-010) - llm-bot's served tool count after the deploy matches the BL-001 baseline, degraded tools still served, chat round trip replies
       - Staging end state documented (flags, migration, row counts); flag overlays copied back to the main checkout only with human approval
     evidence: []
-    updated_at: 2026-12-02T17:51:12Z
+    updated_at: 2026-12-03T01:41:33Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -729,6 +729,11 @@ items:
         to: blocked
         reason: "Dependencies done (BL-001, BL-015); staging writes require human confirmation and gcloud re-auth"
         turn_id: REQ-017
+      - at: 2026-12-03T01:41:33Z
+        from: blocked
+        to: blocked
+        reason: "Revised: depends on BL-018; retention blocker resolved by the human's direction (per-message TTL on heartbeats)"
+        turn_id: REQ-018
 
   - id: BL-017
     title: Closeout artifacts and completion handoff
@@ -758,3 +763,34 @@ items:
         to: todo
         reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
         turn_id: REQ-003
+
+  - id: BL-018
+    title: Heartbeat message expiry (JetStream per-message TTL)
+    priority: P0
+    status: in-progress
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [request-log REQ-018; Execution Plan §5 row 17]
+    dependencies: [BL-005]
+    blocked_reason: null
+    acceptance:
+      - "Heartbeats are published with a JetStream per-message TTL (Nats-TTL header) of max(300 s, 3 x heartbeat interval); started, stopped and every other publish are unchanged (no TTL)"
+      - "The NATS driver enables allow_msg_ttl on the BITBRAT stream lazily (first publish that requests a TTL, only when not already enabled, one attempt shared by concurrent publishes) and changes no other stream setting"
+      - "When the server cannot enable message TTL (NATS < 2.11 or an error), the message is published without a TTL, a warning is logged once, enabling is retried later, and nothing throws"
+      - "Pub/Sub and noop drivers accept and ignore the option; the MessagePublisher interface change is additive"
+      - "Verified against a real NATS server matching staging (2.15.3): an existing stream created like staging's gains allow_msg_ttl with all other config unchanged, heartbeats expire after the TTL, other messages stay; graceful fallback against NATS 2.10"
+      - "Unit tests for the driver and the heartbeat publish; topic catalog, guide and README updated; validate_deliverable.sh passes"
+    evidence: []
+    updated_at: 2026-12-03T01:41:33Z
+    history:
+      - at: 2026-12-03T01:41:33Z
+        from: null
+        to: todo
+        reason: "Human directed an expiry for heartbeat messages (scope amendment)"
+        turn_id: REQ-018
+      - at: 2026-12-03T01:41:33Z
+        from: todo
+        to: in-progress
+        reason: "Starting per-message TTL for heartbeats; BL-016 blocked on human, BL-017 depends on BL-016"
+        turn_id: REQ-018

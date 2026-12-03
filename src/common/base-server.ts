@@ -52,7 +52,7 @@ import {
   type BitStoppedEventV1,
 } from '../types/events';
 import { FF_BIT_LIFECYCLE_EVENTS } from './feature-flags';
-import { BIT_HEARTBEAT_INTERVAL_MS, readNumericSetting } from './tool-lifecycle-config';
+import { BIT_HEARTBEAT_INTERVAL_MS, heartbeatMessageTtlSeconds, readNumericSetting } from './tool-lifecycle-config';
 import { randomUUID } from 'crypto';
 import { collectProfiles, enforceProfileContract } from './profiles/registry';
 import type { ContextBinding, ContextPack, ContextProvider } from './context/types';
@@ -2125,6 +2125,8 @@ export class Bit {
    * - Fail-open: errors and timeouts are logged and never thrown; startup/shutdown/heartbeats continue.
    * - Bounded by BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS (default 3000) so a stalled bus cannot hang close().
    * - Heartbeats log success at debug; failures warn on the first of a streak and every 10th after.
+   * - Heartbeats are published with a message TTL of max(5 min, 3 × interval) (BL-018), so the bus
+   *   does not keep them; started/stopped keep the stream's normal retention.
    *
    * @returns true when the event was published, false when skipped or failed.
    */
@@ -2214,10 +2216,14 @@ export class Bit {
 
       const prefix = this.config.busPrefix || '';
       const pub = createMessagePublisher(`${prefix}${topic}`);
+      const attrs = { source: this.serviceName, type: topic };
       let timer: NodeJS.Timeout | undefined;
       try {
         await Promise.race([
-          pub.publishJson(event, { source: this.serviceName, type: topic }),
+          // BL-018: heartbeats expire from the bus (JetStream would otherwise keep every one forever).
+          isHeartbeat
+            ? pub.publishJson(event, attrs, { ttlSeconds: heartbeatMessageTtlSeconds(this.heartbeatIntervalMs) })
+            : pub.publishJson(event, attrs),
           new Promise((_, reject) => {
             timer = setTimeout(() => reject(new Error(`publish timed out after ${timeoutMs}ms`)), timeoutMs);
           }),

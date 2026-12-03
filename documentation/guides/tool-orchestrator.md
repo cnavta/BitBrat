@@ -251,6 +251,10 @@ Invalid values (non-integer, negative, below the minimum) fall back to the defau
   - `metadata.health`: `healthy` when the readiness check passes or is absent; `degraded` when it returns false; `unhealthy` when it throws or takes longer than the publish timeout
 - **correlationId**: `bit-<bit>-<instance>-heartbeat-<seq>`, unique per heartbeat. Redis idempotency keys on topic + correlationId (TTL 300 s), so a repeated id would drop heartbeats and make live Bits look dead.
 - **Stop**: `close()` clears the timer and waits for any in-flight publish **before** publishing `stopped`. No heartbeat from a process follows its `stopped`.
+- **Message expiry** (BL-018): each heartbeat is published with a per-message TTL of max(300 s, 3 × interval), which is 300 s by default. The NATS stream then holds at most about 10 heartbeats per Bit, instead of keeping every one.
+  - The TTL only needs to outlast a tool-orchestrator restart, so each Bit's latest heartbeat is still there when the orchestrator comes back.
+  - `started`, `stopped` and every other topic keep the stream's normal retention.
+  - See [Heartbeat message expiry (NATS)](#heartbeat-message-expiry-nats).
 - **Robustness**:
   - The timer is `unref()`'d.
   - A tick is skipped while the previous publish is in flight.
@@ -403,6 +407,31 @@ Sort numeric metrics in application code. The DocumentStore's `orderBy` compares
 | `tool_gateway.execute.degraded` | warn | A degraded tool was executed |
 | `tool_events.publish_failed` | warn | Tool event not sent (transition unaffected) |
 | `tool_metrics.record_failed` / `aggregate_failed` / `pruned` | warn / warn / info | Metrics pipeline |
+| `nats.stream.msg_ttl_enabled` | info | Bit: turned on per-message TTL for the `BITBRAT` stream (once per stream) |
+| `nats.stream.msg_ttl_unavailable` | warn, then debug | Bit: the server can't expire messages (NATS older than 2.11, or an error), so heartbeats are kept like other messages. Retried every 60 s |
+| `nats.stream.msg_ttl_lost` | warn | Bit: the stream stopped accepting TTLs (for example it was re-created); TTL turned on again and the message resent |
+
+### Heartbeat message expiry (NATS)
+
+The NATS driver (`src/services/message-bus/nats-driver.ts`) publishes to a single JetStream stream, `BITBRAT`, which captures `<BUS_PREFIX>>`. `ensureStream()` creates it with server defaults:
+- retention `limits`, `max_age` 0, no message or byte limit;
+- so every message is kept until it is deleted.
+
+Heartbeats would add about 55k messages a day on staging, so they expire on their own:
+
+| Step | What happens |
+|---|---|
+| Publish | `publishJson(data, attrs, { ttlSeconds })` (`PublishOptions` in `src/services/message-bus/index.ts`). Only heartbeats pass it. |
+| First TTL publish in a process | If `allow_msg_ttl` is off, the driver turns it on with `streams.update`, which changes no other setting. Concurrent publishes share one attempt. |
+| Each heartbeat | Carries the `Nats-TTL: <n>s` header. The server deletes it after `n` seconds; a consumer that has not read it yet just skips it. |
+| Server older than 2.11 | It accepts the update but ignores the field. The driver detects this and publishes without the header, never failing the publish. It warns once and retries every 60 s. |
+| Stream re-created | A `Nats-TTL` publish fails with API error 10166. The driver turns TTL on again and resends once. |
+| Pub/Sub, noop | The option is ignored. |
+
+- **Irreversible**: once `allow_msg_ttl` is on, the server refuses to turn it off ("message TTL status can not be disabled"). It also records `_nats.req.level: 1` on the stream, so a NATS server older than 2.11 must not reopen that stream. The checked-in compose files use `nats:2-alpine`; staging runs 2.15.3.
+- **Check**: `nats stream info BITBRAT` shows `Allows Per-Message TTL: true`. With `nats stream subjects BITBRAT`, `<prefix>.internal.bit.heartbeat.v1` should stay at about 10 × the number of Bits.
+- **Real-server check**: `planning/sprint-71-ygjyxw/verify-nats-message-ttl.js`. Run it against a throwaway localhost server only, because it re-creates the stream.
+- **Not changed**: the rest of the stream (ingress, DLQ, snapshots: about 22k messages a day on staging) still has no `max_age`. `architecture.yaml` declares `retention: 604800` (7 days) under `executionContexts.*.messaging.config`, but no code applies it.
 
 ### Enable / Roll Back (Sprint 71)
 
@@ -426,7 +455,7 @@ Migration 035's tables are inert when metrics are off. They can stay, or be drop
 
 ### Known Limitations (Sprint 71)
 
-- **Message volume**: about 2 heartbeats per Bit per minute. A JetStream stream that captures all subjects with no `max_age` retains them indefinitely (staging: about 55k messages/day). Set stream retention, or raise `BIT_HEARTBEAT_INTERVAL_MS`.
+- **Message volume**: about 2 heartbeats per Bit per minute. Heartbeats expire after their TTL on NATS 2.11+ ([above](#heartbeat-message-expiry-nats)). On an older server they are kept like every other message, and `nats.stream.msg_ttl_unavailable` is logged.
 - **Single replica**: per-Bit serialization (`runExclusive`) is per process, as in Sprint 70. The "strictly newer instance" rule assumes one live instance per Bit.
 - **Clock skew**: liveness uses each Bit's event time, clamped to the orchestrator's clock, so hosts must be NTP-synced. `lastHeartbeatReceivedAt` helps diagnose lag and skew.
 - **Stale ranking inputs**: `tool_metrics_aggregates.current` is only as fresh as the last recomputation. Idle tools keep their last window until read. `tool.metrics` refreshes the tools it returns.

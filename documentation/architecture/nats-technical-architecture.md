@@ -82,7 +82,12 @@ nats:
 - **Version**: NATS 2.10 Alpine (lightweight)
 - **JetStream**: Enabled with file-backed persistence
 - **Storage**: 10GB max file storage, unlimited memory
-- **Retention**: 7-day default retention for streams
+- **Retention**: 7-day default retention for streams *(declared only; see the correction below)*
+
+> **Correction (Sprint 71, 2026-12-03)**: as deployed, the compose files run `nats:2-alpine`; staging runs 2.15.3.
+> - With `BUS_PREFIX` set, as on local and staging, Bits use one stream, `BITBRAT` (`<prefix>>`). The streams in §1.3 are not used.
+> - `ensureStream()` in `src/services/message-bus/nats-driver.ts` creates `BITBRAT` with server defaults: `max_age` 0, no limits. Neither the 7-day `retention` declared in `architecture.yaml` nor the 24-hour `max_age` below is applied.
+> - Heartbeats (`internal.bit.heartbeat.v1`) are the exception: they carry a per-message TTL. See [Heartbeat message expiry](../guides/tool-orchestrator.md#heartbeat-message-expiry-nats).
 - **Monitoring**: HTTP monitoring API on port 8222 (`/varz`, `/healthz`)
 - **Network**: Isolated Docker network with DNS alias
 

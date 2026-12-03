@@ -714,7 +714,11 @@ Bit lifecycle events drive event-driven tool discovery (Sprint 70) and crash det
 
 **Extra fields**: `heartbeatIntervalMs` (required); `metadata.uptime` (ms), `metadata.health` (`healthy` | `degraded` | `unhealthy`, from the Bit's readiness check), `metadata.toolCount`; `instanceStartedAt` (also on `started`) and `mcpAuth` (same rule as `started`). **Self-healing**: a heartbeat from an unknown Bit, or from an instance strictly newer than the registered one (`instanceStartedAt` > registered `startedAt`), is promoted to the `started` path (registry, server record, restart handling), so a lost `started` heals on the next heartbeat. Heartbeats from older instances are ignored. `correlationId` is `bit-<bitName>-<instanceId>-heartbeat-<seq>`: unique per heartbeat because Redis idempotency (keyed on topic + correlationId) would otherwise drop repeats for its TTL.
 
-**Volume**: one message per Bit per interval (about 2 per Bit per minute at the default). The NATS JetStream stream retains every `<prefix>.>` subject; check stream retention before enabling on long-lived environments.
+**Volume and retention**: one message per Bit per interval, about 2 per Bit per minute at the default.
+- Each heartbeat is published with a per-message TTL of max(300 s, 3 × interval) (Sprint 71 BL-018, NATS `Nats-TTL` header). The `BITBRAT` stream holds only about the last 5 minutes of heartbeats.
+- On first use the publishing Bit turns on `allow_msg_ttl` for the stream (NATS 2.11+, cannot be turned off).
+- On older servers heartbeats are kept like every other subject.
+- Details: [Tool Orchestrator Guide → Heartbeat message expiry](../guides/tool-orchestrator.md#heartbeat-message-expiry-nats).
 
 **Reserved (not emitted)**: `internal.bit.restarted.v1` (restarts are detected by tool-orchestrator).
 

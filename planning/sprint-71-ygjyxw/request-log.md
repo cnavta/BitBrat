@@ -540,3 +540,33 @@ The human explicitly asked for backlog updates on every status change. The LLM u
    - S7: `docker restart bitbrat-staging-tool-orchestrator-1`. No degradation during the grace period; self-heartbeats skipped; 0 rows with origin `tool-orchestrator` (`importedAt` check).
    - S8: `message_send` `@BitBrat` on platform `api` gets a reply; llm-bot's tool count is compared with the 288 baseline.
 5. End state: the flags stay on and migration 035 stays on staging, unless the human says otherwise. The flag overlay is copied back to the main checkout only with separate approval (as in Sprint 70 REQ-012).
+
+## REQ-018 – Amendment: expire heartbeat messages in JetStream (BL-018)
+**Timestamp**: 2026-12-03T01:41:33Z
+**Human**: "Dig in to how NATS is set up and let's get at least an expirery set up. We are NOT comfortable with 55,000 heartbeat messages a day if they are persistent."
+
+**Interpretation**: This settles REQ-017 blocker 3. Option (a), accepting unbounded heartbeats, is rejected: heartbeats must not be kept persistently. It is a scope amendment (AGENTS.md §2.4.1), recorded as new backlog item BL-018, which BL-016 now depends on. The human directed the work, so it proceeds now. It reaches staging only through the BL-016 deploy, which still waits on blockers 1 and 2 (plan confirmation, `gcloud auth login`).
+
+**Findings** (read-only on staging, 2026-12-03T01:38Z: `/varz` and `/jsz` on the monitoring port, `nats stream subjects`, `nats consumer report` via nats-box):
+- Server: NATS 2.15.3, from `nats:2-alpine` in the checked-in `infrastructure/docker-compose/docker-compose.{local,staging}.yaml`. The `nats:2.10-alpine` image and `config.retention: 604800` (7 days) declared in `architecture.yaml` (`executionContexts…messaging`) are not used by any deploy path.
+- Stream: one stream, `BITBRAT` (subjects `staging.>`). It was created 2026-11-25T20:17:39Z by `ensureStream()` in `src/services/message-bus/nats-driver.ts`, which calls `jsm.streams.add({ name, subjects })` and takes server defaults:
+  - retention `limits`, `max_age` 0, `max_msgs` and `max_bytes` -1;
+  - file storage, `discard: old`;
+  - `allow_msg_ttl` false.
+  - The driver never updates a stream that already exists.
+- Contents: 153,208 messages, 200.6 MB, back to 2026-11-25T20:17:39Z (about 7 days, about 21.9k messages/day). The largest subjects are:
+  - `staging.internal.persistence.snapshot.v1` (51,782)
+  - `staging.internal.ingress.v1` (48,831)
+  - `staging.internal.router.dlq.v1` (48,794)
+- Consumers: 93, all with 0 unprocessed and 0 ack-pending.
+- New durable consumers use deliver policy `all`, so the first heartbeat consumer would replay every heartbeat still in the stream.
+
+**Decision** (LLM, within the human's direction): use JetStream per-message TTL (NATS 2.11+) on heartbeats only, not a stream-wide `max_age`:
+- Heartbeats are published with a `Nats-TTL` header of max(300 s, 3 × interval), which is 300 s at the default 30 s interval. That keeps at most about 10 heartbeats per Bit (about 190 across about 19 Bits), instead of adding about 55k a day without limit.
+- The NATS driver turns on `allow_msg_ttl` for `BITBRAT` only when a publish asks for a TTL, and only if it is not already on. It changes nothing else in the stream config. Other topics keep their current retention.
+- If the server cannot turn it on (NATS older than 2.11, or an error), heartbeats are published without a TTL and a warning is logged. Heartbeats stay fail-open because liveness matters more than retention.
+- A stream-wide `max_age` would also bound the other ~22k messages a day, matching the 7 days `architecture.yaml` declares. It changes retention for every event on shared staging, so it is a separate decision for the human and is not implemented here.
+
+**Backlog**:
+- BL-018 added (todo → in-progress).
+- BL-016 revised: it now depends on BL-018, and blocker 3 is resolved by BL-018.

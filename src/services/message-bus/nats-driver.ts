@@ -9,6 +9,10 @@
  * - NATS_URL: connection URL (e.g., nats://localhost:4222).
  * - BUS_PREFIX: optional subject prefix, e.g., "dev." so subjects become dev.internal.bot.requests.v1
  *
+ * Stream: one JetStream stream, BITBRAT, capturing `<BUS_PREFIX>>`. It is created on first use with
+ * server defaults (no max_age), so messages are kept until deleted. A publish with
+ * `options.ttlSeconds` (heartbeats) gets a per-message TTL instead; see ensureMessageTtl().
+ *
  * Notes for LLM agents:
  * - Use '../services/message-bus' factories; do not import this file directly from business logic.
  * - Delivery is at-least-once; keep handlers idempotent. JetStream durable consumers are used by default.
@@ -16,7 +20,7 @@
 import { connect, StringCodec, NatsConnection, JetStreamClient, consumerOpts, createInbox, headers as natsHeaders, JetStreamManager } from 'nats';
 import { logger } from '../../common/logging';
 import { counters } from '../../common/counters';
-import type { AttributeMap, MessageHandler, MessagePublisher, MessageSubscriber, SubscribeOptions, UnsubscribeFn } from './index';
+import type { AttributeMap, MessageHandler, MessagePublisher, MessageSubscriber, PublishOptions, SubscribeOptions, UnsubscribeFn } from './index';
 import { normalizeAttributes } from './attributes';
 import { buildDedupeKey, dedupeShouldDrop, getDedupeTtlMs, isDedupeDisabled } from './dedupe';
 
@@ -37,6 +41,9 @@ const sc = StringCodec();
 
 const ensuredStreams = new Set<string>();
 
+/** The single stream this driver manages; it captures `<BUS_PREFIX>>`. */
+const STREAM_NAME = 'BITBRAT';
+
 /**
  * Ensures a JetStream stream exists for the given subject prefix.
  * In local dev, we typically use a single stream "BITBRAT" that covers "local.>"
@@ -44,7 +51,7 @@ const ensuredStreams = new Set<string>();
 async function ensureStream(jsm: JetStreamManager): Promise<void> {
   const prefix = getPrefix();
   if (!prefix) return;
-  const streamName = 'BITBRAT';
+  const streamName = STREAM_NAME;
   if (ensuredStreams.has(streamName)) return;
 
   try {
@@ -66,6 +73,73 @@ async function ensureStream(jsm: JetStreamManager): Promise<void> {
   }
 }
 
+/** JetStream API error code for a `Nats-TTL` publish to a stream without `allow_msg_ttl` (NATS 2.11+). */
+const JS_MESSAGE_TTL_DISABLED = 10166;
+/** After a failed attempt to enable message TTL, publishes go out without a TTL for this long before retrying. */
+const MSG_TTL_RETRY_MS = 60_000;
+
+/** Per-process state of the stream's `allow_msg_ttl` setting, shared by every publisher. */
+const msgTtl: { enabled: boolean; pending?: Promise<boolean>; retryAt: number; warned: boolean } = {
+  enabled: false,
+  retryAt: 0,
+  warned: false,
+};
+
+/**
+ * Sprint 71 (BL-018): makes sure the stream accepts per-message TTLs (`allow_msg_ttl`, NATS 2.11+).
+ * Runs only when a publish asks for a TTL, so streams nobody publishes TTL messages to are untouched.
+ * If the setting is off, turns it on with streams.update(), which merges into the current config and
+ * changes nothing else. The server never allows turning it off again. Concurrent callers share one
+ * attempt. Returns false when the server cannot do it: a server older than 2.11 accepts the update but
+ * ignores the field, so the returned config is checked. The caller then publishes without a TTL, and
+ * the next attempt waits MSG_TTL_RETRY_MS.
+ */
+async function ensureMessageTtl(jsm: JetStreamManager): Promise<boolean> {
+  if (msgTtl.enabled) return true;
+  if (msgTtl.pending) return msgTtl.pending;
+  if (Date.now() < msgTtl.retryAt) return false;
+  msgTtl.pending = (async () => {
+    try {
+      if (!getPrefix()) throw new Error('BUS_PREFIX is not set, so there is no managed stream');
+      const info = await jsm.streams.info(STREAM_NAME);
+      if ((info.config as { allow_msg_ttl?: boolean }).allow_msg_ttl !== true) {
+        // nats.js 2.x types predate allow_msg_ttl; the field is passed through to the server as-is.
+        const updated = await jsm.streams.update(STREAM_NAME, { allow_msg_ttl: true } as any);
+        if ((updated.config as { allow_msg_ttl?: boolean }).allow_msg_ttl !== true) {
+          throw new Error('server ignored allow_msg_ttl (per-message TTL needs NATS 2.11+)');
+        }
+        logger.info('nats.stream.msg_ttl_enabled', { stream: STREAM_NAME });
+      }
+      msgTtl.enabled = true;
+      msgTtl.warned = false;
+      return true;
+    } catch (e: any) {
+      msgTtl.retryAt = Date.now() + MSG_TTL_RETRY_MS;
+      const meta = { stream: STREAM_NAME, error: e?.message || String(e), retryInMs: MSG_TTL_RETRY_MS };
+      if (msgTtl.warned) {
+        logger.debug('nats.stream.msg_ttl_unavailable', meta);
+      } else {
+        msgTtl.warned = true;
+        logger.warn('nats.stream.msg_ttl_unavailable', { ...meta, effect: 'messages are published without a TTL' });
+      }
+      return false;
+    } finally {
+      msgTtl.pending = undefined;
+    }
+  })();
+  return msgTtl.pending;
+}
+
+/** A positive TTL in whole seconds (rounded up), or undefined for "no TTL". */
+function ttlSecondsOf(options: PublishOptions | undefined): number | undefined {
+  const n = Number(options?.ttlSeconds);
+  return Number.isFinite(n) && n > 0 ? Math.max(1, Math.ceil(n)) : undefined;
+}
+
+function isMessageTtlDisabledError(e: any): boolean {
+  return e?.api_error?.err_code === JS_MESSAGE_TTL_DISABLED || /per-message ttl is disabled/i.test(String(e?.message));
+}
+
 /** Get BUS_PREFIX if configured. */
 function getPrefix(): string {
   return process.env.BUS_PREFIX || '';
@@ -81,35 +155,63 @@ export function withPrefix(subject: string): string {
 /** Publisher implementation for NATS JetStream. */
 export class NatsPublisher implements MessagePublisher {
   private connPromise: Promise<NatsConnection>;
+  private jsmPromise: Promise<JetStreamManager>;
   private jsPromise: Promise<JetStreamClient>;
   private readonly subject: string;
 
   constructor(subject: string) {
     this.subject = subject;
     this.connPromise = connect({ servers: process.env.NATS_URL || 'nats://localhost:4222' });
-    this.jsPromise = this.connPromise.then(async (c) => {
+    this.jsmPromise = this.connPromise.then(async (c) => {
       const jsm = await c.jetstreamManager();
       await ensureStream(jsm);
-      return c.jetstream();
+      return jsm;
     });
+    this.jsPromise = this.jsmPromise.then(() => this.connPromise).then((c) => c.jetstream());
   }
 
-  /** Serialize payload to JSON and publish to JetStream with optional headers. */
-  async publishJson(data: unknown, attributes: AttributeMap = {}): Promise<string | null> {
+  /**
+   * Serialize payload to JSON and publish to JetStream with optional headers.
+   * `options.ttlSeconds` adds a per-message TTL (`Nats-TTL`) once the stream allows it (BL-018).
+   */
+  async publishJson(data: unknown, attributes: AttributeMap = {}, options?: PublishOptions): Promise<string | null> {
     const js = await this.jsPromise;
     const payload = sc.encode(JSON.stringify(data));
-    const headers = mapToHeaders(normalizeAttributes(attributes as any));
     const subj = withPrefix(this.subject);
+    const ttlSeconds = ttlSecondsOf(options);
+    const send = async () => {
+      // Only send the header once the stream allows it: NATS 2.11+ rejects it otherwise (10166).
+      const ttl = ttlSeconds !== undefined && (await ensureMessageTtl(await this.jsmPromise)) ? ttlSeconds : undefined;
+      let headers = mapToHeaders(normalizeAttributes(attributes as any));
+      if (ttl !== undefined) {
+        headers = headers ?? natsHeaders();
+        headers.set('Nats-TTL', `${ttl}s`);
+      }
+      return { pa: await js.publish(subj, payload, { headers }), ttl };
+    };
     try {
       logger.debug('message_publisher.publish.start', {
         driver: 'nats',
         subject: subj,
         attrCount: attributes ? Object.keys(attributes).length : 0,
         bytes: payload.byteLength,
+        ...(ttlSeconds !== undefined && { ttlSeconds }),
       });
-      const pa = await js.publish(subj, payload, { headers });
-      const id = pa.seq ? String(pa.seq) : null;
-      logger.debug('message_publisher.publish.ok', { driver: 'nats', subject: subj, messageId: id });
+      let sent: Awaited<ReturnType<typeof send>>;
+      try {
+        sent = await send();
+      } catch (e: any) {
+        if (ttlSeconds === undefined || !isMessageTtlDisabledError(e)) throw e;
+        // The stream no longer allows TTLs (for example it was re-created): check again and resend once.
+        logger.warn('nats.stream.msg_ttl_lost', { stream: STREAM_NAME, subject: subj });
+        msgTtl.enabled = false;
+        msgTtl.retryAt = 0;
+        sent = await send();
+      }
+      const id = sent.pa.seq ? String(sent.pa.seq) : null;
+      logger.debug('message_publisher.publish.ok', {
+        driver: 'nats', subject: subj, messageId: id, ...(sent.ttl !== undefined && { ttlSeconds: sent.ttl }),
+      });
       return id;
     } catch (e: any) {
       logger.error('message_publisher.publish.error', {

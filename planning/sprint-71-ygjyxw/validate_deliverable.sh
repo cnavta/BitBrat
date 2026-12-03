@@ -5,6 +5,9 @@
 #   planning/sprint-71-ygjyxw/validate_deliverable.sh             # verify deps, full validation incl. full jest
 #   planning/sprint-71-ygjyxw/validate_deliverable.sh --install   # run `npm ci` first
 #   planning/sprint-71-ygjyxw/validate_deliverable.sh --quick     # skip the full jest run
+#   NATS_VERIFY_URL=nats://localhost:14222 planning/sprint-71-ygjyxw/validate_deliverable.sh
+#       # also run the BL-018 heartbeat-TTL check against a THROWAWAY NATS 2.11+ server on localhost
+#       # (it deletes and re-creates the BITBRAT stream; the script refuses non-localhost URLs)
 #
 # Exits non-zero if any check fails. Makes no changes to any environment (npm ci only with --install).
 #
@@ -78,6 +81,7 @@ for f in \
   $SPRINT/request-log.md \
   $SPRINT/README.md \
   $SPRINT/check-doc-links.js \
+  $SPRINT/verify-nats-message-ttl.js \
   migrations/035-create-tool-execution-metrics.sql \
   documentation/schemas/bit-lifecycle-event.v1.json \
   documentation/schemas/tool-lifecycle-event.v1.json \
@@ -129,6 +133,9 @@ if node -e "
 else
   fail "JSON schemas invalid"
 fi
+require_grep "BL-018: heartbeats are published with a message TTL" "heartbeatMessageTtlSeconds(this.heartbeatIntervalMs)" src/common/base-server.ts
+require_grep "BL-018: NATS driver sends Nats-TTL" "headers.set('Nats-TTL'" src/services/message-bus/nats-driver.ts
+require_grep "BL-018: NATS driver enables allow_msg_ttl lazily" "allow_msg_ttl: true" src/services/message-bus/nats-driver.ts
 require_grep "migration 035 creates tool_execution_metrics idempotently" "CREATE TABLE IF NOT EXISTS tool_execution_metrics" migrations/035-create-tool-execution-metrics.sql
 require_grep "migration 035 creates tool_metrics_aggregates idempotently" "CREATE TABLE IF NOT EXISTS tool_metrics_aggregates" migrations/035-create-tool-execution-metrics.sql
 if node -e "
@@ -148,13 +155,14 @@ echo
 echo "📚 Documentation"
 require_grep "guide documents Sprint 71 reliability" "## Tool Reliability: Heartbeats, Degradation, Status Enforcement, Events, Metrics" documentation/guides/tool-orchestrator.md
 # Links broken before Sprint 71 (present at $BASE) are allow-listed and reported as warnings.
-run "relative links and anchors resolve (guide, topic catalog, sprint README)" node $SPRINT/check-doc-links.js \
+run "relative links and anchors resolve (guide, topic catalog, NATS architecture, sprint README)" node $SPRINT/check-doc-links.js \
   --allow documentation/guides/tool-orchestrator.md=../reference/tool-registry-schema.md \
   --allow documentation/guides/tool-orchestrator.md=../reference/model-registry-schema.md \
   --allow documentation/guides/tool-orchestrator.md=./mcp-integration.md \
   --allow documentation/guides/tool-orchestrator.md=./rbac-configuration.md \
   --allow documentation/reference/topic-catalog.md=../concepts/messaging-system.md \
-  documentation/guides/tool-orchestrator.md documentation/reference/topic-catalog.md $SPRINT/README.md
+  documentation/guides/tool-orchestrator.md documentation/reference/topic-catalog.md \
+  documentation/architecture/nats-technical-architecture.md $SPRINT/README.md
 echo
 
 echo "🛠  Build and static checks"
@@ -181,12 +189,19 @@ run "Sprint 71 targeted suites" npx jest \
   src/common/__tests__/base-server-heartbeat.test.ts \
   src/common/__tests__/base-server-lifecycle-events.test.ts \
   src/common/__tests__/on-message-ack-guard.test.ts \
+  src/services/message-bus \
   src/apps/tool-orchestrator-service/modules/lifecycle \
   src/apps/tool-orchestrator-service/modules/gateway \
   src/apps/tool-orchestrator-service/modules/registry \
   src/apps/tool-orchestrator-service/modules/metrics \
   src/apps/tool-orchestrator-service/__tests__ \
   src/apps/tool-orchestrator-service.test.ts
+if [[ -n "${NATS_VERIFY_URL:-}" ]]; then
+  run "BL-018 heartbeat TTL against a real NATS server ($NATS_VERIFY_URL)" \
+    node $SPRINT/verify-nats-message-ttl.js --url "$NATS_VERIFY_URL" --expect ttl
+else
+  echo "ℹ️  BL-018 real-server TTL check not requested (set NATS_VERIFY_URL; evidence in request-log REQ-019)"
+fi
 if $QUICK; then
   warn "full jest run skipped (--quick)"
 else
