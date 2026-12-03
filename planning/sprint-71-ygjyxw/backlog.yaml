@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-71-ygjyxw-backlog
-  updated_at: 2026-12-03T17:21:57Z
+  updated_at: 2026-12-03T17:22:24Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -786,7 +786,7 @@ items:
   - id: BL-017
     title: Closeout artifacts and completion handoff
     priority: P0
-    status: in-progress
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "2-3"
@@ -799,8 +799,9 @@ items:
       - publication.yaml records branch, head commit, push status, and PR policy; the branch is pushed once (§2.8)
       - Manifest status updated to ready-for-handoff; the completion packet is presented to the human (completion only on human declaration)
     evidence:
+      - "Handoff push 2026-12-03T17:22:24Z: origin/feature/sprint-71-ygjyxw-sprint-71-tool-lifecycle-relia at 0df1fb93 (publication.yaml); manifest ready-for-handoff"
       - "verification-report.md, retro.md, key-learnings.md, publication.yaml; final validate_deliverable.sh with NATS_VERIFY_URL: Passed 61, Failed 0, Warnings 0"
-    updated_at: 2026-12-03T17:21:57Z
+    updated_at: 2026-12-03T17:22:24Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -816,6 +817,11 @@ items:
         from: todo
         to: in-progress
         reason: "Closeout artifacts written; final validation 61/0/0; handoff push next"
+        turn_id: REQ-029
+      - at: 2026-12-03T17:22:24Z
+        from: in-progress
+        to: done
+        reason: "Branch pushed for handoff (0df1fb93); completion awaits the human's declaration"
         turn_id: REQ-029
 
   - id: BL-018

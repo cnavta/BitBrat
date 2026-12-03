@@ -791,3 +791,4 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 
 **Backlog**: BL-016 in-progress → done; BL-017 todo → in-progress (done at the handoff push).
 - The sprint MCP tool rejects `ready-for-handoff` (accepts planning, in-progress, validating, verifying, published, complete), so `sprint-manifest.yaml` was set to `ready-for-handoff` directly, as AGENTS.md defines it; the tool's index still shows the previous status.
+- Handoff push: 2026-12-03T17:22:24Z, `origin/feature/sprint-71-ygjyxw-sprint-71-tool-lifecycle-relia` (new branch) at `0df1fb93`, exit 0. BL-017 in-progress → done. Completion waits for the human's declaration; the PR is the human's (REQ-003).

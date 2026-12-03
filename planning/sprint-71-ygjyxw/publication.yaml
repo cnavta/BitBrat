@@ -1,8 +1,8 @@
 branch: feature/sprint-71-ygjyxw-sprint-71-tool-lifecycle-relia
 remote: origin
-headCommit: null # the handoff commit; recorded by the next commit after the push (REQ-029)
-pushStatus: pending # pending | succeeded | failed | waived
-pushedAt: null
+headCommit: 0df1fb93edaa65be9791ee89f0b9657913f43fe1 # handoff push (REQ-029); the next commit only records this entry
+pushStatus: succeeded # pending | succeeded | failed | waived
+pushedAt: "2026-12-03T17:22:24Z"
 validation:
   script: planning/sprint-71-ygjyxw/validate_deliverable.sh
   result: "Passed 61, Failed 0, Warnings 0 (2026-12-03, NATS_VERIFY_URL on a throwaway NATS 2.15.3; at 368aa561 plus closeout documents)"
@@ -15,3 +15,7 @@ pr:
   url: null
 release:
   decision: human # no version bump, tag or release by the LLM
+history:
+  - pushedAt: "2026-12-03T17:22:24Z"
+    headCommit: 0df1fb93edaa65be9791ee89f0b9657913f43fe1
+    note: handoff push (new branch on origin)
