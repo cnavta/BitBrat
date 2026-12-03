@@ -2,6 +2,8 @@
 
 Complete reference for all internal message bus topics in the BitBrat platform. Topics follow the naming convention `internal.<domain>.<verb>.v<version>` and use Envelope v1 schema unless otherwise specified.
 
+**Retention**: on NATS every topic is kept 7 days (`max_age` on the `BITBRAT` stream, `NATS_STREAM_MAX_AGE_SECONDS`; Sprint 71 BL-019, see [NATS technical architecture §1.1](../architecture/nats-technical-architecture.md#11-infrastructure-configuration)). Heartbeats expire sooner (below). Event history is kept in Postgres by the persistence service (`PERSISTENCE_TTL_DAYS`).
+
 ## Quick Reference
 
 | Topic | Purpose | Key Producers | Key Consumers | Stage |
@@ -717,7 +719,7 @@ Bit lifecycle events drive event-driven tool discovery (Sprint 70) and crash det
 **Volume and retention**: one message per Bit per interval, about 2 per Bit per minute at the default.
 - Each heartbeat is published with a per-message TTL of max(300 s, 3 × interval) (Sprint 71 BL-018, NATS `Nats-TTL` header). The `BITBRAT` stream holds only about the last 5 minutes of heartbeats.
 - On first use the publishing Bit turns on `allow_msg_ttl` for the stream (NATS 2.11+, cannot be turned off).
-- On older servers heartbeats are kept like every other subject.
+- On older servers heartbeats are kept like every other subject (7 days).
 - Details: [Tool Orchestrator Guide → Heartbeat message expiry](../guides/tool-orchestrator.md#heartbeat-message-expiry-nats).
 
 **Reserved (not emitted)**: `internal.bit.restarted.v1` (restarts are detected by tool-orchestrator).

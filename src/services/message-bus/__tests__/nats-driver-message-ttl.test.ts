@@ -9,6 +9,7 @@
 import { jest } from '@jest/globals';
 
 type FakeOpts = { allowMsgTtl?: boolean; serverIgnoresTtl?: boolean; updateError?: string };
+const SEVEN_DAYS_NS = 604_800 * 1e9;
 
 describe('NatsPublisher per-message TTL (Sprint 71, BL-018)', () => {
   const OLD_ENV = process.env;
@@ -31,7 +32,8 @@ describe('NatsPublisher per-message TTL (Sprint 71, BL-018)', () => {
 
   function fakeNats(opts: FakeOpts = {}) {
     const config: Record<string, unknown> = {
-      name: 'BITBRAT', subjects: ['test.>'], retention: 'limits', max_age: 0, allow_msg_ttl: opts.allowMsgTtl ?? false,
+      // max_age is already the 7-day default (BL-019), so these tests only see the TTL update.
+      name: 'BITBRAT', subjects: ['test.>'], retention: 'limits', max_age: SEVEN_DAYS_NS, allow_msg_ttl: opts.allowMsgTtl ?? false,
     };
     const published: Array<{ subject: string; ttl?: string; type?: string }> = [];
     const info = jest.fn(async () => ({ config: { ...config } }));
@@ -73,7 +75,7 @@ describe('NatsPublisher per-message TTL (Sprint 71, BL-018)', () => {
 
   const load = async () => (await import('../nats-driver')).NatsPublisher;
 
-  it('enables allow_msg_ttl on first use (only that field) and sends Nats-TTL', async () => {
+  it('enables allow_msg_ttl on first use (with the stream max_age, nothing else) and sends Nats-TTL', async () => {
     const nats = fakeNats();
     const NatsPublisher = await load();
     const pub = new NatsPublisher('internal.bit.heartbeat.v1');
@@ -82,8 +84,9 @@ describe('NatsPublisher per-message TTL (Sprint 71, BL-018)', () => {
     await pub.publishJson({ n: 2 }, { type: 'internal.bit.heartbeat.v1' }, { ttlSeconds: 300 });
 
     expect(nats.update).toHaveBeenCalledTimes(1);
-    expect(nats.update).toHaveBeenCalledWith('BITBRAT', { allow_msg_ttl: true });
-    expect(nats.config).toMatchObject({ allow_msg_ttl: true, max_age: 0, retention: 'limits', subjects: ['test.>'] });
+    // max_age is written too, so a concurrent read-modify-write cannot put back an old value (BL-019).
+    expect(nats.update).toHaveBeenCalledWith('BITBRAT', { allow_msg_ttl: true, max_age: SEVEN_DAYS_NS });
+    expect(nats.config).toMatchObject({ allow_msg_ttl: true, max_age: SEVEN_DAYS_NS, retention: 'limits', subjects: ['test.>'] });
     expect(nats.published).toEqual([
       { subject: 'test.internal.bit.heartbeat.v1', ttl: '300s', type: 'internal.bit.heartbeat.v1' },
       { subject: 'test.internal.bit.heartbeat.v1', ttl: '300s', type: 'internal.bit.heartbeat.v1' },

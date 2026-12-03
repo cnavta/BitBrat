@@ -82,12 +82,16 @@ nats:
 - **Version**: NATS 2.10 Alpine (lightweight)
 - **JetStream**: Enabled with file-backed persistence
 - **Storage**: 10GB max file storage, unlimited memory
-- **Retention**: 7-day default retention for streams *(declared only; see the correction below)*
+- **Retention**: 7 days (`max_age`) on the `BITBRAT` stream, applied by the NATS driver since Sprint 71 (see the note below)
 
-> **Correction (Sprint 71, 2026-12-03)**: as deployed, the compose files run `nats:2-alpine`; staging runs 2.15.3.
-> - With `BUS_PREFIX` set, as on local and staging, Bits use one stream, `BITBRAT` (`<prefix>>`). The streams in §1.3 are not used.
-> - `ensureStream()` in `src/services/message-bus/nats-driver.ts` creates `BITBRAT` with server defaults: `max_age` 0, no limits. Neither the 7-day `retention` declared in `architecture.yaml` nor the 24-hour `max_age` below is applied.
-> - Heartbeats (`internal.bit.heartbeat.v1`) are the exception: they carry a per-message TTL. See [Heartbeat message expiry](../guides/tool-orchestrator.md#heartbeat-message-expiry-nats).
+> **As deployed (Sprint 71, 2026-12-03)**: the compose files run `nats:2-alpine`; staging runs 2.15.3.
+> - With `BUS_PREFIX` set, as on local and staging, Bits use one stream, `BITBRAT` (`<prefix>>`). The streams in §1.3 are not used, and their 24-hour `max_age` is not applied.
+> - **Retention (BL-019)**: `ensureStream()` in `src/services/message-bus/nats-driver.ts` creates `BITBRAT` with `max_age` 7 days. When a Bit starts and finds a different `max_age` on an existing stream, it sets 7 days and changes nothing else. NATS deletes older messages as soon as the new value applies. Before Sprint 71 the stream had `max_age` 0 and kept every message.
+> - 7 days is `infrastructure.docker.messaging.config.retention` (604800) in `architecture.yaml`. Bits do not read that file at runtime, so a unit test keeps the code default equal to it.
+> - **Override**: `NATS_STREAM_MAX_AGE_SECONDS`, a whole number of seconds from 120 to 31536000 (365 days). Any other value falls back to 7 days and logs `nats.stream.max_age_invalid`. There is no "keep forever" setting. Use the override rather than editing the stream by hand: Bits put their value back when they start.
+> - **Log keys**: `nats.stream.created` (with `maxAgeSeconds`); `nats.stream.max_age_updated` (info, `fromSeconds`, `toSeconds`); `nats.stream.ensure_failed` (warn). After a failure, publishing still works and the next publisher or subscriber tries again.
+> - **Check**: `nats stream info BITBRAT` shows `Maximum Age: 7d0h0m0s`.
+> - Heartbeats (`internal.bit.heartbeat.v1`) expire much sooner, through a per-message TTL. See [Heartbeat message expiry](../guides/tool-orchestrator.md#heartbeat-message-expiry-nats).
 - **Monitoring**: HTTP monitoring API on port 8222 (`/varz`, `/healthz`)
 - **Network**: Isolated Docker network with DNS alias
 

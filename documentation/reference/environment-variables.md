@@ -44,6 +44,7 @@ LOG_LEVEL value resolution:
 | `MESSAGE_BUS_DRIVER` | `nats` | ✅ | Message bus type (nats/pubsub) |
 | `NATS_URL` | `nats://nats:4222` | ⚠️ | NATS server URL (if MESSAGE_BUS_DRIVER=nats) |
 | `BUS_PREFIX` | ` ` (empty) | ❌ | Topic prefix for multi-tenancy |
+| `NATS_STREAM_MAX_AGE_SECONDS` | `604800` (7 days) | ❌ | How long the NATS stream keeps messages (Sprint 71) |
 | `NODE_ENV` | `development` | ✅ | Node.js environment (development/production) |
 | `PORT` | `3000` | ✅ | HTTP server port |
 | `PERSISTENCE_DRIVER` | `postgres` | ✅ | Persistence backend (postgres/firestore) |
@@ -175,6 +176,26 @@ NATS_URL=nats://nats1:4222,nats://nats2:4222
 - Use authentication tokens: `nats://token@nats:4222`
 
 **Health Check**: Services will fail startup if NATS is unreachable.
+
+---
+
+### NATS_STREAM_MAX_AGE_SECONDS
+
+**Description**: How long the `BITBRAT` JetStream stream keeps each message (its `max_age`). Sprint 71 (BL-019). Used only with `MESSAGE_BUS_DRIVER=nats` and `BUS_PREFIX` set.
+
+**Format**: Whole number of seconds, 120 to 31536000 (365 days)
+
+**Default**: `604800` (7 days, the `retention` declared in `architecture.yaml`)
+
+**Required**: ❌ No
+
+**Behavior**:
+- Each Bit sets this `max_age` on the stream when it starts if the stream has a different one. NATS then deletes older messages at once.
+- Any other value (empty, 0, out of range, not a whole number) falls back to 7 days and logs `nats.stream.max_age_invalid`. There is no setting that keeps messages forever.
+- Set it the same for every Bit in a context (for example in `env/<context>/global.yaml`); otherwise Bits keep resetting each other's value.
+- Heartbeats expire sooner through a per-message TTL. Pub/Sub ignores this variable; its subscriptions keep unacknowledged messages for the default 7 days.
+
+**Details**: [NATS technical architecture §1.1](../architecture/nats-technical-architecture.md#11-infrastructure-configuration)
 
 ---
 
