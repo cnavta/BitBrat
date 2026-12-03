@@ -1,0 +1,17 @@
+branch: feature/sprint-71-ygjyxw-sprint-71-tool-lifecycle-relia
+remote: origin
+headCommit: null # the handoff commit; recorded by the next commit after the push (REQ-029)
+pushStatus: pending # pending | succeeded | failed | waived
+pushedAt: null
+validation:
+  script: planning/sprint-71-ygjyxw/validate_deliverable.sh
+  result: "Passed 61, Failed 0, Warnings 0 (2026-12-03, NATS_VERIFY_URL on a throwaway NATS 2.15.3; at 368aa561 plus closeout documents)"
+  staging: "BL-016: three bit deploy --all --loki --context staging runs (19/19 each); S1-S8 pass; BL-018/BL-019 stream checks; BL-020/BL-021 re-verified. See verification-report.md"
+pr:
+  desired: true
+  owner: human # REQ-003: the human creates the PR after the LLM pushes the verified branch once
+  timing: after handoff push
+  status: planned # not-planned | planned | created | failed | waived
+  url: null
+release:
+  decision: human # no version bump, tag or release by the LLM

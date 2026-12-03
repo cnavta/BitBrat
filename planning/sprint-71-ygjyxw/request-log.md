@@ -778,3 +778,16 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 - After the deploy: 0 `bit_degraded`; 18 Bits and 259 tools active; 0 self rows; stream unchanged (`max_age` 604800 s, `allow_msg_ttl` true); `tool.metrics` `toolId` still returns `mode: tool` and counts the LLM's call.
 
 **Backlog**: BL-021 in-progress → done. BL-016 blocked → in-progress (verification report).
+
+## REQ-029 – BL-016 done; BL-017 closeout and handoff
+**Timestamp**: 2026-12-03T17:21:57Z
+**Context**: LLM progress within REQ-003 (closeout per AGENTS.md §2.7–2.9.1).
+
+- `verification-report.md`: 20 items done with evidence, BL-017 completed by the handoff; no partial, deferred or cancelled items; 8 deviations with dispositions; staging scenarios and end state.
+- Final `NATS_VERIFY_URL=nats://localhost:14222 validate_deliverable.sh` (throwaway `nats:2.15.3-alpine`, stopped afterwards): **Passed 61, Failed 0, Warnings 0**; no working-tree residue.
+- `retro.md` (OBS-001–009, PART-001–003, FOLLOW-001–010) and `key-learnings.md` (LEARN-001–008).
+- `publication.yaml`: branch, PR policy (human creates the PR after the push, REQ-003), release decision with the human.
+- Not done without separate approval: copying the Sprint 71 flag overlay (`env/staging/tool-orchestrator.yaml`) to the main checkout (FOLLOW-001).
+
+**Backlog**: BL-016 in-progress → done; BL-017 todo → in-progress (done at the handoff push).
+- The sprint MCP tool rejects `ready-for-handoff` (accepts planning, in-progress, validating, verifying, published, complete), so `sprint-manifest.yaml` was set to `ready-for-handoff` directly, as AGENTS.md defines it; the tool's index still shows the previous status.

@@ -83,6 +83,7 @@ for f in \
   $SPRINT/README.md \
   $SPRINT/check-doc-links.js \
   $SPRINT/verify-nats-message-ttl.js \
+  $SPRINT/staging-chat-check.js \
   migrations/035-create-tool-execution-metrics.sql \
   documentation/schemas/bit-lifecycle-event.v1.json \
   documentation/schemas/tool-lifecycle-event.v1.json \
@@ -93,7 +94,8 @@ for f in \
   src/apps/tool-orchestrator-service/modules/registry/tool-event-publisher.ts \
   src/apps/tool-orchestrator-service/modules/metrics/tool-metrics-tracker.ts \
   src/apps/tool-orchestrator-service/modules/metrics/error-categorizer.ts \
-  src/apps/tool-orchestrator-service/modules/metrics/metrics-query.ts; do
+  src/apps/tool-orchestrator-service/modules/metrics/metrics-query.ts \
+  src/apps/tool-orchestrator-service/modules/registry/registry-tool-schema.ts; do
   if [[ -f "$f" ]]; then pass "exists: $f"; else fail "missing: $f"; fi
 done
 echo
