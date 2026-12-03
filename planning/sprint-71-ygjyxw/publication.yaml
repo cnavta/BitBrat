@@ -1,0 +1,28 @@
+branch: feature/sprint-71-ygjyxw-sprint-71-tool-lifecycle-relia
+remote: origin
+headCommit: 9f6ff81d8894bac45104bdd5be0990fbf1848179 # completion push (REQ-030); the commit after it only records this entry and is pushed too
+pushStatus: succeeded # pending | succeeded | failed | waived
+pushedAt: "2026-12-03T17:35:17Z"
+validation:
+  script: planning/sprint-71-ygjyxw/validate_deliverable.sh
+  result: "Passed 61, Failed 0, Warnings 0 (2026-12-03, NATS_VERIFY_URL on a throwaway NATS 2.15.3; at 368aa561 plus closeout documents)"
+  staging: "BL-016: three bit deploy --all --loki --context staging runs (19/19 each); S1-S8 pass; BL-018/BL-019 stream checks; BL-020/BL-021 re-verified. See verification-report.md"
+pr:
+  desired: true
+  owner: human # REQ-003: the human creates the PR after the LLM pushes the verified branch once
+  timing: after handoff push
+  status: planned # not-planned | planned | created | failed | waived
+  url: null
+release:
+  decision: human # no version bump, tag or release by the LLM
+completion:
+  declaredAt: "2026-12-03T17:34:26Z" # human: "Sprint complete" (REQ-030)
+  completedAt: "2026-12-03T17:34:28Z" # sprint MCP complete-sprint
+  completionMode: normal
+history:
+  - pushedAt: "2026-12-03T17:22:24Z"
+    headCommit: 0df1fb93edaa65be9791ee89f0b9657913f43fe1
+    note: handoff push (new branch on origin)
+  - pushedAt: "2026-12-03T17:35:17Z"
+    headCommit: 9f6ff81d8894bac45104bdd5be0990fbf1848179
+    note: completion push after "Sprint complete" (REQ-030), includes 496d4696 (handoff record)

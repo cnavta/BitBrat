@@ -26,6 +26,10 @@ import {
   ToolInvocationEvent,
 } from '../../types/tool-invocation-event';
 import { z } from 'zod';
+import { features, FF_TOOL_STATUS_ENFORCEMENT, FF_TOOL_EXECUTION_METRICS } from '../../../../common/feature-flags';
+import type { ExecutionOutcome, RecordExecutionInput } from '../metrics/tool-metrics-tracker';
+import { executionPolicy } from '../lifecycle/tool-status-policy';
+import { ToolUnavailableError } from './tool-unavailable-error';
 
 /**
  * Schema for agent.sendProgressUpdate tool.
@@ -102,6 +106,11 @@ class LRUCache<T> {
     this.cache.set(key, { value, timestamp: Date.now() });
   }
 
+  /** Remove one entry; returns true when it was cached. */
+  delete(key: string): boolean {
+    return this.cache.delete(key);
+  }
+
   clear(): void {
     this.cache.clear();
   }
@@ -109,6 +118,11 @@ class LRUCache<T> {
   size(): number {
     return this.cache.size;
   }
+}
+
+/** Sprint 71 (BL-011): sink for per-execution metrics (ToolMetricsTracker). */
+export interface ToolExecutionMetricsRecorder {
+  recordExecution(input: RecordExecutionInput): Promise<void>;
 }
 
 /**
@@ -134,6 +148,8 @@ export class ToolGateway implements IToolGateway {
   private config: Required<ToolGatewayConfig>;
   private logger?: any;
   private internalTools: Map<string, InternalToolHandler>;
+  /** Sprint 71 (BL-011): set by tool-orchestrator; used only while tool.execution.metrics.enabled. */
+  private metricsRecorder?: ToolExecutionMetricsRecorder;
 
   constructor(
     toolRegistry: IToolRegistry,
@@ -195,14 +211,22 @@ export class ToolGateway implements IToolGateway {
     context: ToolExecutionContext
   ): Promise<ToolResult> {
     const startTime = Date.now();
+    // Sprint 71 (BL-011): one metric per outcome, recorded in `finally` (fire-and-forget).
+    // 'denied' = rejected before execution (model unknown, RBAC); 'unavailable' = status gate.
+    let metricTool: ToolRegistryDocument | undefined;
+    let outcome: ExecutionOutcome = 'error';
+    let failure: unknown;
+    let resultIsError = false;
 
     try {
       // Step 1: Get tool from registry (with cache)
       const tool = await this.getToolCached(toolId);
       if (!tool) {
+        // Not recorded as a tool metric: there is no tool to attribute it to (logs only).
         this.logEvent('tool_not_found', { toolId, userId: context.userId, modelId: context.modelId }, true);
         throw new Error(`Tool not found: ${toolId}`);
       }
+      metricTool = tool;
 
       // Step 2: Get model from registry (with cache) - Sprint 66: Optional
       let model: ModelRegistryDocument | null | undefined;
@@ -211,6 +235,7 @@ export class ToolGateway implements IToolGateway {
         // Only error if modelId was explicitly provided but not found in registry
         if (!model) {
           this.logEvent('model_not_found', { toolId, modelId: context.modelId }, true);
+          outcome = 'denied';
           throw new Error(`Model not found: ${context.modelId}`);
         }
       }
@@ -243,7 +268,29 @@ export class ToolGateway implements IToolGateway {
           details: rbacResult.details,
         }, true);
 
+        outcome = 'denied';
         throw new Error(`Access denied: ${rbacResult.details || rbacResult.reason}`);
+      }
+
+      // Step 3b (Sprint 71, BL-008): status gate, after RBAC and before routing. Every execution path
+      // (SSE MCP, namespace endpoints, REST, compositions) passes through here. Fail-fast outcomes make
+      // no MCP call; degraded tools execute and warn; results are never modified.
+      if (features.enabled(FF_TOOL_STATUS_ENFORCEMENT)) {
+        const decision = executionPolicy(tool);
+        if (decision.action === 'fail-fast') {
+          outcome = 'unavailable';
+          throw new ToolUnavailableError(tool.id, decision.code, tool.status, decision.reason, decision.message);
+        }
+        if (decision.action === 'execute-with-warning') {
+          this.logger?.warn('tool_gateway.execute.degraded', {
+            toolId,
+            toolStatus: tool.status,
+            reason: decision.reason,
+            origin: tool.sourceMetadata?.mcpServer?.name,
+            userId: context.userId,
+            modelId: context.modelId,
+          });
+        }
       }
 
       // Step 4: Route execution based on tool source
@@ -289,8 +336,12 @@ export class ToolGateway implements IToolGateway {
         durationMs: duration,
       }, false);
 
+      // A result flagged isError (without a throw) is a tool failure for metrics purposes.
+      resultIsError = result?.isError === true;
+      outcome = resultIsError ? 'error' : 'success';
       return result;
     } catch (error: any) {
+      failure = error;
       // Log error
       const duration = Date.now() - startTime;
 
@@ -332,7 +383,63 @@ export class ToolGateway implements IToolGateway {
       }, true);
 
       throw error;
+    } finally {
+      if (metricTool) this.recordExecutionMetric(metricTool, outcome, startTime, context, failure, resultIsError);
     }
+  }
+
+  /** Sprint 71 (BL-011): connect the per-execution metrics sink (ToolMetricsTracker). */
+  setMetricsRecorder(recorder?: ToolExecutionMetricsRecorder): void {
+    this.metricsRecorder = recorder;
+  }
+
+  /**
+   * Fire-and-forget metric for one execute outcome. Never awaited and never throws, so recording can
+   * neither delay nor change a tool result or error. No-op while tool.execution.metrics.enabled is off.
+   */
+  private recordExecutionMetric(
+    tool: ToolRegistryDocument,
+    outcome: ExecutionOutcome,
+    startTime: number,
+    context: ToolExecutionContext,
+    failure: unknown,
+    resultIsError: boolean,
+  ): void {
+    if (!this.metricsRecorder || !features.enabled(FF_TOOL_EXECUTION_METRICS)) return;
+    const onFailure = (err: unknown) => this.logger?.warn('tool_gateway.metrics_record_failed', {
+      toolId: tool.id, outcome, error: err instanceof Error ? err.message : String(err),
+    });
+    try {
+      const pending = this.metricsRecorder.recordExecution({
+        toolId: tool.id,
+        toolStatus: tool.status,
+        origin: tool.sourceMetadata?.mcpServer?.name,
+        outcome,
+        latencyMs: Date.now() - startTime,
+        ...(failure !== undefined && { error: failure }),
+        ...(resultIsError && { errorType: 'tool_error' as const }),
+        userId: context.userId,
+        correlationId: context.correlationId,
+        modelId: context.modelId,
+      });
+      void Promise.resolve(pending).catch(onFailure);
+    } catch (err) {
+      onFailure(err);
+    }
+  }
+
+  /**
+   * Sprint 71 (BL-008): drop tools from the 5-minute tool cache so the next execute reads their
+   * current status (called on every lifecycle/monitor status transition and admin config change).
+   * @returns the number of ids that were cached.
+   */
+  invalidateTools(toolIds: string[]): number {
+    let removed = 0;
+    for (const id of toolIds) if (this.toolCache.delete(id)) removed++;
+    if (toolIds.length > 0) {
+      this.logger?.debug('tool_gateway.cache.invalidated', { requested: toolIds.length, removed });
+    }
+    return removed;
   }
 
   /**
@@ -388,9 +495,9 @@ export class ToolGateway implements IToolGateway {
       return [];
     }
 
-    // Query all active tools
+    // Query executable tools: active, plus degraded (Sprint 71: they still execute, with a warning)
     const tools = await this.toolRegistry.queryTools({
-      status: ['active'],
+      status: ['active', 'degraded'],
     });
 
     // Filter by RBAC

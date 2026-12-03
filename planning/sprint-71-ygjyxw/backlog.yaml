@@ -1,0 +1,988 @@
+meta:
+  backlog_id: sprint-71-ygjyxw-backlog
+  updated_at: 2026-12-03T17:34:28Z
+  status_values: [todo, in-progress, blocked, done, deferred, cancelled]
+  approval_values: [not-required, pending, approved]
+  priority_legend:
+    P0: required for the sprint goal (reliability core, validation, closeout)
+    P1: required for the sprint goal (observability); slips only with human direction
+    P2: optional; can be deferred by the human without affecting other items
+  source_plan: planning/sprint-71-ygjyxw/execution-plan.md
+  source_docs:
+    - planning/sprint-69-jgzfwu/implementation-plan.md (Sprint 71 section)
+    - planning/sprint-69-jgzfwu/technical-architecture.md
+    - planning/sprint-70-5nkkqh/ (README, verification-report, retro FOLLOW-004, key-learnings)
+  estimate_hours: "40-65 (P2 items BL-012, BL-013: 3-5)"
+
+sprint:
+  id: sprint-71-ygjyxw
+  goal: Make the event-driven tool lifecycle (Sprint 70 foundation) resilient to
+    failures. Bits publish periodic bit.heartbeat.v1 events, tool-orchestrator
+    detects stale tools and marks them degraded, tool execution enforces status
+    checks with graceful errors, tool lifecycle events
+    (tool.registered/updated/deprecated/removed.v1) are published for every state
+    transition, and tool execution metrics (success/failure, latency, error
+    categories, current and historic error rates) are tracked for future
+    LLM-driven tool selection. All behavior is feature-flagged and validated end
+    to end.
+  status: complete
+  completion_mode: normal
+  completed_at: 2026-12-03T17:34:28Z
+  wip_limit: 1
+
+items:
+  - id: BL-001
+    title: Staging read-only baseline and worktree overlay copy
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "1"
+    plan_ref: [Execution Plan §8, §9, §13; Sprint 70 LEARN-005]
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - Staging reachability verified read-only (ssh, psql with default_transaction_read_only=on); no writes
+      - Recorded in request-log.md (counts and names only, no secrets) - platform_tool_registry row count and per-status counts, bit_registry doc count and statuses, rows with origin tool-orchestrator (expected 0), absence of any 'degraded' status, llm-bot served tool count from its latest logs
+      - BITBRAT JetStream stream limits (max age, max bytes, max msgs) recorded via nats-box read-only; heartbeat retention impact estimated, and raised with the human if retention is unbounded
+      - Last successful llm_bot.processed timestamp from Loki recorded (LEARN-008 pre-existing-failure check)
+      - Main checkout's git-excluded env/staging/ copied into the worktree (not committed); git status confirms it is ignored
+    evidence:
+      - "request-log.md REQ-004 (baseline table: 259 active tools, 0 self-origin, 18 active bit_registry docs, no 035 tables)"
+      - "JetStream BITBRAT unbounded (max_age 0, max_bytes -1, max_msgs -1); heartbeat impact ~55k msgs/day raised for decision before BL-016"
+      - "Last llm_bot.processed OK 2026-12-02T02:08:00Z; llm-bot toolCount 288"
+      - "env/staging copied to worktree, diff -rq identical, git-excluded"
+    updated_at: 2026-12-02T16:56:42Z
+    history:
+      - at: 2026-12-02T16:41:00Z
+        from: null
+        to: todo
+        reason: Sprint 71 execution plan created from Sprint 69 IP (Sprint 71 section) and Sprint 70 outcomes
+        turn_id: REQ-002
+      - at: 2026-12-02T16:54:50Z
+        from: todo
+        to: todo
+        reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
+        turn_id: REQ-003
+      - at: 2026-12-02T16:55:13Z
+        from: todo
+        to: in-progress
+        reason: "Starting staging read-only baseline"
+        turn_id: REQ-004
+      - at: 2026-12-02T16:56:42Z
+        from: in-progress
+        to: done
+        reason: "All acceptance criteria verified read-only; retention concern recorded for human decision before BL-016"
+        turn_id: REQ-004
+
+  - id: BL-002
+    title: Event contracts - heartbeat fields, tool lifecycle event types, topics, schemas, catalog
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [IP Sprint 71 Tasks 1, 5 (schemas); TA §3.1-3.3; Execution Plan D3, D7]
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - BitStartedEventV1 and BitHeartbeatEventV1 carry additive heartbeatIntervalMs; existing Sprint 70 tests unchanged and passing
+      - src/types/events.ts exports INTERNAL_TOOL_REGISTERED_V1, INTERNAL_TOOL_UPDATED_V1, INTERNAL_TOOL_DEPRECATED_V1, INTERNAL_TOOL_REMOVED_V1 (internal.tool.<verb>.v1) and ToolRegisteredEventV1, ToolUpdatedEventV1, ToolDeprecatedEventV1, ToolRemovedEventV1 per TA §3.3 adapted per D7 (origin from sourceMetadata.mcpServer.name; additive eventId, correlationId, trigger)
+      - A runtime guard isToolLifecycleEventV1 rejects malformed payloads (unit tests for valid and invalid cases of each type)
+      - documentation/schemas/tool-lifecycle-event.v1.json added; bit-lifecycle-event.v1.json updated for heartbeatIntervalMs and no longer says heartbeat is not emitted; both validate as JSON Schema
+      - architecture.yaml messaging.topics declares internal.bit.heartbeat.v1 (producers any-service, consumer tool-orchestrator) and the four internal.tool.*.v1 topics (producer tool-orchestrator); brat config validate passes
+      - documentation/reference/topic-catalog.md documents the five topics (payload fields, flags), and the reserved-for-Sprint-71 note is removed
+      - npx tsc --noEmit clean
+    evidence:
+      - "src/types/events.ts: heartbeatIntervalMs (additive), isBitHeartbeatEventV1, INTERNAL_TOOL_*_V1, Tool*EventV1, TOOL_LIFECYCLE_TOPICS, isToolLifecycleEventV1"
+      - "src/types/__tests__/tool-lifecycle-events.test.ts + bit-lifecycle-events.test.ts: 49/49 pass (guard and ajv schema validation for valid/invalid cases of each type)"
+      - "documentation/schemas/tool-lifecycle-event.v1.json (new), bit-lifecycle-event.v1.json (heartbeat, conditional required fields)"
+      - "architecture.yaml: 5 topics; brat config validate -> Config valid"
+      - "topic-catalog.md: heartbeat + Tool Lifecycle Topics; reserved-for-Sprint-71 note removed"
+    updated_at: 2026-12-02T17:00:59Z
+    history:
+      - at: 2026-12-02T16:41:00Z
+        from: null
+        to: todo
+        reason: Sprint 71 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-02T16:54:50Z
+        from: todo
+        to: todo
+        reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
+        turn_id: REQ-003
+      - at: 2026-12-02T16:56:52Z
+        from: todo
+        to: in-progress
+        reason: "Starting event contracts"
+        turn_id: REQ-005
+      - at: 2026-12-02T17:00:59Z
+        from: in-progress
+        to: done
+        reason: "Contracts, guards, schemas, topic registry and catalog complete; tests pass"
+        turn_id: REQ-005
+
+  - id: BL-003
+    title: Feature flags and configuration defaults
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "1"
+    plan_ref: [Execution Plan D10; TA App. B; Sprint 70 BL-002]
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - feature-flags.manifest.json adds tool.heartbeat.monitor.enabled (ENABLE_TOOL_HEARTBEAT_MONITOR), tool.status.enforcement.enabled (ENABLE_TOOL_STATUS_ENFORCEMENT), tool.lifecycle.events.enabled (ENABLE_TOOL_LIFECYCLE_EVENTS), tool.execution.metrics.enabled (ENABLE_TOOL_EXECUTION_METRICS), all default false; key constants exported from feature-flags.ts
+      - Unit test - each flag is false when unset and true when the env var is 'true'
+      - Unit/source-guard test - none of the four flags nor the numeric settings (BIT_HEARTBEAT_INTERVAL_MS, BIT_HEARTBEAT_TIMEOUT_MS, HEARTBEAT_CHECK_INTERVAL_MS, TOOL_METRICS_AGGREGATE_INTERVAL_MS, TOOL_METRICS_RETENTION_DAYS) is listed under any architecture.yaml env list
+      - env/local/global.yaml sets the four flags false with comments; architecture.yaml tool-orchestrator block comments point to overlay delivery
+      - Numeric settings have code defaults (30000, 90000, 60000, 60000, 30); invalid or negative values fall back to defaults with a warn log (unit-tested)
+    evidence:
+      - "src/common/feature-flags.manifest.json + feature-flags.ts: FF_TOOL_HEARTBEAT_MONITOR, FF_TOOL_STATUS_ENFORCEMENT, FF_TOOL_LIFECYCLE_EVENTS, FF_TOOL_EXECUTION_METRICS (default false)"
+      - "src/common/tool-lifecycle-config.ts: readNumericSetting (defaults 30000/90000/60000/60000/30; invalid, negative, below-min -> default + warn), effectiveHeartbeatTimeoutMs"
+      - "src/common/__tests__/feature-flags-sprint71.test.ts: flag defaults, architecture.yaml env-list walker + computeRequiredKeysFromArchitecture guard for every service, numeric parsing (23/23 with Sprint 70 flag suite)"
+      - "env/local/global.yaml (4 flags false, commented); architecture.yaml tool-orchestrator comment block"
+    updated_at: 2026-12-02T17:03:04Z
+    history:
+      - at: 2026-12-02T16:41:00Z
+        from: null
+        to: todo
+        reason: Sprint 71 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-02T16:54:50Z
+        from: todo
+        to: todo
+        reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
+        turn_id: REQ-003
+      - at: 2026-12-02T17:00:59Z
+        from: todo
+        to: in-progress
+        reason: "Starting feature flags and config defaults"
+        turn_id: REQ-005
+      - at: 2026-12-02T17:03:04Z
+        from: in-progress
+        to: done
+        reason: "Four flags (default false), numeric settings module with validated defaults, overlay/comments, source guard; tests pass"
+        turn_id: REQ-005
+
+  - id: BL-004
+    title: Tool status model - degraded status, lifecycle markers, status policy, serving rules
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [TA §8.1; IP Task 6; Execution Plan D1, D6]
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - ToolStatus includes 'degraded'; ToolLifecycleInfo adds degradedBy ('heartbeat.timeout'), degradedAt, degradedReason; tool.list zod enum accepts degraded
+      - New pure module tool-status-policy.ts exports the allowed-transition table and executionPolicy(tool) returning execute | execute-with-warning | fail-fast(code, message) for every status and lifecycle marker per D6 (unit-tested table, including bit.stopped vs other deprecations and disabled)
+      - servableTools() serves active, degraded, and deprecated with deprecatedBy=bit.stopped; it still hides disabled and other deprecations (existing BL-014 tests plus new degraded cases)
+      - Helpers that build lifecycle objects always write the complete object (shallow merge safe); unit test asserts no field loss across deprecate -> reactivate -> degrade -> recover
+      - HealthUpdater behavior unchanged (existing tests pass)
+    evidence:
+      - "modules/types/tool-registry-document.ts: ToolStatus + 'degraded'; ToolLifecycleInfo + degradedBy/degradedAt/degradedReason/recoveredAt"
+      - "modules/lifecycle/tool-status-policy.ts: TRANSITIONS/canTransition, executionPolicy (execute | execute-with-warning | fail-fast TOOL_SOURCE_STOPPED/TOOL_DEPRECATED/TOOL_DISABLED), isServableTool, lifecycleFor{BitStopped,Reactivation,Degradation,Recovery}"
+      - "tool-status-policy.test.ts (transitions, policy per status/marker, serving table, deprecate->reactivate->degrade->recover no field loss); mcp-servable-tools.test.ts adds degraded on all 3 serving paths"
+      - "Coordinator deprecate/reactivate now write complete lifecycle objects; tool.list zod accepts degraded; listAvailableTools includes degraded"
+      - "jest src/apps/tool-orchestrator-service: 333 passed, 15 skipped, 0 failed (HealthUpdater/observer suites unchanged and passing)"
+    updated_at: 2026-12-02T17:07:26Z
+    history:
+      - at: 2026-12-02T16:41:00Z
+        from: null
+        to: todo
+        reason: Sprint 71 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-02T16:54:50Z
+        from: todo
+        to: todo
+        reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
+        turn_id: REQ-003
+      - at: 2026-12-02T17:03:28Z
+        from: todo
+        to: in-progress
+        reason: "Starting tool status model"
+        turn_id: REQ-006
+      - at: 2026-12-02T17:07:26Z
+        from: in-progress
+        to: done
+        reason: "degraded status, lifecycle markers, pure status policy, serving rule and complete lifecycle helpers implemented and tested"
+        turn_id: REQ-006
+
+  - id: BL-005
+    title: Bit heartbeat publishing in the base class
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "3-4"
+    plan_ref: [IP Task 2; TA §4.1-4.2; Execution Plan D3; Sprint 70 LEARN-001]
+    dependencies: [BL-002, BL-003]
+    blocked_reason: null
+    acceptance:
+      - With ENABLE_BIT_LIFECYCLE_EVENTS=true, the heartbeat timer starts inside publishLifecycleStarted() and publishes internal.bit.heartbeat.v1 every BIT_HEARTBEAT_INTERVAL_MS (default 30000) with base lifecycle fields, heartbeatIntervalMs, and metadata{uptime, health, toolCount}
+      - health is healthy (readinessCheck true or absent), degraded (false), or unhealthy (throws); unit-tested
+      - Flag off, or BIT_HEARTBEAT_INTERVAL_MS=0, starts no timer; the started event advertises heartbeatIntervalMs only when heartbeats are enabled
+      - close() clears the timer as its first step, before publishing stopped; a unit test with fake timers proves no heartbeat is published after stopped
+      - The timer is unref()'d; a throwing or hanging publisher never throws out of the timer callback (bounded by BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS); per-heartbeat logs are debug level
+      - A Bit that overrides start() and calls publishLifecycleStarted() (api-gateway pattern) gets heartbeats (unit test); the existing start-override source guard passes
+    evidence:
+      - "src/common/base-server.ts: resolveHeartbeatIntervalMs/startHeartbeat/beat/stopHeartbeat/computeHeartbeatHealth; publishBitLifecycleEvent handles heartbeat; started advertises heartbeatIntervalMs only when enabled"
+      - "src/common/__tests__/base-server-heartbeat.test.ts: 19 tests (interval+payload, unique correlationIds, custom/0/flag-off, health x5 + hang, close ordering incl. in-flight wait, unref, fail-open+rate-limited warn, no pile-up + close bounded by publish timeout, debug logging, api-gateway override path, never-started)"
+      - "jest src/common: 51 suites passed (809 tests, 22 skipped); Sprint 70 lifecycle + start-override source guard + ack guard pass"
+    updated_at: 2026-12-02T17:11:28Z
+    history:
+      - at: 2026-12-02T16:41:00Z
+        from: null
+        to: todo
+        reason: Sprint 71 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-02T16:54:50Z
+        from: todo
+        to: todo
+        reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
+        turn_id: REQ-003
+      - at: 2026-12-02T17:07:45Z
+        from: todo
+        to: in-progress
+        reason: "Starting Bit heartbeat publishing"
+        turn_id: REQ-007
+      - at: 2026-12-02T17:11:28Z
+        from: in-progress
+        to: done
+        reason: "Heartbeat timer in publishLifecycleStarted, unique per-beat correlationId, health from readinessCheck, close() ordering, fail-open; tests pass"
+        turn_id: REQ-007
+
+  - id: BL-006
+    title: tool-orchestrator heartbeat handler, liveness recording, and recovery
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "3-5"
+    plan_ref: [IP Task 3; TA §6.1 handleBitHeartbeat; Execution Plan D2, D5; Sprint 70 LEARN-006, LEARN-007]
+    dependencies: [BL-002, BL-004]
+    blocked_reason: null
+    acceptance:
+      - With ENABLE_LIFECYCLE_TOOL_DISCOVERY=true, tool-orchestrator subscribes to internal.bit.heartbeat.v1 (queue tool-orchestrator, ack explicit, ack in finally); the on-message ack guard covers it
+      - handleHeartbeat runs inside runExclusive(bitName) and performs exactly one bit_registry merge write (lastHeartbeatAt = event timestamp clamped to now, heartbeatIntervalMs, health, uptimeMs, toolCount) - no per-tool writes
+      - Ignored with a debug log and no write when the heartbeat comes from tool-orchestrator itself, from an instanceId other than the registered one, from an instance recorded as stopped, or is older than the recorded lastHeartbeatAt (unit test per rule)
+      - A heartbeat from the current instance of a degraded Bit sets bit_registry status active and restores exactly the tools with lifecycle.degradedBy=heartbeat.timeout (deprecated and disabled tools untouched), then reloads tools
+      - A started event from a new instance also restores heartbeat-degraded tools (alongside Sprint 70 bit.stopped reactivation)
+      - Promise.all race tests - heartbeat vs stopped for the same Bit, in both orders, end in the correct state
+      - Handler duration logged (debug) for the p95 measurement in BL-016
+    evidence:
+      - "bit-lifecycle-coordinator.ts: handleHeartbeat/applyHeartbeat (runExclusive, single bit_registry merge, clamp to now), recoverHeartbeatDegradedTools (heartbeat + restart), stop deprecates heartbeat-degraded tools, onToolTransitions hook (fail-open), selfName quiet self-ignore"
+      - "tool-orchestrator-service.ts: internal.bit.heartbeat.v1 subscription (queue tool-orchestrator, ack explicit, ack in finally) under ENABLE_LIFECYCLE_TOOL_DISCOVERY"
+      - "bit-lifecycle-coordinator-heartbeat.test.ts (17 tests: one write, clamp, duration log, ignore self/unknown/stale/stopped/out-of-order/invalid, recovery scope, restart recovery, stop-while-degraded, heartbeat-vs-stopped races both orders, observer fail-open); bit-lifecycle.test.ts wiring tests"
+      - "fake-document-store: != in < <= > >= (ISO timestamps), text orderBy, limit, offset"
+      - "jest src/apps/tool-orchestrator-service + ack guard: 354 passed, 15 skipped, 0 failed"
+    updated_at: 2026-12-02T17:16:53Z
+    history:
+      - at: 2026-12-02T16:41:00Z
+        from: null
+        to: todo
+        reason: Sprint 71 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-02T16:54:50Z
+        from: todo
+        to: todo
+        reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
+        turn_id: REQ-003
+      - at: 2026-12-02T17:11:45Z
+        from: todo
+        to: in-progress
+        reason: "Starting heartbeat handler, liveness recording and recovery"
+        turn_id: REQ-008
+      - at: 2026-12-02T17:16:53Z
+        from: in-progress
+        to: done
+        reason: "Heartbeat subscription, one-write liveness recording, ignore rules, recovery on heartbeat and restart, race tests; all acceptance verified"
+        turn_id: REQ-008
+
+  - id: BL-007
+    title: Heartbeat timeout monitor - stale Bit detection and tool degradation
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "4-6"
+    plan_ref: [IP Task 4; TA §6.2; Execution Plan D4; IP risks 1-2]
+    dependencies: [BL-003, BL-004, BL-006]
+    blocked_reason: null
+    acceptance:
+      - With ENABLE_TOOL_HEARTBEAT_MONITOR=true (and the discovery flag on), a HeartbeatMonitor runs every HEARTBEAT_CHECK_INTERVAL_MS; the interval handle is stored and cleared in close(); a run that is still in progress causes the next tick to skip
+      - Selects bit_registry docs with status=active that advertise heartbeatIntervalMs; a Bit is stale when now - lastHeartbeatAt > max(BIT_HEARTBEAT_TIMEOUT_MS, 3 x heartbeatIntervalMs) (unit-tested formula); Bits without heartbeatIntervalMs are never degraded
+      - No evaluation until one full timeout after the monitor starts (startup grace; unit test)
+      - A stale Bit, inside runExclusive(bitName), gets bit_registry status degraded (degradedAt, reason), and only its active tools become degraded with the complete lifecycle object (degradedBy=heartbeat.timeout) in one batch; tools reload; transition logged at warn
+      - Race test - monitor degradation vs a concurrent heartbeat, in both orders, ends consistent (heartbeat wins if it is newer than the threshold)
+      - fake-document-store fixture supports < <= > >= on ISO strings, orderBy and limit (with its own tests)
+    evidence:
+      - "modules/lifecycle/heartbeat-monitor.ts (start/stop/check; unref'd timer stored and cleared; per-Bit grace; overlap skip; per-Bit error isolation)"
+      - "bit-lifecycle-coordinator.ts degradeIfSilent: runExclusive re-check (missing/changed/not-active/not-monitored/not-silent), bit_registry degraded + reason, active tools only (complete lifecycle), notify heartbeat.timeout, reload, warn log"
+      - "tool-orchestrator-service.ts: startHeartbeatMonitor gated by ENABLE_TOOL_HEARTBEAT_MONITOR (only after lifecycle subscriptions), stopped in close(); 60 s cache refresh interval now stored/unref'd/cleared"
+      - "heartbeat-monitor.test.ts (17: formula incl. 3x interval, startedAt fallback, legacy skip, active-only, grace incl. per-Bit, scope + complete lifecycle, isolation, idempotent, races both orders + check-level + restart, timer/unref/stop, overlap); fake-document-store.test.ts (10); wiring tests (3)"
+      - "jest src/apps/tool-orchestrator-service + ack guard: 384 passed, 15 skipped, 0 failed"
+    updated_at: 2026-12-02T17:21:08Z
+    history:
+      - at: 2026-12-02T16:41:00Z
+        from: null
+        to: todo
+        reason: Sprint 71 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-02T16:54:50Z
+        from: todo
+        to: todo
+        reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
+        turn_id: REQ-003
+      - at: 2026-12-02T17:17:55Z
+        from: todo
+        to: in-progress
+        reason: "Starting heartbeat timeout monitor"
+        turn_id: REQ-009
+      - at: 2026-12-02T17:21:08Z
+        from: in-progress
+        to: done
+        reason: "HeartbeatMonitor + coordinator.degradeIfSilent implemented with per-Bit timeout, startup grace, no overlap, race safety; fixture parity tests; all acceptance verified"
+        turn_id: REQ-009
+
+  - id: BL-008
+    title: Execution status gate in ToolGateway.execute with tool-cache invalidation
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "4-6"
+    plan_ref: [IP Task 6; TA §8.2, §10.4; Execution Plan D6]
+    dependencies: [BL-003, BL-004]
+    blocked_reason: null
+    acceptance:
+      - With ENABLE_TOOL_STATUS_ENFORCEMENT=true, ToolGateway.execute applies executionPolicy after RBAC and before routing, for every path (SSE MCP, namespace endpoints, REST, compositions)
+      - active executes; degraded executes and logs tool_gateway.execute.degraded at warn; deprecated with bit.stopped, other deprecated, and disabled throw ToolUnavailableError (code, toolStatus, reason) with LLM-readable text and make no MCP call (asserted via mock call count); a missing tool keeps the existing not-found error
+      - Tool results are never modified (unit test on degraded success)
+      - ToolGateway exposes invalidateTools(ids); the coordinator and monitor call it on every transition; a unit test proves a status change takes effect on the next execute without waiting for the 5-minute TTL
+      - Flag off - execute behaves exactly as before (existing gateway tests pass unchanged plus an explicit flag-off test)
+      - tool.invocation log events still emitted for gated failures (status error)
+    evidence:
+      - "tool-gateway.ts: Step 3b status gate via executionPolicy (FF_TOOL_STATUS_ENFORCEMENT); tool_gateway.execute.degraded warn; invalidateTools(ids) + LRUCache.delete"
+      - "modules/gateway/tool-unavailable-error.ts (code, toolStatus, reason; isToolUnavailableError)"
+      - "tool-orchestrator-service.ts: onToolTransitions -> handleToolTransitions -> invalidateTools; tool.update_config invalidates; REST maps ToolUnavailableError to 503 with code/toolStatus"
+      - "tool-gateway-status-gate.test.ts (12: each status, <100 ms, no getClient/callTool, result unmodified, invocation event status error, not-found unchanged, RBAC first, flag off, cache TTL vs invalidation); status-gate-wiring.test.ts (4)"
+      - "jest tool-orchestrator + composition REST + reflex + mcp-aggregation integration: 400 passed, 35 skipped, 0 failed (existing gateway suites unchanged)"
+    updated_at: 2026-12-02T17:24:29Z
+    history:
+      - at: 2026-12-02T16:41:00Z
+        from: null
+        to: todo
+        reason: Sprint 71 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-02T16:54:50Z
+        from: todo
+        to: todo
+        reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
+        turn_id: REQ-003
+      - at: 2026-12-02T17:21:30Z
+        from: todo
+        to: in-progress
+        reason: "Starting execution status gate and cache invalidation"
+        turn_id: REQ-010
+      - at: 2026-12-02T17:24:29Z
+        from: in-progress
+        to: done
+        reason: "Status gate in ToolGateway.execute after RBAC/before routing (flag-gated), typed ToolUnavailableError, no MCP call on fail-fast, invalidateTools wired to every transition; flag-off unchanged"
+        turn_id: REQ-010
+
+  - id: BL-009
+    title: ToolEventPublisher and tool lifecycle event emission at every transition
+    priority: P1
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "4-6"
+    plan_ref: [IP Tasks 5, 9; TA §5.1-5.2; Execution Plan D7]
+    dependencies: [BL-002, BL-003, BL-006, BL-007]
+    blocked_reason: null
+    acceptance:
+      - modules/registry/tool-event-publisher.ts provides publishRegistered, publishUpdated, publishDeprecated, publishRemoved using the busPrefix + createMessagePublisher mechanism, bounded by a publish timeout, fail-open (warn log), gated by ENABLE_TOOL_LIFECYCLE_EVENTS
+      - Emission map implemented and unit-tested - registered on new-row creation in the registry adapter (not on re-discovery of an existing tool); updated with changes[{field:'status', oldValue, newValue}] on active->degraded, degraded->active, and deprecated->active; deprecated on bit.stopped deprecation; removed on ToolRegistry.deleteTool (admin and dedupe paths)
+      - Exactly one event per affected tool per transition, published only after the store write succeeds (a failed write publishes nothing; a failed publish does not fail the transition)
+      - Heartbeat timeout publishes tool.updated.v1, not tool.deprecated.v1 (explicit test)
+      - Each payload passes isToolLifecycleEventV1 and validates against documentation/schemas/tool-lifecycle-event.v1.json in tests; correlationId links to the triggering Bit lifecycle event where one exists
+      - Flag off - no publisher calls (unit test)
+    evidence:
+      - "modules/registry/tool-event-publisher.ts: publishRegistered, publishTransitionBatch (realizes publishUpdated/publishDeprecated: one updated or deprecated event per tool by target status), publishRemoved; guard check before send; per-publish timeout; fail-open; FF_TOOL_LIFECYCLE_EVENTS checked per call"
+      - "Emission points: registry adapter new rows only (fire-and-forget); coordinator/monitor via onToolTransitions (awaited, parallel per batch); ToolRegistry.deleteTool removal observer with cause ctx (admin composition delete, dedupe, legacy id migration)"
+      - "tool-event-publisher.test.ts (14 incl. ajv schema validation, heartbeat timeout -> updated not deprecated, end-to-end degrade->recover->stop one event per tool after write, failed write publishes nothing); tool-registry-removal.test.ts (7); bit-lifecycle.test.ts adapter + wiring (6)"
+      - "jest tool-orchestrator + composition REST/e2e + ack guard: 427 passed, 36 skipped, 0 failed"
+    updated_at: 2026-12-02T17:29:26Z
+    history:
+      - at: 2026-12-02T16:41:00Z
+        from: null
+        to: todo
+        reason: Sprint 71 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-02T16:54:50Z
+        from: todo
+        to: todo
+        reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
+        turn_id: REQ-003
+      - at: 2026-12-02T17:24:57Z
+        from: todo
+        to: in-progress
+        reason: "Starting ToolEventPublisher and emission map"
+        turn_id: REQ-011
+      - at: 2026-12-02T17:29:26Z
+        from: in-progress
+        to: done
+        reason: "ToolEventPublisher + emission map wired (adapter new rows, coordinator/monitor transitions, registry deletes); one event per tool after write; fail-open; flag-gated; schema-valid"
+        turn_id: REQ-011
+
+  - id: BL-010
+    title: ToolMetricsTracker - recording, error categorization, aggregation, retention, migration 035
+    priority: P1
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "5-8"
+    plan_ref: [IP Task 7; TA §9.3, App. A.3; Execution Plan D8]
+    dependencies: [BL-003]
+    blocked_reason: null
+    acceptance:
+      - migrations/035-create-tool-execution-metrics.sql creates tool_execution_metrics and tool_metrics_aggregates (generic id/data JSONB/created_at/updated_at) with IF NOT EXISTS and expression indexes on data->>'toolId' and the timestamp; DDL dry-run in BEGIN/ROLLBACK on staging (read-only session otherwise) recorded
+      - ToolMetricsTracker.recordExecution stores one row (toolId, toolStatus, origin, outcome, success, latencyMs, errorType, errorMessage truncated to 500, timestamp, metadata{userId, correlationId, modelId}); no tool args or results stored
+      - categorizeError maps errors to network, timeout, schema_validation, permission_denied, tool_unavailable, tool_error, not_found, unknown (table-driven unit test, including executeMcp's 'MCP Tool Error' and ToolUnavailableError)
+      - Aggregation per D8 - errorRate = (error + unavailable) / (success + error + unavailable), denied counted but excluded; 1 h current window; 7 UTC daily buckets; nearest-rank p50/p95/p99; errorBreakdown with percentages; the 40-success/10-failure fixture yields errorRate 0.2 (unit-tested math)
+      - Dirty-set aggregator recomputes each touched tool at most once per TOOL_METRICS_AGGREGATE_INTERVAL_MS; queries bounded by limit; getAggregate recomputes on read when stale; timer stored and cleared in close()
+      - Daily retention prune deletes raw rows older than TOOL_METRICS_RETENTION_DAYS in pages via batch delete (unit-tested paging)
+      - getCurrentErrorRate and getHistoricErrorRates exposed for future LLM tool selection
+    evidence:
+      - "migrations/035-create-tool-execution-metrics.sql: 2 generic JSONB tables + expression indexes (toolId,timestamp), (timestamp), (lastUpdated); staging BEGIN/ROLLBACK dry run created 2 tables + 5 indexes, nothing left after ROLLBACK"
+      - "modules/metrics/error-categorizer.ts (8 categories, ordered rules; MCP Tool Error wins over its text)"
+      - "modules/metrics/tool-metrics-tracker.ts: recordExecution (never rejects; no args/results; 500-char errorMessage), computeAggregate (errorRate=(error+unavailable)/(success+error+unavailable), denied excluded, nearest-rank p50/p95/p99 over executed calls, 7 UTC buckets, 1 h window, breakdown), flushDirty (once per interval per tool), getAggregate read-through, getCurrentErrorRate/getHistoricErrorRates, pruneOnce paging, unref'd timers"
+      - "error-categorizer.test.ts (24) + tool-metrics-tracker.test.ts (17): 40/10 -> errorRate 0.2 end to end; fake store limit/offset parity fixed (Postgres ignores falsy LIMIT)"
+    updated_at: 2026-12-02T17:34:09Z
+    history:
+      - at: 2026-12-02T16:41:00Z
+        from: null
+        to: todo
+        reason: Sprint 71 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-02T16:54:50Z
+        from: todo
+        to: todo
+        reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
+        turn_id: REQ-003
+      - at: 2026-12-02T17:29:49Z
+        from: todo
+        to: in-progress
+        reason: "Starting ToolMetricsTracker and migration 035"
+        turn_id: REQ-012
+      - at: 2026-12-02T17:34:09Z
+        from: in-progress
+        to: done
+        reason: "Migration 035 (dry-run verified on staging), error categorizer, ToolMetricsTracker with D8 aggregation, dirty-set throttling, read-through, retention paging; all tested"
+        turn_id: REQ-012
+
+  - id: BL-011
+    title: Record execution metrics for every ToolGateway.execute outcome
+    priority: P1
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [IP Task 8; Execution Plan D8]
+    dependencies: [BL-008, BL-010]
+    blocked_reason: null
+    acceptance:
+      - With ENABLE_TOOL_EXECUTION_METRICS=true, execute records exactly one metric in finally for success, error, denied (RBAC), and unavailable (status gate) outcomes, with toolStatus at execution time and the categorized errorType
+      - Recording is fire-and-forget - a unit test shows execute resolves while the metrics write is still pending, and a rejected write leaves the result or error unchanged (warn log only)
+      - Not-found executions (no tool) are not recorded as tool metrics (no toolId to attribute); counted in logs only
+      - Flag off - the tracker is never called
+    evidence:
+      - "tool-gateway.ts: outcome tracking (success | error incl. isError results | denied for RBAC/unknown model | unavailable for status gate), recordExecutionMetric in finally (not awaited, catch + sync-throw guarded, warn tool_gateway.metrics_record_failed), setMetricsRecorder"
+      - "tool-orchestrator-service.ts: ToolMetricsTracker created and connected at setup; timers started only when ENABLE_TOOL_EXECUTION_METRICS is on at startup; stopped in close()"
+      - "tool-gateway-metrics.test.ts (13: each outcome, toolStatus at execution, not-found not recorded, pending write does not block, rejected/throwing recorder leaves result and error unchanged, flag off never calls recorder, end-to-end 40/10 -> errorRate 0.2 via real tracker); status-gate-wiring.test.ts (+2)"
+      - "jest tool-orchestrator + composition REST/e2e + reflex + mcp-aggregation + ack guard: 484 passed, 44 skipped, 0 failed"
+    updated_at: 2026-12-02T17:37:14Z
+    history:
+      - at: 2026-12-02T16:41:00Z
+        from: null
+        to: todo
+        reason: Sprint 71 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-02T16:54:50Z
+        from: todo
+        to: todo
+        reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
+        turn_id: REQ-003
+      - at: 2026-12-02T17:35:06Z
+        from: todo
+        to: in-progress
+        reason: "Starting metrics recording in ToolGateway.execute"
+        turn_id: REQ-013
+      - at: 2026-12-02T17:37:14Z
+        from: in-progress
+        to: done
+        reason: "Every execute outcome with a known tool records exactly one fire-and-forget metric in finally; flag-gated; result/error never affected"
+        turn_id: REQ-013
+
+  - id: BL-012
+    title: tool.metrics read tool for querying aggregates (platform-only)
+    priority: P2
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "1-2"
+    plan_ref: [IP Task 10 (query guidance); Execution Plan D9]
+    dependencies: [BL-010]
+    blocked_reason: null
+    acceptance:
+      - tool-orchestrator registers tool.metrics (read scope, platform-only) - by toolId returns the aggregate (recomputed if stale); without toolId returns the top N (default 10, max 50) by errorRate or p95LatencyMs with minExecutions (default 10)
+      - Input validated with zod; unknown toolId returns an empty result, not an error
+      - Unit tests for both modes and validation
+    evidence:
+      - "tool-orchestrator-service.ts registerToolMetricsTool: toolId -> getAggregate (recomputed if stale) or aggregate null; no toolId -> top N (default 10, max 50) by errorRate|p95LatencyMs, order desc|asc, minExecutions (default 10); only selected tools refreshed; scopes ['bit:read']"
+      - "modules/metrics/metrics-query.ts selectTopTools (in-memory numeric sort; store orders as text) + summarizeAggregate"
+      - "tool-metrics-tool.test.ts (11: ranking incl. numeric p95, minExecutions/limit/asc, toolId + unknown toolId empty, refresh of stale, zod validation incl. limit 0/51, not-initialized error)"
+      - "jest tool-orchestrator + mcp-aggregation + composition REST: 494 passed, 29 skipped, 0 failed"
+    updated_at: 2026-12-02T17:39:20Z
+    history:
+      - at: 2026-12-02T16:41:00Z
+        from: null
+        to: todo
+        reason: Sprint 71 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-02T16:54:50Z
+        from: todo
+        to: todo
+        reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
+        turn_id: REQ-003
+      - at: 2026-12-02T17:37:31Z
+        from: todo
+        to: in-progress
+        reason: "Starting tool.metrics read tool"
+        turn_id: REQ-014
+      - at: 2026-12-02T17:39:20Z
+        from: in-progress
+        to: done
+        reason: "tool.metrics registered (read scope, platform-only via service exposure) with toolId and top-N modes, zod validation, numeric in-memory ranking; tests pass"
+        turn_id: REQ-014
+
+  - id: BL-013
+    title: Heartbeat-driven self-healing for lost started events
+    priority: P2
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [Execution Plan §3 self-healing note; TA §8.3]
+    dependencies: [BL-006]
+    blocked_reason: null
+    acceptance:
+      - started and heartbeat carry additive instanceStartedAt (process start time)
+      - A heartbeat from an instance with no bit_registry doc, or newer (instanceStartedAt > registered startedAt) than the registered instance, is promoted to the started path (registry, server record, restart detection, reactivation) inside runExclusive; logged as bit_lifecycle.heartbeat_promoted
+      - A heartbeat from an older instance (the old process still shutting down) is ignored (unit test); promotion requires mcpEndpoint and honors mcpExposure none and the self guard
+    evidence:
+      - "events.ts + schema: additive instanceStartedAt (started, heartbeat; guard validates ISO) and heartbeat mcpAuth; base-server sets both (stopped excluded; token never sent)"
+      - "bit-lifecycle-coordinator.ts: applyHeartbeat promotes unknown (canPromote: mcpExposure none or mcpEndpoint) or newer (instanceStartedAt > registered startedAt) via promoteHeartbeat -> applyStarted inside runExclusive, then records liveness; logs bit_lifecycle.heartbeat_promoted"
+      - "bit-lifecycle-coordinator-self-healing.test.ts (10: unknown with auth ref, newer as restart with reactivation+recovery, older/equal/missing instanceStartedAt ignored, exposure none, missing endpoint, self, late real started is duplicate, normal recording after); base-server-heartbeat.test.ts (+2); events guard/schema (+3)"
+      - "jest src/apps/tool-orchestrator-service + src/common: 1314 passed, 37 skipped, 0 failed"
+    updated_at: 2026-12-02T17:42:42Z
+    history:
+      - at: 2026-12-02T16:41:00Z
+        from: null
+        to: todo
+        reason: Sprint 71 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-02T16:54:50Z
+        from: todo
+        to: todo
+        reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
+        turn_id: REQ-003
+      - at: 2026-12-02T17:40:02Z
+        from: todo
+        to: in-progress
+        reason: "Starting heartbeat-driven self-healing"
+        turn_id: REQ-015
+      - at: 2026-12-02T17:42:42Z
+        from: in-progress
+        to: done
+        reason: "Heartbeats promote to the started path for unknown Bits or strictly newer instances; older instances ignored; exposure and self guards honored; tests pass"
+        turn_id: REQ-015
+
+  - id: BL-014
+    title: Documentation - heartbeat, status state machine, execution behavior, tool events, metrics
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [IP Task 10; CLAUDE.md Documentation Philosophy]
+    dependencies: [BL-005, BL-006, BL-007, BL-008, BL-009, BL-010, BL-011]
+    blocked_reason: null
+    acceptance:
+      - documentation/guides/tool-orchestrator.md - heartbeat configuration table, tool status state machine diagram (active/degraded/deprecated/disabled, triggers, markers), execution behavior table per status, tool event emission map, metrics schema and query guide (including tool.metrics if BL-012 is done), Sprint 71 flags, rollback (including the degraded-reset SQL); the Sprint 70 "Known Limitations (Sprint 71 follow-ups)" section updated
+      - planning/sprint-71-ygjyxw/README.md - deliverables, flags, deviations D1-D10, testing, rollback, follow-ups
+      - Links resolve (relative paths checked by validate_deliverable.sh)
+    evidence:
+      - "documentation/guides/tool-orchestrator.md: new section 'Tool Reliability: Heartbeats, Degradation, Status Enforcement, Events, Metrics' + TOC, Key Features, What clients see, Data table, Sprint 70 limitations updated"
+      - "planning/sprint-71-ygjyxw/README.md: deliverables + commits, flags, D1-D10 and implementation refinements, testing, rollback, follow-ups"
+      - "Rollback SQL validated on staging with EXPLAIN in a read-only session (plans; 0 rows would change)"
+      - "check-doc-links.js: 32 links checked, 0 Sprint 71 links broken; 5 pre-existing broken links (present at 53b1966d) allow-listed; README -> validate_deliverable.sh resolves once BL-015 creates it (re-verified there)"
+    updated_at: 2026-12-02T17:45:54Z
+    history:
+      - at: 2026-12-02T16:41:00Z
+        from: null
+        to: todo
+        reason: Sprint 71 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-02T16:54:50Z
+        from: todo
+        to: todo
+        reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
+        turn_id: REQ-003
+      - at: 2026-12-02T17:42:47Z
+        from: todo
+        to: in-progress
+        reason: "Starting documentation"
+        turn_id: REQ-016
+      - at: 2026-12-02T17:45:54Z
+        from: in-progress
+        to: done
+        reason: "Guide section (flags/settings, heartbeats, liveness/degradation/recovery, state machine, execution table, event map, metrics + query guide, log keys, enable/rollback with verified reset SQL, limitations) and sprint README written; links checked"
+        turn_id: REQ-016
+
+  - id: BL-015
+    title: validate_deliverable.sh for Sprint 71
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "1-2"
+    plan_ref: [AGENTS.md §2.6; Sprint 70 validate_deliverable.sh]
+    dependencies: [BL-014]
+    blocked_reason: null
+    acceptance:
+      - Script runs npm ci (or verifies node_modules), npm run build, brat config validate, ESLint on Sprint 71 files, contract checks (topic constants, guards, manifest flags default false and not required, topic registry, schemas valid, migration 035 present, backlog statuses valid), targeted Sprint 71 suites, and the full npx jest
+      - Exits non-zero on any failure; prints a pass/fail/warn summary
+      - Documents that the start-runtime and deploy-dry-run steps are replaced by the staging E2E (bit deploy --dry-run is not side-effect-free on remote contexts)
+      - Passes at the head commit before BL-016
+    evidence:
+      - "planning/sprint-71-ygjyxw/validate_deliverable.sh: deps check (--install runs npm ci), artifacts, contract checks (topic constants, guards, 5 topics in architecture.yaml + catalog, 4 flags default false, flags/settings not required env keys, ajv schema compile, migration 035, backlog statuses + evidence), doc links, build, brat config validate, ESLint on 37 changed TS files, targeted suites, full jest; agent-dev residue warnings"
+      - "Full run at d7a4d53c + docs: Passed 47, Failed 0, Warnings 0, exit 0; git status unchanged before/after (no residue)"
+      - "Negative test: SPRINT_BASE=HEAD -> 'no TypeScript changes found', exit 1"
+      - "Runtime/deploy dry-run steps documented as replaced by staging E2E (BL-016); bash 3.2 compatibility fixed (mapfile) and ERR trap added after a silent skip was caught"
+    updated_at: 2026-12-02T17:50:23Z
+    history:
+      - at: 2026-12-02T16:41:00Z
+        from: null
+        to: todo
+        reason: Sprint 71 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-02T16:54:50Z
+        from: todo
+        to: todo
+        reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
+        turn_id: REQ-003
+      - at: 2026-12-02T17:46:02Z
+        from: todo
+        to: in-progress
+        reason: "Starting validate_deliverable.sh"
+        turn_id: REQ-016
+      - at: 2026-12-02T17:50:23Z
+        from: in-progress
+        to: done
+        reason: "validate_deliverable.sh written; full run passes (47/0/0 incl. full jest); negative test fails as expected"
+        turn_id: REQ-016
+
+  - id: BL-016
+    title: Staging end-to-end validation
+    priority: P0
+    status: done
+    approval: approved
+    owner: partnership
+    estimate_hours: "4-8"
+    plan_ref: [IP Task 11; Execution Plan §8 scenarios 1-9; Sprint 70 LEARN-004, LEARN-008, LEARN-010]
+    dependencies: [BL-001, BL-015, BL-018, BL-019, BL-020, BL-021]
+    blocked_reason: null
+    acceptance:
+      - Human confirms the staging deploy plan (migration 035, the four flags in env/staging, bit deploy --all --loki --context staging) before any staging write; recorded in request-log.md
+      - Scenarios 1-8 of Execution Plan §8 pass with evidence (timestamps, log keys, read-only SQL results, event counts) in verification-report.md; scenario 9 covered by unit tests
+      - p95 heartbeat handler time under 100 ms from staging logs; zero false-positive degradations over the 10-minute healthy window
+      - Consumer view verified (LEARN-010) - llm-bot's served tool count after the deploy matches the BL-001 baseline, degraded tools still served, chat round trip replies
+      - Staging end state documented (flags, migration, row counts); flag overlays copied back to the main checkout only with human approval
+      - "BL-018 on staging: nats stream info BITBRAT shows per-message TTL allowed; after 10 minutes staging.internal.bit.heartbeat.v1 holds at most about 10 x the heartbeating Bits; nats.stream.msg_ttl_enabled logged, no msg_ttl_unavailable"
+      - "BL-019 on staging: nats stream info BITBRAT shows max age 7d; the first message is no older than 7 days; nats.stream.max_age_updated logged once per Bit at most, no ensure_failed"
+      - "BL-020 on staging (after redeploy): tool.metrics with toolId over MCP returns mode tool; a chat-triggered aggregated tool call logs non-empty toolArgsKeys and the tool succeeds"
+    evidence:
+      - "verification-report.md: S1-S8 pass, stream and MCP re-verification, end state (flags on, migration 035, 7-day stream with TTL) and pre-existing findings"
+      - "BL-020/BL-021 re-verification (REQ-026, REQ-028): redeploys 2 and 3 (19 succeeded each); tool.metrics toolId works over MCP; relayed tool arguments reach the source Bit; the LLM sends arguments; 0 degradations after each deploy"
+      - "Deploy (REQ-023): migration 035 applied; four flags in env/staging/tool-orchestrator.yaml; bit deploy --all --loki --context staging 05:04-05:11Z, 19 succeeded (attempt 1 stopped before any staging change: worktree lacked .secure.staging secrets)"
+      - "BL-018/BL-019 on staging: max_age 0 -> 7 days (8,464 older messages deleted), allow_msg_ttl on, each logged once by one Bit, no ensure_failed or msg_ttl_unavailable; heartbeat subject steady at 19 Bits x 10; nats stream info: Maximum Age 7d0h0m0s, Allows Per-Message TTL true"
+      - "S1-S8 pass (REQ-024): 18 Bits x 20 heartbeats in 10 min, p95 4 ms, 0 false degradations; kill -> degraded in 64 s (25 tools, +25 tool.updated); recovery +25; stop -> 16 deprecated, fail-fast 503 in 2 ms; 40/10 -> errorRate 0.2 via tool.metrics; orchestrator restart clean, 0 self rows; chat reply OK, tool count 289 = 288 + tool.metrics"
+    updated_at: 2026-12-03T17:21:57Z
+    history:
+      - at: 2026-12-02T16:41:00Z
+        from: null
+        to: todo
+        reason: Sprint 71 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-02T16:54:50Z
+        from: todo
+        to: todo
+        reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
+        turn_id: REQ-003
+      - at: 2026-12-02T17:51:12Z
+        from: todo
+        to: blocked
+        reason: "Dependencies done (BL-001, BL-015); staging writes require human confirmation and gcloud re-auth"
+        turn_id: REQ-017
+      - at: 2026-12-03T01:41:33Z
+        from: blocked
+        to: blocked
+        reason: "Revised: depends on BL-018; retention blocker resolved by the human's direction (per-message TTL on heartbeats)"
+        turn_id: REQ-018
+      - at: 2026-12-03T01:51:33Z
+        from: blocked
+        to: blocked
+        reason: "Acceptance revised: heartbeat retention checks for BL-018; still blocked on plan confirmation and gcloud re-auth"
+        turn_id: REQ-019
+      - at: 2026-12-03T04:34:33Z
+        from: blocked
+        to: blocked
+        reason: "gcloud auth resolved by the human; now depends on BL-019 (7-day stream retention); still blocked on confirmation of the amended deploy plan"
+        turn_id: REQ-020
+      - at: 2026-12-03T04:46:21Z
+        from: blocked
+        to: blocked
+        reason: "BL-019 done; deploy plan amended (REQ-021) and awaiting human confirmation"
+        turn_id: REQ-021
+      - at: 2026-12-03T05:01:54Z
+        from: blocked
+        to: in-progress
+        reason: "Human confirmed the amended staging deploy plan (REQ-021)"
+        turn_id: REQ-022
+      - at: 2026-12-03T14:32:22Z
+        from: in-progress
+        to: blocked
+        reason: "S1-S8 pass; human directed the MCP argument fix plus redeploy (BL-020) before closing BL-016"
+        turn_id: REQ-025
+      - at: 2026-12-03T17:06:58Z
+        from: blocked
+        to: blocked
+        reason: "BL-020 done; human directed BL-021 (tool parameters for the LLM) before closing BL-016"
+        turn_id: REQ-027
+      - at: 2026-12-03T17:18:36Z
+        from: blocked
+        to: in-progress
+        reason: "BL-020 and BL-021 done and verified on staging; writing verification-report.md"
+        turn_id: REQ-028
+      - at: 2026-12-03T17:21:57Z
+        from: in-progress
+        to: done
+        reason: "All scenarios and amendment re-verifications pass; verification-report.md written"
+        turn_id: REQ-029
+
+  - id: BL-017
+    title: Closeout artifacts and completion handoff
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [AGENTS.md §2.7-2.9.1]
+    dependencies: [BL-016]
+    blocked_reason: null
+    acceptance:
+      - verification-report.md reconciles every backlog item (done with evidence, or deferred/cancelled with human direction) and lists deviations
+      - retro.md and key-learnings.md follow the templates (OBS/PART/FOLLOW and LEARN records)
+      - publication.yaml records branch, head commit, push status, and PR policy; the branch is pushed once (§2.8)
+      - Manifest status updated to ready-for-handoff; the completion packet is presented to the human (completion only on human declaration)
+    evidence:
+      - "Handoff push 2026-12-03T17:22:24Z: origin/feature/sprint-71-ygjyxw-sprint-71-tool-lifecycle-relia at 0df1fb93 (publication.yaml); manifest ready-for-handoff"
+      - "verification-report.md, retro.md, key-learnings.md, publication.yaml; final validate_deliverable.sh with NATS_VERIFY_URL: Passed 61, Failed 0, Warnings 0"
+    updated_at: 2026-12-03T17:22:24Z
+    history:
+      - at: 2026-12-02T16:41:00Z
+        from: null
+        to: todo
+        reason: Sprint 71 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-02T16:54:50Z
+        from: todo
+        to: todo
+        reason: "Human approved the Sprint 71 plan (D1-D10, P2 items in scope, PR policy as proposed)"
+        turn_id: REQ-003
+      - at: 2026-12-03T17:21:57Z
+        from: todo
+        to: in-progress
+        reason: "Closeout artifacts written; final validation 61/0/0; handoff push next"
+        turn_id: REQ-029
+      - at: 2026-12-03T17:22:24Z
+        from: in-progress
+        to: done
+        reason: "Branch pushed for handoff (0df1fb93); completion awaits the human's declaration"
+        turn_id: REQ-029
+
+  - id: BL-018
+    title: Heartbeat message expiry (JetStream per-message TTL)
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [request-log REQ-018; Execution Plan §5 row 17]
+    dependencies: [BL-005]
+    blocked_reason: null
+    acceptance:
+      - "Heartbeats are published with a JetStream per-message TTL (Nats-TTL header) of max(300 s, 3 x heartbeat interval); started, stopped and every other publish are unchanged (no TTL)"
+      - "The NATS driver enables allow_msg_ttl on the BITBRAT stream lazily (first publish that requests a TTL, only when not already enabled, one attempt shared by concurrent publishes) and changes no other stream setting"
+      - "When the server cannot enable message TTL (NATS < 2.11 or an error), the message is published without a TTL, a warning is logged once, enabling is retried later, and nothing throws"
+      - "Pub/Sub and noop drivers accept and ignore the option; the MessagePublisher interface change is additive"
+      - "Verified against a real NATS server matching staging (2.15.3): an existing stream created like staging's gains allow_msg_ttl with all other config unchanged, heartbeats expire after the TTL, other messages stay; graceful fallback against NATS 2.10"
+      - "Unit tests for the driver and the heartbeat publish; topic catalog, guide and README updated; validate_deliverable.sh passes"
+    evidence:
+      - "Commit 2f419729: PublishOptions.ttlSeconds; NATS driver ensureMessageTtl() (lazy allow_msg_ttl, returned-config check, shared attempt, 60 s backoff, re-enable on 10166) and Nats-TTL header; heartbeats use max(300 s, 3 x interval); noop/Pub/Sub ignore the option"
+      - "Unit: nats-driver-message-ttl.test.ts 15/15; base-server-heartbeat +2 (TTL on heartbeats only); feature-flags-sprint71 +1 (formula)"
+      - "Real NATS 2.15.3 (verify-nats-message-ttl.js --expect ttl): 8/8 PASS (only allow_msg_ttl changed, heartbeat expired, other message kept, disabling refused); real NATS 2.10.29 (--expect fallback): 6/6 PASS (published without TTL, one warning)"
+      - "validate_deliverable.sh with NATS_VERIFY_URL: Passed 52, Failed 0, Warnings 1 (known agent-dev residue, restored)"
+      - "Docs: tool-orchestrator guide 'Heartbeat message expiry (NATS)' + log keys + limitation; topic catalog heartbeat retention; nats-technical-architecture.md retention correction; README amendment table"
+    updated_at: 2026-12-03T01:51:33Z
+    history:
+      - at: 2026-12-03T01:41:33Z
+        from: null
+        to: todo
+        reason: "Human directed an expiry for heartbeat messages (scope amendment)"
+        turn_id: REQ-018
+      - at: 2026-12-03T01:41:33Z
+        from: todo
+        to: in-progress
+        reason: "Starting per-message TTL for heartbeats; BL-016 blocked on human, BL-017 depends on BL-016"
+        turn_id: REQ-018
+      - at: 2026-12-03T01:51:33Z
+        from: in-progress
+        to: done
+        reason: "Implemented (2f419729); unit tests, real-server checks on NATS 2.15.3 and 2.10, and full validation pass"
+        turn_id: REQ-019
+
+  - id: BL-019
+    title: 7-day retention on the JetStream stream (max_age)
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [request-log REQ-020; Execution Plan §5 row 18]
+    dependencies: [BL-018]
+    blocked_reason: null
+    acceptance:
+      - "The NATS driver creates BITBRAT with max_age 7 days and sets max_age on an existing stream whose value differs, changing no other setting; NATS_STREAM_MAX_AGE_SECONDS overrides it, never to unlimited"
+      - "The code default matches architecture.yaml infrastructure.docker.messaging.config.retention (unit test)"
+      - "A TTL update (BL-018) never undoes max_age and a max_age update never fails permanently on a concurrent TTL update: verified with concurrent processes against a real NATS 2.15.3"
+      - "A failed update never blocks publishing (warning, retried by the next publisher or subscriber)"
+      - "Verified against a real NATS server matching staging (2.15.3): a stream created like staging's gains max_age 7 days with all other config unchanged; applying max_age deletes older messages"
+      - "Unit tests; driver comment, NATS architecture doc, environment-variables reference, topic catalog, guide and README updated; validate_deliverable.sh passes"
+    evidence:
+      - "Commit 405673ba: ensureStream() creates BITBRAT with max_age 7 days and corrects a different max_age on an existing stream; NATS_STREAM_MAX_AGE_SECONDS (120 s to 365 days, invalid -> 7 days + warning); TTL update also writes max_age; failed max_age update retried once"
+      - "Unit: nats-driver-stream-retention.test.ts 21/21 (incl. both read-modify-write races, mutation-checked, and architecture.yaml parity); nats-driver-message-ttl.test.ts 15/15"
+      - "Real NATS 2.15.3 (--expect ttl): 13/13 PASS (only max_age, allow_msg_ttl, _nats.req.level changed; 5 rounds x 8 concurrent processes end at 7 days with TTL on; applying max_age deletes older messages); real NATS 2.10.29 (--expect fallback): 10/10 PASS"
+      - "validate_deliverable.sh with NATS_VERIFY_URL: Passed 56, Failed 0, Warnings 0 (an earlier run's single failure was the unrelated performance.test.ts timing flake; passed 5/5 standalone)"
+      - "Docs: NATS technical architecture 1.1, environment-variables reference, topic catalog retention line, tool-orchestrator guide, sprint README, architecture.yaml comment; staging impact measured read-only (REQ-021)"
+    updated_at: 2026-12-03T04:46:21Z
+    history:
+      - at: 2026-12-03T04:34:33Z
+        from: null
+        to: todo
+        reason: "Human directed a 7-day retention limit across the board (scope amendment)"
+        turn_id: REQ-020
+      - at: 2026-12-03T04:34:33Z
+        from: todo
+        to: in-progress
+        reason: "Starting stream max_age; BL-016 blocked on plan confirmation and depends on BL-019"
+        turn_id: REQ-020
+      - at: 2026-12-03T04:46:21Z
+        from: in-progress
+        to: done
+        reason: "Implemented (405673ba); unit tests, real-server checks on NATS 2.15.3 and 2.10, and full validation pass"
+        turn_id: REQ-021
+
+  - id: BL-020
+    title: tool-orchestrator MCP tools receive their arguments
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [request-log REQ-024 findings, REQ-025; Execution Plan §5 row 19]
+    dependencies: [BL-012]
+    blocked_reason: null
+    acceptance:
+      - "Own tools (registered with their Zod schema) get the validated arguments and the _meta context: the callback follows the SDK's (args, ctx) convention"
+      - "Aggregated registry tools receive their arguments: registered with a permissive JSON Schema through the SDK's fromJsonSchema(), so the SDK passes (args, ctx); validation stays with the source Bit; the advertised schema is unchanged"
+      - "Every getMcpServer path that registers tools is covered (SSE /mcp and the namespace endpoints)"
+      - "Tests through the real MCP SDK (in-memory transport) fail on the old code and pass on the new"
+      - "Staging after redeploy: tool.metrics with toolId returns mode tool; a chat-triggered aggregated tool call logs non-empty toolArgsKeys and succeeds"
+    evidence:
+      - "Commit 2dcff5b9: registry tools (SSE /mcp and namespace endpoints) register with fromJsonSchema({type: object, properties: {}}) so the SDK passes (args, ctx); own tools and executeToolById read (args, ctx)"
+      - "mcp-own-tool-arguments.test.ts: 6 tests via the real MCP SDK (in-memory transport), 4 fail on the old code; tool-orchestrator suites 44 passed (533 tests); ESLint and build clean"
+      - "Redeploy 14:35-14:39Z, 19 succeeded; 18 Bits active, 0 degraded, stream unchanged"
+      - "Staging: tool.metrics toolId returns mode tool (daily 2026-12-03: 50 executions, errorRate 0.2) and ranking args are honoured; direct MCP call to utility.counter.list logs toolArgsKeys [scopeType] and [scopeType, includeExpired], invalid scopeType rejected by utility, valid one succeeds"
+      - "Deviation: the chat-triggered call (67465f34) succeeded but carried no arguments, because llm-bot shows the model no tool parameters (schema lookup misses every registry id; new finding in REQ-026, outside BL-020)"
+    updated_at: 2026-12-03T14:43:19Z
+    history:
+      - at: 2026-12-03T14:32:22Z
+        from: null
+        to: todo
+        reason: "Human directed the fix and redeploy for the REQ-024 finding (scope amendment)"
+        turn_id: REQ-025
+      - at: 2026-12-03T14:32:22Z
+        from: todo
+        to: in-progress
+        reason: "Starting the MCP argument fix; BL-016 blocked on it"
+        turn_id: REQ-025
+      - at: 2026-12-03T14:43:19Z
+        from: in-progress
+        to: done
+        reason: "Implemented (2dcff5b9), redeployed and verified on staging; chat acceptance line deviated (REQ-026 finding)"
+        turn_id: REQ-026
+
+  - id: BL-021
+    title: The LLM sees each tool's parameters
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "2-4"
+    plan_ref: [request-log REQ-026 finding, REQ-027; Execution Plan §5 row 20]
+    dependencies: [BL-020]
+    blocked_reason: null
+    acceptance:
+      - "llm-bot gives the LLM each tool's real JSON Schema for tools served by tool-orchestrator (no tool shown without parameters when its registry row has them)"
+      - "Every schema the LLM would receive is checked before deploying (structure and provider-relevant constructs); tools whose schema cannot be used fall back safely"
+      - "Tests cover the mapping and the fallback; they fail on the old code"
+      - "Staging after redeploy: llm-bot requests succeed, and a chat-triggered tool call carries its arguments (non-empty toolArgsKeys) and succeeds; rollback ready if llm-bot fails"
+    evidence:
+      - "Commit c6022872: registry tools advertise their stored schema in tools/list (registryToolInputSchema: unwrap { jsonSchema }, drop $schema, empty fallback, pass-through validate); llm-bot unchanged"
+      - "Pre-deploy check of all 259 staging schemas: 0 fallbacks, object roots, no $ref/type lists/root combinators/arrays without items; non-strict OpenAI tools; about 42 KB"
+      - "Tests: registry-tool-schema.test.ts 15/15; 2 real-SDK tests (stored schema in tools/list fails on the BL-020 code); related suites 47 passed (575 tests)"
+      - "Deploy 3 (17:11-17:16Z, 19 succeeded): chat cb40bf3d -> toolArgsKeys [scopeType, scopeValue, includeExpired], tool success, reply OK; OpenAI accepted all 293 schemas"
+      - "Cost: same request 11,117 -> 17,182 tokens (+55 %, prompt_logs.usage); recorded as a follow-up"
+    updated_at: 2026-12-03T17:18:36Z
+    history:
+      - at: 2026-12-03T17:06:58Z
+        from: null
+        to: todo
+        reason: "Human directed the fix for the REQ-026 finding (scope amendment)"
+        turn_id: REQ-027
+      - at: 2026-12-03T17:06:58Z
+        from: todo
+        to: in-progress
+        reason: "Starting; BL-016 blocked on it"
+        turn_id: REQ-027
+      - at: 2026-12-03T17:18:36Z
+        from: in-progress
+        to: done
+        reason: "Implemented (c6022872), deployed and verified on staging: the LLM sends tool arguments"
+        turn_id: REQ-028

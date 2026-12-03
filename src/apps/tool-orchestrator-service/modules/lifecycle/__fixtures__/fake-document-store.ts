@@ -6,10 +6,37 @@
  * - query '==' supports dot-separated nested paths and compares as text (Postgres `->>` / `#>>`)
  * - query 'array-overlap' (used by ToolRegistry namespace counting)
  * - query results include `id`
+ * Sprint 71 additions (heartbeat monitor, metrics):
+ * - '!=' and 'in' compare as text; a missing field never matches (SQL NULL semantics)
+ * - '<' '<=' '>' '>=' compare as timestamps when the filter value is an ISO date string, else as numbers
+ * - orderBy compares the field's TEXT form (Postgres `ORDER BY data->>'f'`): chronological for ISO
+ *   timestamps but NOT numeric for numbers; missing values sort last ASC / first DESC
+ * - limit/offset apply only when truthy (Postgres builds `if (options.limit)`: limit 0 means no limit)
  */
 import type { BatchOperation, IDocumentStore, QueryOptions } from '../../../../../common/persistence/interfaces';
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+/** Same pattern PostgresDocumentStore.isDateString uses to decide on a ::timestamp comparison. */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d{3})?Z?)?$/;
+const getPath = (doc: any, field: string) => field.split('.').reduce((o: any, k) => (o == null ? undefined : o[k]), doc);
+/** Text form of a JSONB value as `->>` returns it (objects/arrays serialize; null/undefined stay missing). */
+const asText = (v: unknown): string | undefined =>
+  v === undefined || v === null ? undefined : typeof v === 'object' ? JSON.stringify(v) : String(v);
+
+function compare(op: string, v: unknown, value: unknown): boolean {
+  const text = asText(v);
+  if (text === undefined) return false;
+  if (typeof value === 'string' && ISO_DATE.test(value)) {
+    const a = Date.parse(text);
+    const b = Date.parse(value);
+    if (Number.isNaN(a)) return false;
+    return op === '<' ? a < b : op === '<=' ? a <= b : op === '>' ? a > b : a >= b;
+  }
+  const a = Number(text);
+  const b = Number(value);
+  if (Number.isNaN(a)) return false;
+  return op === '<' ? a < b : op === '<=' ? a <= b : op === '>' ? a > b : a >= b;
+}
 
 export class FakeDocumentStore implements IDocumentStore {
   readonly collections = new Map<string, Map<string, any>>();
@@ -45,18 +72,43 @@ export class FakeDocumentStore implements IDocumentStore {
 
   async query<T = any>(collection: string, options: QueryOptions): Promise<T[]> {
     const filters = options.filters ?? [];
-    return [...this.col(collection).entries()]
+    let rows = [...this.col(collection).entries()]
       .filter(([, doc]) =>
         filters.every((f) => {
-          const v = f.field.split('.').reduce((o: any, k) => (o == null ? undefined : o[k]), doc);
-          if (f.operator === 'array-overlap') {
-            return Array.isArray(v) && Array.isArray(f.value) && f.value.some((x: unknown) => v.includes(x));
+          const v = getPath(doc, f.field);
+          switch (f.operator) {
+            case 'array-overlap':
+              return Array.isArray(v) && Array.isArray(f.value) && f.value.some((x: unknown) => v.includes(x));
+            case '==':
+              return asText(v) !== undefined && asText(v) === String(f.value);
+            case '!=':
+              return asText(v) !== undefined && asText(v) !== String(f.value);
+            case 'in':
+              return asText(v) !== undefined && Array.isArray(f.value) && f.value.map(String).includes(asText(v)!);
+            case '<': case '<=': case '>': case '>=':
+              return compare(f.operator, v, f.value);
+            default:
+              throw new Error(`FakeDocumentStore: unsupported operator ${f.operator}`);
           }
-          if (f.operator !== '==') throw new Error(`FakeDocumentStore: unsupported operator ${f.operator}`);
-          return v !== undefined && v !== null && String(v) === String(f.value);
         })
       )
-      .map(([id, doc]) => ({ ...clone(doc), id }) as T);
+      .map(([id, doc]) => ({ ...clone(doc), id }) as any);
+
+    const order = options.orderBy as { field: string; direction: 'asc' | 'desc' } | undefined;
+    if (order && 'field' in order) {
+      const dir = order.direction === 'desc' ? -1 : 1;
+      rows = rows.sort((a, b) => {
+        const x = asText(getPath(a, order.field));
+        const y = asText(getPath(b, order.field));
+        if (x === y) return 0;
+        if (x === undefined) return dir === 1 ? 1 : -1;  // NULLS LAST asc, FIRST desc
+        if (y === undefined) return dir === 1 ? -1 : 1;
+        return (x < y ? -1 : 1) * dir;
+      });
+    }
+    if (options.offset) rows = rows.slice(options.offset);
+    if (options.limit) rows = rows.slice(0, options.limit);
+    return rows as T[];
   }
 
   async getAll<T = any>(collection: string): Promise<T[]> {

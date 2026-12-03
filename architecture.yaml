@@ -4,7 +4,7 @@ description: >-
   Node/TypeScript, Twurple, Firestore, OpenAI. Deployed on Cloud Run.
 project:
   name: BitBrat Platform
-  version: 0.52.0
+  version: 0.53.0
   status: experimental
   description: >
     A cloud-native microservices suite that listens to Twitch, Kick and other events and provides tools to react to
@@ -214,6 +214,8 @@ infrastructure:
         jetstream: true
         persistence: true
         maxPayload: 10485760
+        # Sprint 71 (BL-019): applied as the BITBRAT stream max_age by src/services/message-bus/nats-driver.ts
+        # (DEFAULT_STREAM_MAX_AGE_SECONDS; a unit test keeps the two equal). Override: NATS_STREAM_MAX_AGE_SECONDS.
         retention: 604800
       healthCheck:
         test:
@@ -471,6 +473,36 @@ messaging:
       consumers:
         - tool-orchestrator
       schema: documentation/schemas/bit-lifecycle-event.v1.json
+    # Sprint 71: periodic Bit liveness (BIT_HEARTBEAT_INTERVAL_MS, default 30s). Producers gated by
+    # bit.lifecycle.events.enabled; recorded by tool-orchestrator under tool.lifecycle.discovery.enabled.
+    internal.bit.heartbeat.v1:
+      producers:
+        - any-service
+      consumers:
+        - tool-orchestrator
+      schema: documentation/schemas/bit-lifecycle-event.v1.json
+    # Sprint 71: tool lifecycle events, published by tool-orchestrator after each registry write.
+    # Plain JSON, not Envelope v1. Gated by tool.lifecycle.events.enabled. No platform consumer yet.
+    internal.tool.registered.v1:
+      producers:
+        - tool-orchestrator
+      consumers: []
+      schema: documentation/schemas/tool-lifecycle-event.v1.json
+    internal.tool.updated.v1:
+      producers:
+        - tool-orchestrator
+      consumers: []
+      schema: documentation/schemas/tool-lifecycle-event.v1.json
+    internal.tool.deprecated.v1:
+      producers:
+        - tool-orchestrator
+      consumers: []
+      schema: documentation/schemas/tool-lifecycle-event.v1.json
+    internal.tool.removed.v1:
+      producers:
+        - tool-orchestrator
+      consumers: []
+      schema: documentation/schemas/tool-lifecycle-event.v1.json
 conventions:
   intent: >
     Configuration follows hierarchical resolution (env var > .secure/.env > yaml > defaults) with strict separation
@@ -1102,6 +1134,11 @@ services:
       # Sprint 70: ENABLE_LIFECYCLE_TOOL_DISCOVERY (manifest tool.lifecycle.discovery.enabled, default false) is an
       # optional flag delivered via env/<context>/tool-orchestrator.yaml or global.yaml; intentionally not listed here
       # because listed keys are required.
+      # Sprint 71: ENABLE_TOOL_HEARTBEAT_MONITOR, ENABLE_TOOL_STATUS_ENFORCEMENT, ENABLE_TOOL_LIFECYCLE_EVENTS and
+      # ENABLE_TOOL_EXECUTION_METRICS (manifest tool.*.enabled, all default false) are delivered the same way, as are
+      # the optional numeric settings BIT_HEARTBEAT_TIMEOUT_MS, HEARTBEAT_CHECK_INTERVAL_MS,
+      # TOOL_METRICS_AGGREGATE_INTERVAL_MS and TOOL_METRICS_RETENTION_DAYS (code defaults in
+      # src/common/tool-lifecycle-config.ts). Every Bit also reads the optional BIT_HEARTBEAT_INTERVAL_MS.
 executionContexts:
   local:
     description: Local Docker development environment

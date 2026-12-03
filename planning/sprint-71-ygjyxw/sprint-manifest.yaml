@@ -1,0 +1,19 @@
+id: sprint-71-ygjyxw
+title: "Sprint 71: Tool Lifecycle Reliability - Heartbeat & Graceful Degradation"
+goal: "Make the event-driven tool lifecycle (Sprint 70 foundation) resilient to
+  failures: Bits publish periodic bit.heartbeat.v1 events, tool-orchestrator
+  detects stale tools and marks them degraded, tool execution enforces status
+  checks (active/degraded/deprecated/inactive/removed) with graceful errors,
+  tool lifecycle events (tool.registered/updated/deprecated/removed.v1) are
+  published for every state transition, and tool execution metrics
+  (success/failure, latency, error categories, current and historic error rates)
+  are tracked for future LLM-driven tool selection. All behavior feature-flagged
+  and validated end-to-end."
+owner: christophernavta
+createdAt: 2026-12-02T16:29:26.433Z
+status: complete
+links:
+  branch: feature/sprint-71-ygjyxw-sprint-71-tool-lifecycle-relia
+notes: Sprint initialized via MCP start-sprint tool
+completedAt: 2026-12-03T17:34:28.291Z
+completionMode: normal

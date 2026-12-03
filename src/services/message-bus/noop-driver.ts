@@ -5,12 +5,12 @@
  * - Provide a zero-I/O implementation for tests/CI so no network connections are attempted.
  * - Conforms to MessagePublisher/MessageSubscriber interfaces.
  */
-import type { AttributeMap, MessageHandler, MessagePublisher, MessageSubscriber, UnsubscribeFn } from './index';
+import type { AttributeMap, MessageHandler, MessagePublisher, MessageSubscriber, PublishOptions, UnsubscribeFn } from './index';
 import { logger } from '../../common/logging';
 
 export class NoopPublisher implements MessagePublisher {
   constructor(public subject: string) {}
-  async publishJson(_data: unknown, _attributes: AttributeMap = {}): Promise<string | null> {
+  async publishJson(_data: unknown, _attributes: AttributeMap = {}, _options?: PublishOptions): Promise<string | null> {
     logger.debug('message_publisher.noop.publish', { driver: 'noop', subject: this.subject });
     return null;
   }

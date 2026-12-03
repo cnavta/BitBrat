@@ -366,14 +366,14 @@ describe('ToolGateway', () => {
       expect(availableTools).toEqual([]);
     });
 
-    it('should only include active tools', async () => {
+    it('should only include executable (active and degraded) tools', async () => {
       mockModelRegistry.getModel.mockResolvedValue(createModel());
       mockToolRegistry.queryTools.mockResolvedValue([]);
 
       await toolGateway.listAvailableTools('test-user', 'gpt-4', ['user']);
 
       expect(mockToolRegistry.queryTools).toHaveBeenCalledWith({
-        status: ['active'],
+        status: ['active', 'degraded'],
       });
     });
   });

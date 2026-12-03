@@ -112,7 +112,7 @@ describe('tool-orchestrator Bit lifecycle (Sprint 70)', () => {
 });
 
 describe('tool-orchestrator lifecycle subscriptions (BL-005/BL-006 wiring)', () => {
-  const { INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1 } = require('../../../types/events');
+  const { INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, INTERNAL_BIT_HEARTBEAT_V1 } = require('../../../types/events');
   const savedServiceName = process.env.SERVICE_NAME;
   let server: ToolOrchestratorServer;
   let s: any;
@@ -128,6 +128,7 @@ describe('tool-orchestrator lifecycle subscriptions (BL-005/BL-006 wiring)', () 
     s.bitLifecycle = {
       handleStarted: jest.fn().mockResolvedValue('registered'),
       handleStopped: jest.fn().mockResolvedValue('stopped'),
+      handleHeartbeat: jest.fn().mockResolvedValue('recorded'),
     };
   });
 
@@ -181,7 +182,31 @@ describe('tool-orchestrator lifecycle subscriptions (BL-005/BL-006 wiring)', () 
       { destination: INTERNAL_BIT_STOPPED_V1, queue: 'tool-orchestrator', ack: 'explicit' },
       expect.any(Function)
     );
-    expect([...handlers.keys()].sort()).toEqual([INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1].sort());
+    expect([...handlers.keys()].sort()).toEqual([INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, INTERNAL_BIT_HEARTBEAT_V1].sort());
+  });
+
+  it('Sprint 71: subscribes to internal.bit.heartbeat.v1 under the discovery flag (not the monitor flag)', async () => {
+    features.setOverride(FF_TOOL_LIFECYCLE_DISCOVERY, 'true');
+    await s.subscribeBitLifecycle();
+    expect(s.onMessage).toHaveBeenCalledWith(
+      { destination: INTERNAL_BIT_HEARTBEAT_V1, queue: 'tool-orchestrator', ack: 'explicit' },
+      expect.any(Function)
+    );
+  });
+
+  it('Sprint 71: heartbeat delegates to the coordinator and acks; fail-open on error', async () => {
+    features.setOverride(FF_TOOL_LIFECYCLE_DISCOVERY, 'true');
+    await s.subscribeBitLifecycle();
+    const ctx = { ack: jest.fn().mockResolvedValue(undefined), nack: jest.fn() };
+    await handlers.get(INTERNAL_BIT_HEARTBEAT_V1)!({ bitName: 'utility' }, {}, ctx);
+    expect(s.bitLifecycle.handleHeartbeat).toHaveBeenCalledWith({ bitName: 'utility' });
+
+    s.bitLifecycle.handleHeartbeat.mockRejectedValue(new Error('db down'));
+    const error = jest.spyOn(s.getLogger(), 'error');
+    await handlers.get(INTERNAL_BIT_HEARTBEAT_V1)!({ bitName: 'utility', instanceId: 'i1' }, {}, ctx);
+    expect(error).toHaveBeenCalledWith('bit_lifecycle.heartbeat_handler_failed', expect.objectContaining({ error: 'db down' }));
+    expect(ctx.ack).toHaveBeenCalledTimes(2);
+    expect(ctx.nack).not.toHaveBeenCalled();
   });
 
   it('stopped: delegates to the coordinator and acks; fail-open on error', async () => {
@@ -197,6 +222,48 @@ describe('tool-orchestrator lifecycle subscriptions (BL-005/BL-006 wiring)', () 
     expect(error).toHaveBeenCalledWith('bit_lifecycle.stopped_handler_failed', expect.objectContaining({ error: 'db down' }));
     expect(ctx.ack).toHaveBeenCalledTimes(2);
     expect(ctx.nack).not.toHaveBeenCalled();
+  });
+});
+
+describe('tool-orchestrator heartbeat monitor wiring (Sprint 71, BL-007)', () => {
+  const { FF_TOOL_HEARTBEAT_MONITOR } = require('../../../common/feature-flags');
+  let server: ToolOrchestratorServer;
+  let s: any;
+  const store = { query: jest.fn().mockResolvedValue([]) };
+
+  beforeEach(() => {
+    features.reset();
+    server = new ToolOrchestratorServer();
+    s = server as any;
+    s.bitLifecycle = { degradeIfSilent: jest.fn() };
+  });
+
+  afterEach(async () => {
+    await server.close('test');
+    features.reset();
+  });
+
+  it('does not start when tool.heartbeat.monitor.enabled is off (default)', () => {
+    expect(s.startHeartbeatMonitor(store)).toBe(false);
+    expect(s.heartbeatMonitor).toBeUndefined();
+  });
+
+  it('starts when the flag is on, and close() stops it', async () => {
+    features.setOverride(FF_TOOL_HEARTBEAT_MONITOR, 'true');
+    expect(s.startHeartbeatMonitor(store)).toBe(true);
+    expect(s.heartbeatMonitor.isRunning()).toBe(true);
+    await server.close('test');
+    expect(s.heartbeatMonitor.isRunning()).toBe(false);
+  });
+
+  it('close() clears the 60 s registry cache refresh interval', async () => {
+    const timer = setInterval(() => undefined, 60_000);
+    s.cacheRefreshInterval = timer;
+    const clear = jest.spyOn(global, 'clearInterval');
+    await server.close('test');
+    expect(clear).toHaveBeenCalledWith(timer);
+    expect(s.cacheRefreshInterval).toBeUndefined();
+    clear.mockRestore();
   });
 });
 
@@ -230,6 +297,88 @@ describe('tool-orchestrator registry adapter (BL-006, D5)', () => {
     await expect(disconnectWith(s.createToolRegistryAdapter())).resolves.toBeUndefined();
     expect(s.toolRegistry.deleteTool).not.toHaveBeenCalled();
     expect(s.toolRegistry.updateTool).not.toHaveBeenCalled();
+  });
+
+  describe('Sprint 71 (BL-009): internal.tool.registered.v1 only for new rows', () => {
+    const bitTool = { id: 'mcp:get_current_time', displayName: 'get_current_time', description: 'd', originServer: 'utility', inputSchema: { type: 'object' } };
+
+    beforeEach(() => {
+      s.toolEvents = { publishRegistered: jest.fn().mockResolvedValue(true) };
+      s.toolRegistry = { getTool: jest.fn(), registerTool: jest.fn().mockResolvedValue(undefined), updateTool: jest.fn().mockResolvedValue(undefined) };
+    });
+
+    it('publishes registered after a new row is written', async () => {
+      s.toolRegistry.getTool.mockResolvedValue(null);
+      await s.createToolRegistryAdapter().registerTool(bitTool);
+      expect(s.toolRegistry.registerTool).toHaveBeenCalledTimes(1);
+      expect(s.toolEvents.publishRegistered).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'mcp:get_current_time', sourceMetadata: { mcpServer: { name: 'utility', version: undefined } } }),
+        { trigger: 'discovery' },
+      );
+    });
+
+    it('does not publish on re-discovery of an existing tool', async () => {
+      s.toolRegistry.getTool.mockResolvedValue({ id: 'mcp:get_current_time' });
+      await s.createToolRegistryAdapter().registerTool(bitTool);
+      expect(s.toolRegistry.updateTool).toHaveBeenCalled();
+      expect(s.toolEvents.publishRegistered).not.toHaveBeenCalled();
+    });
+
+    it('does not publish when the write fails', async () => {
+      s.toolRegistry.getTool.mockResolvedValue(null);
+      s.toolRegistry.registerTool.mockRejectedValue(new Error('db down'));
+      await expect(s.createToolRegistryAdapter().registerTool(bitTool)).rejects.toThrow('db down');
+      expect(s.toolEvents.publishRegistered).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('tool-orchestrator tool event wiring (Sprint 71, BL-009)', () => {
+  let server: ToolOrchestratorServer;
+  let s: any;
+
+  beforeEach(() => {
+    server = new ToolOrchestratorServer();
+    s = server as any;
+    s.toolGateway = { invalidateTools: jest.fn() };
+    s.toolEvents = { publishTransitionBatch: jest.fn().mockResolvedValue(2), publishRemoved: jest.fn().mockResolvedValue(true) };
+  });
+  afterEach(async () => { await server.close('test'); });
+
+  it('transitions invalidate the cache and publish the batch', async () => {
+    const batch = { bitName: 'utility', instanceId: 'i1', trigger: 'bit.stopped', correlationId: 'c', to: 'deprecated', at: 't', tools: [{ id: 'mcp:a', from: 'active' }] };
+    await s.handleToolTransitions(batch);
+    expect(s.toolGateway.invalidateTools).toHaveBeenCalledWith(['mcp:a']);
+    expect(s.toolEvents.publishTransitionBatch).toHaveBeenCalledWith(batch);
+  });
+
+  it('removals invalidate the cache and publish removed', async () => {
+    const ctx = { reason: 'r', removedBy: 'admin', trigger: 'admin' };
+    await s.handleToolRemoved({ id: 'grockle' }, ctx);
+    expect(s.toolGateway.invalidateTools).toHaveBeenCalledWith(['grockle']);
+    expect(s.toolEvents.publishRemoved).toHaveBeenCalledWith({ id: 'grockle' }, ctx);
+  });
+
+  it('the real publisher sends on the bus prefix + topic with source/type attributes', async () => {
+    const messageBus = require('../../../services/message-bus');
+    const original = messageBus.createMessagePublisher;
+    const publishJson = jest.fn().mockResolvedValue('id');
+    messageBus.createMessagePublisher = jest.fn(() => ({ publishJson }));
+    const { FF_TOOL_LIFECYCLE_EVENTS } = require('../../../common/feature-flags');
+    features.setOverride(FF_TOOL_LIFECYCLE_EVENTS, 'true');
+    try {
+      const publisher = s.createToolEventPublisher();
+      await publisher.publishRemoved({ id: 'grockle' }, { reason: 'r', removedBy: 'admin', trigger: 'admin' });
+      const prefix = s.getConfig().busPrefix || '';
+      expect(messageBus.createMessagePublisher).toHaveBeenCalledWith(`${prefix}internal.tool.removed.v1`);
+      expect(publishJson).toHaveBeenCalledWith(
+        expect.objectContaining({ eventType: 'removed', toolId: 'grockle', removedBy: 'admin' }),
+        { source: s.serviceName, type: 'internal.tool.removed.v1' },
+      );
+    } finally {
+      messageBus.createMessagePublisher = original;
+      features.reset();
+    }
   });
 });
 

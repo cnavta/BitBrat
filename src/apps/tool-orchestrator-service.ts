@@ -1,4 +1,5 @@
 import { Bit } from '../common/base-server';
+import { registryToolInputSchema } from './tool-orchestrator-service/modules/registry/registry-tool-schema';
 import { ToolRegistry } from './tool-orchestrator-service/modules/registry/tool-registry';
 import { ModelRegistry } from './tool-orchestrator-service/modules/models/model-registry';
 import { ToolObserver } from './tool-orchestrator-service/modules/observer/tool-observer';
@@ -13,9 +14,29 @@ import { CompositionExecutor } from '../common/composition/executor';
 import { PostgresCompositionStore } from '../common/composition/postgres-composition-store';
 import { z } from 'zod';
 // Sprint 65: MCP server automatic registration
-import { INTERNAL_MCP_REGISTRATION_V1, INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, InternalEventV2 } from '../types/events';
-import { features, FF_TOOL_LIFECYCLE_DISCOVERY } from '../common/feature-flags';
-import { BitLifecycleCoordinator, LIFECYCLE_DEPRECATED_BY } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
+import { INTERNAL_MCP_REGISTRATION_V1, INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, INTERNAL_BIT_HEARTBEAT_V1, InternalEventV2 } from '../types/events';
+import { features, FF_TOOL_LIFECYCLE_DISCOVERY, FF_TOOL_HEARTBEAT_MONITOR, FF_TOOL_LIFECYCLE_EVENTS, FF_TOOL_EXECUTION_METRICS } from '../common/feature-flags';
+import { ToolMetricsTracker } from './tool-orchestrator-service/modules/metrics/tool-metrics-tracker';
+import {
+  selectTopTools,
+  summarizeAggregate,
+  TOP_TOOLS_DEFAULTS,
+  TOP_TOOLS_MAX_LIMIT,
+} from './tool-orchestrator-service/modules/metrics/metrics-query';
+import { createMessagePublisher } from '../services/message-bus';
+import { ToolEventPublisher } from './tool-orchestrator-service/modules/registry/tool-event-publisher';
+import {
+  BIT_HEARTBEAT_TIMEOUT_MS,
+  HEARTBEAT_CHECK_INTERVAL_MS,
+  TOOL_METRICS_AGGREGATE_INTERVAL_MS,
+  TOOL_METRICS_RETENTION_DAYS,
+  readNumericSetting,
+} from '../common/tool-lifecycle-config';
+import { HeartbeatMonitor } from './tool-orchestrator-service/modules/lifecycle/heartbeat-monitor';
+import type { IDocumentStore } from '../common/persistence/interfaces';
+import { BitLifecycleCoordinator, type ToolTransitionBatch } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
+import { isToolUnavailableError } from './tool-orchestrator-service/modules/gateway/tool-unavailable-error';
+import { isServableTool } from './tool-orchestrator-service/modules/lifecycle/tool-status-policy';
 import { RegistryWatcher } from '../common/mcp/registry-watcher';
 import {
   createMcpServerStore,
@@ -98,6 +119,8 @@ type CompositionListToolsArgs = z.infer<typeof CompositionListToolsSchema>;
  *
  * Sprint 57: Foundation - tool-orchestrator with Persistent Registries
  */
+
+
 export class ToolOrchestratorServer extends Bit {
   private toolRegistry?: ToolRegistry;
   private modelRegistry?: ModelRegistry;
@@ -120,6 +143,14 @@ export class ToolOrchestratorServer extends Bit {
 
   // Sprint 70: Bit lifecycle-driven discovery (runs alongside internal.mcp.registration.v1)
   private bitLifecycle?: BitLifecycleCoordinator;
+  // Sprint 71 (BL-007): degrades Bits that stop heartbeating (tool.heartbeat.monitor.enabled)
+  private heartbeatMonitor?: HeartbeatMonitor;
+  // Sprint 71 (BL-009): internal.tool.*.v1 events (tool.lifecycle.events.enabled, checked per publish)
+  private toolEvents?: ToolEventPublisher;
+  // Sprint 71 (BL-010/011): per-execution metrics (tool.execution.metrics.enabled, checked per execution)
+  private metricsTracker?: ToolMetricsTracker;
+  // 60 s registry cache refresh; stored so close() can clear it (was leaked before Sprint 71)
+  private cacheRefreshInterval?: NodeJS.Timeout;
 
   constructor() {
     super({ mcpExposure: 'platform-only' });
@@ -147,6 +178,11 @@ export class ToolOrchestratorServer extends Bit {
 
       // Initialize ToolRegistry module
       this.toolRegistry = new ToolRegistry(store, this.getLogger() as any);
+
+      // Sprint 71 (BL-009): tool lifecycle events. Constructed unconditionally; the flag is checked on
+      // every publish, so `bit.flags.set` can turn events on or off at runtime.
+      this.toolEvents = this.createToolEventPublisher();
+      this.toolRegistry.setRemovalObserver((removed, ctx) => this.handleToolRemoved(removed, ctx));
       this.getLogger().info('tool_orchestrator.tool_registry_initialized');
 
       // Initialize ModelRegistry module
@@ -258,6 +294,13 @@ export class ToolOrchestratorServer extends Bit {
       );
       this.getLogger().info('tool_orchestrator.tool_gateway_initialized');
 
+      // Sprint 71 (BL-011): execution metrics. The gateway checks the flag on every execution; the
+      // background aggregation/retention timers start only when the flag is on at startup (they need
+      // migration 035). Turned on at runtime, rows are recorded and aggregates computed on read.
+      this.metricsTracker = this.createMetricsTracker(store);
+      this.toolGateway.setMetricsRecorder(this.metricsTracker);
+      if (features.enabled(FF_TOOL_EXECUTION_METRICS)) this.metricsTracker.start();
+
       // Initialize ToolObserver module (Sprint 59)
       const lokiUrl = process.env.LOKI_URL || 'http://localhost:3100';
       const lokiTimeoutMs = parseInt(process.env.LOKI_TIMEOUT_MS || '10000', 10);
@@ -330,9 +373,12 @@ export class ToolOrchestratorServer extends Bit {
         mcpServerStore: this.mcpServerStore,
         logger: this.getLogger() as any,
         isSelf: (name, path, ctx) => this.isSelfImport(name, path, ctx),
+        selfName: this.serviceName,
         reloadTools: () => this.loadToolsFromRegistry(),
+        onToolTransitions: (batch) => this.handleToolTransitions(batch),
       });
-      await this.subscribeBitLifecycle();
+      const lifecycleSubscribed = await this.subscribeBitLifecycle();
+      if (lifecycleSubscribed) this.startHeartbeatMonitor(store);
 
       // Register MCP tools
       this.registerMcpTools();
@@ -348,7 +394,7 @@ export class ToolOrchestratorServer extends Bit {
 
       // Sprint 62: Task 3.1 - Periodic cache refresh (every 60 seconds)
       // Keeps tool registry changes synchronized without requiring service restart
-      setInterval(async () => {
+      this.cacheRefreshInterval = setInterval(async () => {
         try {
           await this.loadToolsFromRegistry();
         } catch (err) {
@@ -357,6 +403,7 @@ export class ToolOrchestratorServer extends Bit {
           });
         }
       }, 60000); // 60 seconds
+      this.cacheRefreshInterval.unref?.();
 
       this.getLogger().info('tool_orchestrator.periodic_cache_refresh_enabled', {
         intervalMs: 60000,
@@ -403,6 +450,14 @@ export class ToolOrchestratorServer extends Bit {
     if (this.healthUpdater) {
       this.healthUpdater.stop();
       this.getLogger().info('tool_orchestrator.health_updater_stopped');
+    }
+
+    // Sprint 71: stop timers owned by this service
+    this.heartbeatMonitor?.stop();
+    this.metricsTracker?.stop();
+    if (this.cacheRefreshInterval) {
+      clearInterval(this.cacheRefreshInterval);
+      this.cacheRefreshInterval = undefined;
     }
 
     // Sprint 65: Stop RegistryWatcher
@@ -535,7 +590,8 @@ export class ToolOrchestratorServer extends Bit {
         );
         const isNotFoundError = error.message && error.message.toLowerCase().includes('not found');
 
-        const statusCode = isRbacError ? 403 : isNotFoundError ? 404 : 500;
+        // Sprint 71 (BL-008): status gate refusals (stopped/deprecated/disabled tool) are 503.
+        const statusCode = isToolUnavailableError(error) ? 503 : isRbacError ? 403 : isNotFoundError ? 404 : 500;
 
         // Return error in MCP format
         return res.status(statusCode).json({
@@ -544,6 +600,7 @@ export class ToolOrchestratorServer extends Bit {
             text: JSON.stringify({
               error: error.message || 'Internal server error',
               tool: toolName,
+              ...(isToolUnavailableError(error) && { code: error.code, toolStatus: error.toolStatus }),
             })
           }],
           isError: true
@@ -721,7 +778,7 @@ export class ToolOrchestratorServer extends Bit {
       'List all tools in the registry with optional filtering',
       z.object({
         source: z.array(z.enum(['internal', 'mcp', 'composition'])).optional(),
-        status: z.array(z.enum(['active', 'deprecated', 'disabled'])).optional(),
+        status: z.array(z.enum(['active', 'degraded', 'deprecated', 'disabled'])).optional(),
         category: z.string().optional(),
         tags: z.array(z.string()).optional(),
       }),
@@ -740,6 +797,9 @@ export class ToolOrchestratorServer extends Bit {
         };
       }
     );
+
+    // Sprint 71 (BL-012): tool.metrics - read execution metrics aggregates
+    this.registerToolMetricsTool();
 
     // tool.get - Get single tool metadata
     this.registerTool(
@@ -914,6 +974,8 @@ export class ToolOrchestratorServer extends Bit {
           }
 
           await this.toolRegistry.updateTool(args.toolId, updates);
+          // Sprint 71: the gateway caches tools for 5 minutes; apply the new config on the next call.
+          this.toolGateway?.invalidateTools([args.toolId]);
 
           return {
             content: [{
@@ -1398,20 +1460,11 @@ Returns composition metadata (id, name, version, contentHash).`,
   }
 
   /**
-   * Tools offered to MCP clients (tools/list). Hidden: `disabled` tools, and tools deprecated for
-   * any reason other than their Bit stopping (e.g. the self-import cleanup). They stay in the
-   * registry and in `tool.list`.
-   *
-   * Lifecycle deprecations (`lifecycle.deprecatedBy = bit.stopped`) stay visible: the Bit is
-   * expected back, and clients such as llm-bot only list tools when they connect (no
-   * tools/list_changed is sent). Hiding them left llm-bot with 74 of 278 tools after a staging
-   * deploy, because it connected while other Bits were between stop and restart.
+   * Tools offered to MCP clients (tools/list): active, degraded, and Bit-stopped deprecations.
+   * Rules and rationale: isServableTool (modules/lifecycle/tool-status-policy.ts).
    */
   private servableTools(tools: ToolRegistryDocument[]): ToolRegistryDocument[] {
-    return tools.filter((tool) =>
-      tool.status === 'active' ||
-      (tool.status === 'deprecated' && tool.lifecycle?.deprecatedBy === LIFECYCLE_DEPRECATED_BY)
-    );
+    return tools.filter(isServableTool);
   }
 
   /**
@@ -1667,19 +1720,15 @@ Returns composition metadata (id, name, version, contentHash).`,
 
           server.registerTool(toolName, {
             description: tool.description || `Tool: ${tool.id}`,
-            // inputSchema omitted - MCP SDK v2 requires Zod schemas, PostgreSQL stores JSON Schema
-            // TODO: Convert JSON Schema to Zod, or use schema-less registration
+            // Sprint 71 (BL-020/BL-021): advertises the stored schema so the LLM sees the parameters, and
+            // gives the SDK a schema so it hands over the arguments. Validation stays with the source Bit.
+            inputSchema: registryToolInputSchema(tool.inputSchema) as any,
           }, async (args: any, ctx: any) => {
-            // HOTFIX 7: MCP SDK v2 RUNTIME passes ServerContext as first parameter (args), not second (ctx)!
-            // The diagnostic logs showed: argsKeys: ["sessionId", "mcpReq", "http"], ctxKeys: []
-            // TypeScript signature shows (args, ctx) but runtime passes (ServerContext, undefined)
-            const serverContext = args; // args IS ServerContext at runtime
-
-            // Extract _meta from ServerContext (was incorrectly looking in empty ctx)
+            // With an inputSchema the SDK calls (args, ctx). (HOTFIX 7's (ctx)-only shape is the schema-less
+            // case, in which @modelcontextprotocol/server 2.0.0 passes no arguments at all.)
+            const serverContext = ctx;
             const meta = serverContext?.mcpReq?._meta;
-
-            // Extract tool arguments from MCP request params
-            const toolArgs = serverContext?.mcpReq?.params?.arguments || {};
+            const toolArgs = args ?? {};
 
             // Sprint 65 DEBUG: Log what we're receiving
             logger.debug('mcp_server.tool_call.raw_params', {
@@ -1789,10 +1838,11 @@ Returns composition metadata (id, name, version, contentHash).`,
             description: tool.description,
             inputSchema: tool.schema, // These are Zod schemas - safe to pass
           }, async (args: any, ctx: any) => {
-            // HOTFIX 7: MCP SDK v2 RUNTIME passes ServerContext as first parameter
-            const serverContext = args; // args IS ServerContext at runtime
+            // Sprint 71 (BL-020): with an inputSchema the SDK calls (validatedArgs, ctx). This read the
+            // arguments from the first parameter as if it were the context, so every own tool ran with {}.
+            const serverContext = ctx;
             const meta = serverContext?.mcpReq?._meta;
-            const toolArgs = serverContext?.mcpReq?.params?.arguments || {};
+            const toolArgs = args ?? {};
 
             logger.debug('mcp_server.tool_handler_invoked', { toolName: name, hasMeta: !!meta, hasArgs: Object.keys(toolArgs).length > 0 });
 
@@ -1980,7 +2030,7 @@ Returns composition metadata (id, name, version, contentHash).`,
 
         server.registerTool(toolName, {
           description: tool.description || `Tool: ${tool.id}`,
-          // inputSchema omitted - MCP SDK v2 requires Zod schemas
+          inputSchema: registryToolInputSchema(tool.inputSchema) as any, // Sprint 71 (BL-020/BL-021)
         }, async (args: any, ctx: any) => {
           // Execute tool via tool gateway
           return await this.executeToolById(tool.id, args, ctx);
@@ -2059,9 +2109,10 @@ Returns composition metadata (id, name, version, contentHash).`,
    * Sprint 68: Dynamic MCP Endpoint Routing
    */
   private async executeToolById(toolId: string, args: any, ctx: any): Promise<any> {
-    const serverContext = args; // args IS ServerContext at runtime (MCP SDK v2 quirk)
+    // Sprint 71 (BL-020): tools are registered with registryToolInputSchema(), so the SDK calls (args, ctx).
+    const serverContext = ctx;
     const meta = serverContext?.mcpReq?._meta;
-    const toolArgs = serverContext?.mcpReq?.params?.arguments || {};
+    const toolArgs = args ?? {};
 
     this.getLogger().debug('mcp_server.tool_execution_via_namespace_endpoint', {
       toolId,
@@ -2365,7 +2416,9 @@ Returns composition metadata (id, name, version, contentHash).`,
 
       // Delete from ToolRegistry
       if (this.toolRegistry) {
-        await this.toolRegistry.deleteTool(args.name);
+        await this.toolRegistry.deleteTool(args.name, {
+          trigger: 'admin', removedBy: 'admin', reason: `composition deleted (version ${args.version})`,
+        });
       }
 
       logger.info('composition_admin.delete.success', {
@@ -2658,7 +2711,11 @@ Returns composition metadata (id, name, version, contentHash).`,
           }
 
           // New tool, register it
-          return await this.toolRegistry!.registerTool(registryDoc);
+          await this.toolRegistry!.registerTool(registryDoc);
+          // Sprint 71 (BL-009): internal.tool.registered.v1 for NEW rows only (re-discovery returns above).
+          // Fire-and-forget (the publisher never throws): a stalled bus must not slow bulk discovery.
+          void this.toolEvents?.publishRegistered(registryDoc, { trigger: 'discovery' });
+          return;
         } catch (err) {
           // If duplicate error still occurs (race condition), log and continue
           if (err instanceof Error && err.message.includes('already exists')) {
@@ -2797,10 +2854,142 @@ Returns composition metadata (id, name, version, contentHash).`,
       }
     );
 
+    // Sprint 71 (BL-006): record liveness under the discovery flag, so heartbeat data accumulates even
+    // while the monitor (tool.heartbeat.monitor.enabled) that acts on it is off (D4).
+    await this.onMessage(
+      { destination: INTERNAL_BIT_HEARTBEAT_V1, queue: 'tool-orchestrator', ack: 'explicit' },
+      async (event: unknown, _attrs, ctx) => {
+        try {
+          await this.bitLifecycle?.handleHeartbeat(event);
+        } catch (err) {
+          this.getLogger().error('bit_lifecycle.heartbeat_handler_failed', {
+            bitName: (event as any)?.bitName,
+            instanceId: (event as any)?.instanceId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        } finally {
+          await ctx.ack();
+        }
+      }
+    );
+
     this.getLogger().info('tool_orchestrator.lifecycle_discovery.enabled', {
       flag: FF_TOOL_LIFECYCLE_DISCOVERY,
-      topics: [INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1],
+      topics: [INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, INTERNAL_BIT_HEARTBEAT_V1],
     });
+    return true;
+  }
+
+  /**
+   * Sprint 71: react to a tool status transition written by the lifecycle coordinator or the heartbeat
+   * monitor. Drops the affected tools from the gateway's tool cache so the status gate (BL-008) sees
+   * the new status on the next call instead of after the 5-minute TTL.
+   */
+  private async handleToolTransitions(batch: ToolTransitionBatch): Promise<void> {
+    this.toolGateway?.invalidateTools(batch.tools.map((t) => t.id));
+    // Sprint 71 (BL-009): one internal.tool.updated/deprecated.v1 per tool (fail-open, bounded).
+    await this.toolEvents?.publishTransitionBatch(batch);
+  }
+
+  /** Sprint 71 (BL-009): a registry row was deleted (admin, dedupe, legacy id migration). */
+  private async handleToolRemoved(
+    removed: { id: string; origin?: string },
+    ctx: { reason: string; removedBy: string; trigger: 'admin' | 'dedupe' | 'discovery' },
+  ): Promise<void> {
+    this.toolGateway?.invalidateTools([removed.id]);
+    await this.toolEvents?.publishRemoved(removed, ctx);
+  }
+
+  /**
+   * Sprint 71 (BL-012, D9): `tool.metrics`, a platform-only read tool over tool_metrics_aggregates.
+   * - With toolId: that tool's full aggregate (recomputed first when stale), or `aggregate: null`.
+   * - Without: the top N tools (default 10, max 50) by current errorRate or p95LatencyMs, worst first by
+   *   default, among tools with at least minExecutions (default 10) in the current hour. Only the
+   *   selected tools are refreshed when stale, so a call recomputes at most N aggregates.
+   */
+  private registerToolMetricsTool(): void {
+    this.registerTool(
+      'tool.metrics',
+      'Tool execution metrics: error rates (current hour and 7 daily buckets), latency percentiles and error ' +
+        'breakdown. Pass toolId for one tool, or omit it to rank tools by errorRate or p95LatencyMs.',
+      z.object({
+        toolId: z.string().min(1).optional().describe('Tool ID; omit to rank tools'),
+        sortBy: z.enum(['errorRate', 'p95LatencyMs']).optional().describe('Ranking metric (default errorRate)'),
+        order: z.enum(['desc', 'asc']).optional().describe('desc = worst first (default)'),
+        limit: z.number().int().min(1).max(TOP_TOOLS_MAX_LIMIT).optional().describe('Number of tools (default 10, max 50)'),
+        minExecutions: z.number().int().min(0).optional().describe('Minimum executions in the current hour (default 10)'),
+      }),
+      async (args) => {
+        const tracker = this.metricsTracker;
+        if (!tracker) throw new Error('Tool metrics not initialized');
+        const ok = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }] });
+
+        if (args.toolId) {
+          return ok({ mode: 'tool', toolId: args.toolId, aggregate: await tracker.getAggregate(args.toolId) });
+        }
+
+        const query = {
+          sortBy: args.sortBy ?? TOP_TOOLS_DEFAULTS.sortBy,
+          order: args.order ?? TOP_TOOLS_DEFAULTS.order,
+          limit: args.limit ?? TOP_TOOLS_DEFAULTS.limit,
+          minExecutions: args.minExecutions ?? TOP_TOOLS_DEFAULTS.minExecutions,
+        };
+        const selected = selectTopTools(await tracker.listAggregates(), query);
+        // Refresh the selected tools (stale ones recompute), then rank again on fresh numbers.
+        const refreshed = (await Promise.all(selected.map((a) => tracker.getAggregate(a.toolId))))
+          .filter((a): a is NonNullable<typeof a> => !!a);
+        const tools = selectTopTools(refreshed, query).map(summarizeAggregate);
+        return ok({ mode: 'top', ...query, count: tools.length, tools });
+      },
+      { scopes: ['bit:read'] },
+    );
+  }
+
+  /** Sprint 71 (BL-010/011): metrics tracker with settings from env (validated, code defaults). */
+  private createMetricsTracker(store: IDocumentStore): ToolMetricsTracker {
+    const logger = this.getLogger();
+    return new ToolMetricsTracker({
+      store,
+      logger: logger as any,
+      aggregateIntervalMs: readNumericSetting(TOOL_METRICS_AGGREGATE_INTERVAL_MS, process.env, logger),
+      retentionDays: readNumericSetting(TOOL_METRICS_RETENTION_DAYS, process.env, logger),
+    });
+  }
+
+  /** Sprint 71 (BL-009): ToolEventPublisher over the message bus (same prefix/attrs as lifecycle events). */
+  private createToolEventPublisher(): ToolEventPublisher {
+    const prefix = this.getConfig().busPrefix || '';
+    return new ToolEventPublisher({
+      publish: async (topic, payload) => {
+        await createMessagePublisher(`${prefix}${topic}`).publishJson(payload, { source: this.serviceName, type: topic });
+      },
+      enabled: () => features.enabled(FF_TOOL_LIFECYCLE_EVENTS),
+      logger: this.getLogger() as any,
+      timeoutMs: Number(process.env.BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS) || 3000,
+      actor: this.serviceName,
+    });
+  }
+
+  /**
+   * Sprint 71 (BL-007): start the heartbeat timeout monitor when tool.heartbeat.monitor.enabled
+   * (ENABLE_TOOL_HEARTBEAT_MONITOR) is on. Called only when the lifecycle subscriptions exist: without
+   * the discovery flag no heartbeats are recorded, and every monitored Bit would look silent.
+   * @returns true when the monitor was started.
+   */
+  private startHeartbeatMonitor(store: IDocumentStore): boolean {
+    if (!features.enabled(FF_TOOL_HEARTBEAT_MONITOR) || !this.bitLifecycle) {
+      this.getLogger().info('tool_orchestrator.heartbeat_monitor.disabled', { flag: FF_TOOL_HEARTBEAT_MONITOR });
+      return false;
+    }
+    const logger = this.getLogger();
+    this.heartbeatMonitor = new HeartbeatMonitor({
+      store,
+      coordinator: this.bitLifecycle,
+      logger: logger as any,
+      baseTimeoutMs: readNumericSetting(BIT_HEARTBEAT_TIMEOUT_MS, process.env, logger),
+      checkIntervalMs: readNumericSetting(HEARTBEAT_CHECK_INTERVAL_MS, process.env, logger),
+    });
+    this.heartbeatMonitor.start();
     return true;
   }
 
