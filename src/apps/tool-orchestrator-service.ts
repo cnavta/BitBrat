@@ -6,7 +6,7 @@ import { HealthUpdater } from './tool-orchestrator-service/modules/observer/heal
 import { ToolGateway } from './tool-orchestrator-service/modules/gateway/tool-gateway';
 import { createDocumentStore } from '../common/persistence/factory';
 import { ToolRegistryDocument } from './tool-orchestrator-service/modules/types';
-import { McpServer, ServerContext } from '@modelcontextprotocol/server';
+import { McpServer, ServerContext, fromJsonSchema } from '@modelcontextprotocol/server';
 import { McpClientManager } from '../common/mcp/client-manager';
 import { CompositionRegistry } from '../common/composition/registry';
 import { CompositionExecutor } from '../common/composition/executor';
@@ -118,6 +118,18 @@ type CompositionListToolsArgs = z.infer<typeof CompositionListToolsSchema>;
  *
  * Sprint 57: Foundation - tool-orchestrator with Persistent Registries
  */
+
+/**
+ * Sprint 71 (BL-020): input schema for registry tools (aggregated from other Bits) served over MCP.
+ * @modelcontextprotocol/server 2.0.0 calls a tool registered WITHOUT an inputSchema as `(ctx)` only, and
+ * `ctx` does not carry the arguments, so before this every relayed call reached its tool with `{}` (on
+ * staging, generate_image failed with "prompt ... received undefined"). With a schema the SDK calls
+ * `(args, ctx)`. This one accepts any object and lists the same empty-properties schema as before;
+ * arguments are validated by the tool's source Bit, as before. The registry's JSON Schema is not used here
+ * because a stale or non-standard stored schema would make the SDK reject valid calls.
+ */
+const REGISTRY_TOOL_INPUT_SCHEMA = fromJsonSchema({ type: 'object', properties: {} });
+
 export class ToolOrchestratorServer extends Bit {
   private toolRegistry?: ToolRegistry;
   private modelRegistry?: ModelRegistry;
@@ -1717,19 +1729,15 @@ Returns composition metadata (id, name, version, contentHash).`,
 
           server.registerTool(toolName, {
             description: tool.description || `Tool: ${tool.id}`,
-            // inputSchema omitted - MCP SDK v2 requires Zod schemas, PostgreSQL stores JSON Schema
-            // TODO: Convert JSON Schema to Zod, or use schema-less registration
+            // Sprint 71 (BL-020): a schema is required for the SDK to hand over the arguments; see
+            // REGISTRY_TOOL_INPUT_SCHEMA. Validation stays with the tool's source Bit.
+            inputSchema: REGISTRY_TOOL_INPUT_SCHEMA,
           }, async (args: any, ctx: any) => {
-            // HOTFIX 7: MCP SDK v2 RUNTIME passes ServerContext as first parameter (args), not second (ctx)!
-            // The diagnostic logs showed: argsKeys: ["sessionId", "mcpReq", "http"], ctxKeys: []
-            // TypeScript signature shows (args, ctx) but runtime passes (ServerContext, undefined)
-            const serverContext = args; // args IS ServerContext at runtime
-
-            // Extract _meta from ServerContext (was incorrectly looking in empty ctx)
+            // With an inputSchema the SDK calls (args, ctx). (HOTFIX 7's (ctx)-only shape is the schema-less
+            // case, in which @modelcontextprotocol/server 2.0.0 passes no arguments at all.)
+            const serverContext = ctx;
             const meta = serverContext?.mcpReq?._meta;
-
-            // Extract tool arguments from MCP request params
-            const toolArgs = serverContext?.mcpReq?.params?.arguments || {};
+            const toolArgs = args ?? {};
 
             // Sprint 65 DEBUG: Log what we're receiving
             logger.debug('mcp_server.tool_call.raw_params', {
@@ -1839,10 +1847,11 @@ Returns composition metadata (id, name, version, contentHash).`,
             description: tool.description,
             inputSchema: tool.schema, // These are Zod schemas - safe to pass
           }, async (args: any, ctx: any) => {
-            // HOTFIX 7: MCP SDK v2 RUNTIME passes ServerContext as first parameter
-            const serverContext = args; // args IS ServerContext at runtime
+            // Sprint 71 (BL-020): with an inputSchema the SDK calls (validatedArgs, ctx). This read the
+            // arguments from the first parameter as if it were the context, so every own tool ran with {}.
+            const serverContext = ctx;
             const meta = serverContext?.mcpReq?._meta;
-            const toolArgs = serverContext?.mcpReq?.params?.arguments || {};
+            const toolArgs = args ?? {};
 
             logger.debug('mcp_server.tool_handler_invoked', { toolName: name, hasMeta: !!meta, hasArgs: Object.keys(toolArgs).length > 0 });
 
@@ -2030,7 +2039,7 @@ Returns composition metadata (id, name, version, contentHash).`,
 
         server.registerTool(toolName, {
           description: tool.description || `Tool: ${tool.id}`,
-          // inputSchema omitted - MCP SDK v2 requires Zod schemas
+          inputSchema: REGISTRY_TOOL_INPUT_SCHEMA, // Sprint 71 (BL-020): needed for the SDK to pass arguments
         }, async (args: any, ctx: any) => {
           // Execute tool via tool gateway
           return await this.executeToolById(tool.id, args, ctx);
@@ -2109,9 +2118,10 @@ Returns composition metadata (id, name, version, contentHash).`,
    * Sprint 68: Dynamic MCP Endpoint Routing
    */
   private async executeToolById(toolId: string, args: any, ctx: any): Promise<any> {
-    const serverContext = args; // args IS ServerContext at runtime (MCP SDK v2 quirk)
+    // Sprint 71 (BL-020): tools are registered with REGISTRY_TOOL_INPUT_SCHEMA, so the SDK calls (args, ctx).
+    const serverContext = ctx;
     const meta = serverContext?.mcpReq?._meta;
-    const toolArgs = serverContext?.mcpReq?.params?.arguments || {};
+    const toolArgs = args ?? {};
 
     this.getLogger().debug('mcp_server.tool_execution_via_namespace_endpoint', {
       toolId,
