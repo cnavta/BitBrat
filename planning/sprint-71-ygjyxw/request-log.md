@@ -803,3 +803,4 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 - `complete-sprint` (sprint MCP, `completionMode: normal`) at 2026-12-03T17:34:28.291Z: validated `verification-report.md`, `retro.md`, `key-learnings.md`; set `sprint-manifest.yaml` to `status: complete`, `completedAt`, `completionMode: normal`.
 - The tool also wrote the Sprint 71 entry (status `complete`) to `planning/sprint-index.yaml` in the main checkout's working tree. That checkout is on an unrelated branch with other uncommitted changes (other sprints' manifests and index entries), so the index change is left uncommitted there as the tool's state; it is not part of this branch.
 - Backlog `sprint.status: complete` (`completion_mode: normal`); verification report, README and publication record updated; committed and pushed to the sprint branch.
+- Completion push: 2026-12-03T17:35:17Z, `0df1fb93..9f6ff81d`, exit 0; the following records-only commit is pushed as well.

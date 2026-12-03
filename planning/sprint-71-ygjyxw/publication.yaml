@@ -1,8 +1,8 @@
 branch: feature/sprint-71-ygjyxw-sprint-71-tool-lifecycle-relia
 remote: origin
-headCommit: 0df1fb93edaa65be9791ee89f0b9657913f43fe1 # handoff push (REQ-029); the next commit only records this entry
+headCommit: 9f6ff81d8894bac45104bdd5be0990fbf1848179 # completion push (REQ-030); the commit after it only records this entry and is pushed too
 pushStatus: succeeded # pending | succeeded | failed | waived
-pushedAt: "2026-12-03T17:22:24Z"
+pushedAt: "2026-12-03T17:35:17Z"
 validation:
   script: planning/sprint-71-ygjyxw/validate_deliverable.sh
   result: "Passed 61, Failed 0, Warnings 0 (2026-12-03, NATS_VERIFY_URL on a throwaway NATS 2.15.3; at 368aa561 plus closeout documents)"
@@ -23,3 +23,6 @@ history:
   - pushedAt: "2026-12-03T17:22:24Z"
     headCommit: 0df1fb93edaa65be9791ee89f0b9657913f43fe1
     note: handoff push (new branch on origin)
+  - pushedAt: "2026-12-03T17:35:17Z"
+    headCommit: 9f6ff81d8894bac45104bdd5be0990fbf1848179
+    note: completion push after "Sprint complete" (REQ-030), includes 496d4696 (handoff record)
