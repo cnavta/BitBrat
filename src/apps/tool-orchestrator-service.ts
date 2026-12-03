@@ -1,4 +1,5 @@
 import { Bit } from '../common/base-server';
+import { registryToolInputSchema } from './tool-orchestrator-service/modules/registry/registry-tool-schema';
 import { ToolRegistry } from './tool-orchestrator-service/modules/registry/tool-registry';
 import { ModelRegistry } from './tool-orchestrator-service/modules/models/model-registry';
 import { ToolObserver } from './tool-orchestrator-service/modules/observer/tool-observer';
@@ -6,7 +7,7 @@ import { HealthUpdater } from './tool-orchestrator-service/modules/observer/heal
 import { ToolGateway } from './tool-orchestrator-service/modules/gateway/tool-gateway';
 import { createDocumentStore } from '../common/persistence/factory';
 import { ToolRegistryDocument } from './tool-orchestrator-service/modules/types';
-import { McpServer, ServerContext, fromJsonSchema } from '@modelcontextprotocol/server';
+import { McpServer, ServerContext } from '@modelcontextprotocol/server';
 import { McpClientManager } from '../common/mcp/client-manager';
 import { CompositionRegistry } from '../common/composition/registry';
 import { CompositionExecutor } from '../common/composition/executor';
@@ -119,16 +120,6 @@ type CompositionListToolsArgs = z.infer<typeof CompositionListToolsSchema>;
  * Sprint 57: Foundation - tool-orchestrator with Persistent Registries
  */
 
-/**
- * Sprint 71 (BL-020): input schema for registry tools (aggregated from other Bits) served over MCP.
- * @modelcontextprotocol/server 2.0.0 calls a tool registered WITHOUT an inputSchema as `(ctx)` only, and
- * `ctx` does not carry the arguments, so before this every relayed call reached its tool with `{}` (on
- * staging, generate_image failed with "prompt ... received undefined"). With a schema the SDK calls
- * `(args, ctx)`. This one accepts any object and lists the same empty-properties schema as before;
- * arguments are validated by the tool's source Bit, as before. The registry's JSON Schema is not used here
- * because a stale or non-standard stored schema would make the SDK reject valid calls.
- */
-const REGISTRY_TOOL_INPUT_SCHEMA = fromJsonSchema({ type: 'object', properties: {} });
 
 export class ToolOrchestratorServer extends Bit {
   private toolRegistry?: ToolRegistry;
@@ -1729,9 +1720,9 @@ Returns composition metadata (id, name, version, contentHash).`,
 
           server.registerTool(toolName, {
             description: tool.description || `Tool: ${tool.id}`,
-            // Sprint 71 (BL-020): a schema is required for the SDK to hand over the arguments; see
-            // REGISTRY_TOOL_INPUT_SCHEMA. Validation stays with the tool's source Bit.
-            inputSchema: REGISTRY_TOOL_INPUT_SCHEMA,
+            // Sprint 71 (BL-020/BL-021): advertises the stored schema so the LLM sees the parameters, and
+            // gives the SDK a schema so it hands over the arguments. Validation stays with the source Bit.
+            inputSchema: registryToolInputSchema(tool.inputSchema) as any,
           }, async (args: any, ctx: any) => {
             // With an inputSchema the SDK calls (args, ctx). (HOTFIX 7's (ctx)-only shape is the schema-less
             // case, in which @modelcontextprotocol/server 2.0.0 passes no arguments at all.)
@@ -2039,7 +2030,7 @@ Returns composition metadata (id, name, version, contentHash).`,
 
         server.registerTool(toolName, {
           description: tool.description || `Tool: ${tool.id}`,
-          inputSchema: REGISTRY_TOOL_INPUT_SCHEMA, // Sprint 71 (BL-020): needed for the SDK to pass arguments
+          inputSchema: registryToolInputSchema(tool.inputSchema) as any, // Sprint 71 (BL-020/BL-021)
         }, async (args: any, ctx: any) => {
           // Execute tool via tool gateway
           return await this.executeToolById(tool.id, args, ctx);
@@ -2118,7 +2109,7 @@ Returns composition metadata (id, name, version, contentHash).`,
    * Sprint 68: Dynamic MCP Endpoint Routing
    */
   private async executeToolById(toolId: string, args: any, ctx: any): Promise<any> {
-    // Sprint 71 (BL-020): tools are registered with REGISTRY_TOOL_INPUT_SCHEMA, so the SDK calls (args, ctx).
+    // Sprint 71 (BL-020): tools are registered with registryToolInputSchema(), so the SDK calls (args, ctx).
     const serverContext = ctx;
     const meta = serverContext?.mcpReq?._meta;
     const toolArgs = args ?? {};

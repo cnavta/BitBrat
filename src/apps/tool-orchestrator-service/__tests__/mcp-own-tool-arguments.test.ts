@@ -111,13 +111,47 @@ describe('tool-orchestrator MCP: own tools receive their arguments (BL-020)', ()
     expect(execute).toHaveBeenCalledWith('mcp:counter.list', ARGS, expect.objectContaining({ userId: 'user-2', modelId: 'gpt-x' }));
   });
 
-  it('aggregated registry tools still advertise the same empty-properties input schema', async () => {
+  it('a registry tool without a usable stored schema advertises an empty-properties schema', async () => {
     s.toolCache = [REGISTRY_TOOL];
     await connect();
 
     const { tools } = await client.listTools();
 
     expect(tools.find((t) => t.name === 'counter.list')?.inputSchema).toEqual({ type: 'object', properties: {} });
+  });
+
+  // Sprint 71 (BL-021): the stored row holds the AI SDK wrapper { jsonSchema } (as on staging).
+  const STORED = {
+    jsonSchema: {
+      type: 'object',
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      properties: { scopeType: { type: 'string', enum: ['global', 'stream'] }, includeExpired: { type: 'boolean' } },
+    },
+  };
+
+  it('registry tools advertise their stored schema in tools/list, so the LLM sees the parameters (BL-021)', async () => {
+    s.toolCache = [{ ...REGISTRY_TOOL, inputSchema: STORED }];
+    await connect();
+
+    const { tools } = await client.listTools();
+
+    expect(tools.find((t) => t.name === 'counter.list')?.inputSchema).toEqual({
+      type: 'object',
+      properties: STORED.jsonSchema.properties,
+    });
+  });
+
+  it('registry tools do not validate against the stored schema: the source Bit does (BL-021)', async () => {
+    s.toolCache = [{ ...REGISTRY_TOOL, inputSchema: STORED }];
+    const execute = jest.fn().mockResolvedValue({ content: [{ type: 'text', text: '[]' }] });
+    s.toolGateway = { execute };
+    await connect();
+
+    const stale = { scopeType: 'custom', newField: 1 }; // not in the stored enum / properties
+    const res = await client.callTool({ name: 'counter.list', arguments: stale });
+
+    expect(res.isError).toBeFalsy();
+    expect(execute).toHaveBeenCalledWith('mcp:counter.list', stale, expect.anything());
   });
 
   it('namespace endpoints forward the arguments too', async () => {

@@ -141,7 +141,8 @@ require_grep "BL-019: NATS driver creates the stream with max_age" "jsm.streams.
 require_grep "BL-019: NATS driver sets max_age on an existing stream" "jsm.streams.update(STREAM_NAME, { max_age: maxAge.nanos })" src/services/message-bus/nats-driver.ts
 require_grep "BL-019: the TTL update also writes max_age (no lost update)" "{ allow_msg_ttl: true, max_age: streamMaxAge().nanos }" src/services/message-bus/nats-driver.ts
 require_grep "BL-019: architecture.yaml declares 7-day NATS retention" "retention: 604800" architecture.yaml
-require_grep "BL-020: registry tools register with a schema so MCP passes arguments" "inputSchema: REGISTRY_TOOL_INPUT_SCHEMA" src/apps/tool-orchestrator-service.ts
+require_grep "BL-020/BL-021: registry tools register with their stored schema (arguments pass, LLM sees parameters)" "inputSchema: registryToolInputSchema(tool.inputSchema)" src/apps/tool-orchestrator-service.ts
+require_grep "BL-021: stored { jsonSchema } wrapper is unwrapped for MCP clients" "stored.jsonSchema" src/apps/tool-orchestrator-service/modules/registry/registry-tool-schema.ts
 require_grep "BL-020: real-SDK argument tests present" "createLinkedPair" src/apps/tool-orchestrator-service/__tests__/mcp-own-tool-arguments.test.ts
 require_grep "migration 035 creates tool_execution_metrics idempotently" "CREATE TABLE IF NOT EXISTS tool_execution_metrics" migrations/035-create-tool-execution-metrics.sql
 require_grep "migration 035 creates tool_metrics_aggregates idempotently" "CREATE TABLE IF NOT EXISTS tool_metrics_aggregates" migrations/035-create-tool-execution-metrics.sql
