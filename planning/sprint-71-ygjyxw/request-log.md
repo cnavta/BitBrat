@@ -570,3 +570,45 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 **Backlog**:
 - BL-018 added (todo → in-progress).
 - BL-016 revised: it now depends on BL-018, and blocker 3 is resolved by BL-018.
+
+## REQ-019 – BL-018 implemented and verified
+**Timestamp**: 2026-12-03T01:51:33Z
+**Context**: LLM progress within REQ-018. Implementation commit `2f419729`.
+
+**Before coding: raw probe** against local throwaway servers (`nats:2.15.3-alpine` and `nats:2.10-alpine`, ports 14222/14223, stopped afterwards):
+
+| Check | NATS 2.15.3 | NATS 2.10.29 |
+|---|---|---|
+| `Nats-TTL` publish before `allow_msg_ttl` | rejected, API error 10166 "per-message ttl is disabled" | accepted; header ignored |
+| `streams.update({allow_msg_ttl:true})` on a stream created like staging's | ok; config diff only `allow_msg_ttl` and metadata `_nats.req.level` 0→1 | "ok", but the field is dropped |
+| `Nats-TTL` values `2s` and `2` | message gone after 3.5 s; a durable that never read it shows `num_pending` 0 | kept |
+| Turning `allow_msg_ttl` off again | rejected: "message ttl status can not be disabled" | n/a |
+| 10 concurrent enable updates | all succeed | all succeed |
+
+**Implementation**:
+- `PublishOptions.ttlSeconds` (`src/services/message-bus/index.ts`).
+- NATS driver: `ensureMessageTtl()` and the `Nats-TTL` header. It checks the config the server returns (that is how a 2.10 server is detected), shares one attempt among concurrent publishes, backs off 60 s after a failure, and re-enables and resends once on error 10166.
+- Noop and Pub/Sub accept the option and ignore it.
+- `heartbeatMessageTtlSeconds()` = max(300 s, 3 × interval); `base-server.ts` passes it for heartbeats only.
+
+**Verification**:
+- Unit tests:
+  - new `src/services/message-bus/__tests__/nats-driver-message-ttl.test.ts` (15 tests);
+  - `base-server-heartbeat.test.ts` +2 (TTL 300 s on heartbeats only; 600 s at a 200 s interval);
+  - `feature-flags-sprint71.test.ts` +1 (TTL formula).
+- `planning/sprint-71-ygjyxw/verify-nats-message-ttl.js` runs the compiled driver against real servers:
+  - 2.15.3, `--expect ttl`: 8/8 PASS. Stream created like staging's; `allow_msg_ttl` enabled with no other setting changed; heartbeat stored with `Nats-TTL: 2s` and expired; the other message kept; disabling refused. `nats.stream.msg_ttl_enabled` logged once.
+  - 2.10, `--expect fallback`: 6/6 PASS. Config unchanged; heartbeat published without a TTL and kept; one `nats.stream.msg_ttl_unavailable` warning.
+  - Guard: `--url nats://staging.bitbrat.lan:4222` → refused, exit 2.
+- `NATS_VERIFY_URL=nats://localhost:14222 validate_deliverable.sh` (full run, including full jest and the real-server check): Passed 52, Failed 0, Warnings 1. The warning is the known agent-dev e2e residue in `.brat/ephemeral-contexts.yaml`, restored with `git restore`; otherwise git status was unchanged.
+
+**Effect on the BL-016 deploy plan (REQ-017 step 3)**:
+- The first heartbeat after the deploy makes a Bit turn on `allow_msg_ttl` for staging's `BITBRAT` stream.
+- This is permanent: from then on the stream needs NATS 2.11+. Staging runs 2.15.3 from `nats:2-alpine`.
+- No other stream setting changes, and existing messages are untouched.
+- Added BL-016 checks, read-only via nats-box:
+  - `nats stream info BITBRAT` reports per-message TTL allowed;
+  - after 10 minutes, `staging.internal.bit.heartbeat.v1` holds at most about 10 × the number of heartbeating Bits;
+  - `nats.stream.msg_ttl_enabled` appears in Bit logs, and `msg_ttl_unavailable` does not.
+
+**Backlog**: BL-018 in-progress → done. BL-016 acceptance revised (heartbeat retention checks); BL-016 stays blocked on the human (plan confirmation, `gcloud auth login`).

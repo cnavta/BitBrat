@@ -711,8 +711,9 @@ items:
       - p95 heartbeat handler time under 100 ms from staging logs; zero false-positive degradations over the 10-minute healthy window
       - Consumer view verified (LEARN-010) - llm-bot's served tool count after the deploy matches the BL-001 baseline, degraded tools still served, chat round trip replies
       - Staging end state documented (flags, migration, row counts); flag overlays copied back to the main checkout only with human approval
+      - "BL-018 on staging: nats stream info BITBRAT shows per-message TTL allowed; after 10 minutes staging.internal.bit.heartbeat.v1 holds at most about 10 x the heartbeating Bits; nats.stream.msg_ttl_enabled logged, no msg_ttl_unavailable"
     evidence: []
-    updated_at: 2026-12-03T01:41:33Z
+    updated_at: 2026-12-03T01:51:33Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -734,6 +735,11 @@ items:
         to: blocked
         reason: "Revised: depends on BL-018; retention blocker resolved by the human's direction (per-message TTL on heartbeats)"
         turn_id: REQ-018
+      - at: 2026-12-03T01:51:33Z
+        from: blocked
+        to: blocked
+        reason: "Acceptance revised: heartbeat retention checks for BL-018; still blocked on plan confirmation and gcloud re-auth"
+        turn_id: REQ-019
 
   - id: BL-017
     title: Closeout artifacts and completion handoff
@@ -767,7 +773,7 @@ items:
   - id: BL-018
     title: Heartbeat message expiry (JetStream per-message TTL)
     priority: P0
-    status: in-progress
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "2-3"
@@ -781,8 +787,13 @@ items:
       - "Pub/Sub and noop drivers accept and ignore the option; the MessagePublisher interface change is additive"
       - "Verified against a real NATS server matching staging (2.15.3): an existing stream created like staging's gains allow_msg_ttl with all other config unchanged, heartbeats expire after the TTL, other messages stay; graceful fallback against NATS 2.10"
       - "Unit tests for the driver and the heartbeat publish; topic catalog, guide and README updated; validate_deliverable.sh passes"
-    evidence: []
-    updated_at: 2026-12-03T01:41:33Z
+    evidence:
+      - "Commit 2f419729: PublishOptions.ttlSeconds; NATS driver ensureMessageTtl() (lazy allow_msg_ttl, returned-config check, shared attempt, 60 s backoff, re-enable on 10166) and Nats-TTL header; heartbeats use max(300 s, 3 x interval); noop/Pub/Sub ignore the option"
+      - "Unit: nats-driver-message-ttl.test.ts 15/15; base-server-heartbeat +2 (TTL on heartbeats only); feature-flags-sprint71 +1 (formula)"
+      - "Real NATS 2.15.3 (verify-nats-message-ttl.js --expect ttl): 8/8 PASS (only allow_msg_ttl changed, heartbeat expired, other message kept, disabling refused); real NATS 2.10.29 (--expect fallback): 6/6 PASS (published without TTL, one warning)"
+      - "validate_deliverable.sh with NATS_VERIFY_URL: Passed 52, Failed 0, Warnings 1 (known agent-dev residue, restored)"
+      - "Docs: tool-orchestrator guide 'Heartbeat message expiry (NATS)' + log keys + limitation; topic catalog heartbeat retention; nats-technical-architecture.md retention correction; README amendment table"
+    updated_at: 2026-12-03T01:51:33Z
     history:
       - at: 2026-12-03T01:41:33Z
         from: null
@@ -794,3 +805,8 @@ items:
         to: in-progress
         reason: "Starting per-message TTL for heartbeats; BL-016 blocked on human, BL-017 depends on BL-016"
         turn_id: REQ-018
+      - at: 2026-12-03T01:51:33Z
+        from: in-progress
+        to: done
+        reason: "Implemented (2f419729); unit tests, real-server checks on NATS 2.15.3 and 2.10, and full validation pass"
+        turn_id: REQ-019

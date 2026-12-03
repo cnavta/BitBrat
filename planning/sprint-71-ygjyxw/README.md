@@ -31,7 +31,7 @@
 | BL-011 | One metric per `execute` outcome | `modules/gateway/tool-gateway.ts` | `d5b9fa46` |
 | BL-012 (P2) | `tool.metrics` read tool | `tool-orchestrator-service.ts`, `modules/metrics/metrics-query.ts` | `7baed2d2` |
 | BL-013 (P2) | Heartbeat-driven self-healing (`instanceStartedAt`) | coordinator, `events.ts`, `base-server.ts` | `d7a4d53c` |
-| BL-018 (amendment) | Heartbeat message expiry: `PublishOptions.ttlSeconds`; the NATS driver enables `allow_msg_ttl` lazily and sends `Nats-TTL` | `src/services/message-bus/{index,nats-driver}.ts`, `base-server.ts`, `verify-nats-message-ttl.js` | see `git log` |
+| BL-018 (amendment) | Heartbeat message expiry: `PublishOptions.ttlSeconds`; the NATS driver enables `allow_msg_ttl` lazily and sends `Nats-TTL` | `src/services/message-bus/{index,nats-driver}.ts`, `base-server.ts`, `verify-nats-message-ttl.js` | `2f419729` |
 
 ## Feature Flags
 
