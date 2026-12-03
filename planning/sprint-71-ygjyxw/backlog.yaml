@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-71-ygjyxw-backlog
-  updated_at: 2026-12-02T17:51:12Z
+  updated_at: 2026-12-03T04:46:21Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -703,8 +703,8 @@ items:
     owner: partnership
     estimate_hours: "4-8"
     plan_ref: [IP Task 11; Execution Plan §8 scenarios 1-9; Sprint 70 LEARN-004, LEARN-008, LEARN-010]
-    dependencies: [BL-001, BL-015, BL-018]
-    blocked_reason: "Needs human: (1) confirmation of the staging deploy plan in request-log REQ-017, amended by REQ-018 (migration 035, four flags in env/staging/tool-orchestrator.yaml, bit deploy --all --loki --context staging, container kill/stop/start scenarios, allow_msg_ttl enabled on the BITBRAT stream); (2) interactive 'gcloud auth login' (local token refresh fails, required by the staging pre-deploy hook). Also waits on BL-018. Blocker (3), heartbeat retention, was resolved by REQ-018 (per-message TTL, BL-018)"
+    dependencies: [BL-001, BL-015, BL-018, BL-019]
+    blocked_reason: "Needs human: confirmation of the amended staging deploy plan in request-log REQ-021 (REQ-017 with REQ-019/REQ-021: migration 035, four flags in env/staging/tool-orchestrator.yaml, bit deploy --all --loki --context staging, container kill/stop/start scenarios; on the BITBRAT stream max_age 0 -> 7 days, which deletes about 8-10k messages older than 7 days, and allow_msg_ttl on, which is permanent). Resolved: heartbeat retention (BL-018), gcloud auth (REQ-020), 7-day retention (BL-019)"
     acceptance:
       - Human confirms the staging deploy plan (migration 035, the four flags in env/staging, bit deploy --all --loki --context staging) before any staging write; recorded in request-log.md
       - Scenarios 1-8 of Execution Plan §8 pass with evidence (timestamps, log keys, read-only SQL results, event counts) in verification-report.md; scenario 9 covered by unit tests
@@ -712,8 +712,9 @@ items:
       - Consumer view verified (LEARN-010) - llm-bot's served tool count after the deploy matches the BL-001 baseline, degraded tools still served, chat round trip replies
       - Staging end state documented (flags, migration, row counts); flag overlays copied back to the main checkout only with human approval
       - "BL-018 on staging: nats stream info BITBRAT shows per-message TTL allowed; after 10 minutes staging.internal.bit.heartbeat.v1 holds at most about 10 x the heartbeating Bits; nats.stream.msg_ttl_enabled logged, no msg_ttl_unavailable"
+      - "BL-019 on staging: nats stream info BITBRAT shows max age 7d; the first message is no older than 7 days; nats.stream.max_age_updated logged once per Bit at most, no ensure_failed"
     evidence: []
-    updated_at: 2026-12-03T01:51:33Z
+    updated_at: 2026-12-03T04:46:21Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -740,6 +741,16 @@ items:
         to: blocked
         reason: "Acceptance revised: heartbeat retention checks for BL-018; still blocked on plan confirmation and gcloud re-auth"
         turn_id: REQ-019
+      - at: 2026-12-03T04:34:33Z
+        from: blocked
+        to: blocked
+        reason: "gcloud auth resolved by the human; now depends on BL-019 (7-day stream retention); still blocked on confirmation of the amended deploy plan"
+        turn_id: REQ-020
+      - at: 2026-12-03T04:46:21Z
+        from: blocked
+        to: blocked
+        reason: "BL-019 done; deploy plan amended (REQ-021) and awaiting human confirmation"
+        turn_id: REQ-021
 
   - id: BL-017
     title: Closeout artifacts and completion handoff
@@ -810,3 +821,44 @@ items:
         to: done
         reason: "Implemented (2f419729); unit tests, real-server checks on NATS 2.15.3 and 2.10, and full validation pass"
         turn_id: REQ-019
+
+  - id: BL-019
+    title: 7-day retention on the JetStream stream (max_age)
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [request-log REQ-020; Execution Plan §5 row 18]
+    dependencies: [BL-018]
+    blocked_reason: null
+    acceptance:
+      - "The NATS driver creates BITBRAT with max_age 7 days and sets max_age on an existing stream whose value differs, changing no other setting; NATS_STREAM_MAX_AGE_SECONDS overrides it, never to unlimited"
+      - "The code default matches architecture.yaml infrastructure.docker.messaging.config.retention (unit test)"
+      - "A TTL update (BL-018) never undoes max_age and a max_age update never fails permanently on a concurrent TTL update: verified with concurrent processes against a real NATS 2.15.3"
+      - "A failed update never blocks publishing (warning, retried by the next publisher or subscriber)"
+      - "Verified against a real NATS server matching staging (2.15.3): a stream created like staging's gains max_age 7 days with all other config unchanged; applying max_age deletes older messages"
+      - "Unit tests; driver comment, NATS architecture doc, environment-variables reference, topic catalog, guide and README updated; validate_deliverable.sh passes"
+    evidence:
+      - "Commit 405673ba: ensureStream() creates BITBRAT with max_age 7 days and corrects a different max_age on an existing stream; NATS_STREAM_MAX_AGE_SECONDS (120 s to 365 days, invalid -> 7 days + warning); TTL update also writes max_age; failed max_age update retried once"
+      - "Unit: nats-driver-stream-retention.test.ts 21/21 (incl. both read-modify-write races, mutation-checked, and architecture.yaml parity); nats-driver-message-ttl.test.ts 15/15"
+      - "Real NATS 2.15.3 (--expect ttl): 13/13 PASS (only max_age, allow_msg_ttl, _nats.req.level changed; 5 rounds x 8 concurrent processes end at 7 days with TTL on; applying max_age deletes older messages); real NATS 2.10.29 (--expect fallback): 10/10 PASS"
+      - "validate_deliverable.sh with NATS_VERIFY_URL: Passed 56, Failed 0, Warnings 0 (an earlier run's single failure was the unrelated performance.test.ts timing flake; passed 5/5 standalone)"
+      - "Docs: NATS technical architecture 1.1, environment-variables reference, topic catalog retention line, tool-orchestrator guide, sprint README, architecture.yaml comment; staging impact measured read-only (REQ-021)"
+    updated_at: 2026-12-03T04:46:21Z
+    history:
+      - at: 2026-12-03T04:34:33Z
+        from: null
+        to: todo
+        reason: "Human directed a 7-day retention limit across the board (scope amendment)"
+        turn_id: REQ-020
+      - at: 2026-12-03T04:34:33Z
+        from: todo
+        to: in-progress
+        reason: "Starting stream max_age; BL-016 blocked on plan confirmation and depends on BL-019"
+        turn_id: REQ-020
+      - at: 2026-12-03T04:46:21Z
+        from: in-progress
+        to: done
+        reason: "Implemented (405673ba); unit tests, real-server checks on NATS 2.15.3 and 2.10, and full validation pass"
+        turn_id: REQ-021

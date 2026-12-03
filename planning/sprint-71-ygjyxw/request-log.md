@@ -612,3 +612,56 @@ The human explicitly asked for backlog updates on every status change. The LLM u
   - `nats.stream.msg_ttl_enabled` appears in Bit logs, and `msg_ttl_unavailable` does not.
 
 **Backlog**: BL-018 in-progress → done. BL-016 acceptance revised (heartbeat retention checks); BL-016 stays blocked on the human (plan confirmation, `gcloud auth login`).
+
+## REQ-020 – Amendment: 7-day retention for the whole bus (BL-019)
+**Timestamp**: 2026-12-03T04:34:33Z
+**Human**: "I've authenticated to gcloud. and let's get the 7 day retention limit in place across the board"
+
+**Interpretation**:
+- REQ-017 blocker 2 is resolved: `gcloud auth print-access-token` succeeds locally (checked 2026-12-03T04:34Z; token not recorded).
+- Scope amendment (AGENTS.md §2.4.1): every message on the bus gets a 7-day retention limit, not only heartbeats. Recorded as BL-019; BL-016 now depends on it.
+- REQ-017 blocker 1 still stands. The deploy plan changes again (below), so it is presented again for confirmation before any staging write.
+
+**Decision** (LLM, within the human's direction):
+- The NATS driver creates `BITBRAT` with `max_age` 7 days and sets `max_age` on an existing stream whose value differs. 7 days is the 604800 s that `architecture.yaml` declares (`infrastructure.docker.messaging.config.retention`) and matches `PERSISTENCE_TTL_DAYS: 7`. A unit test keeps the code default and `architecture.yaml` in step, because Bits do not read `architecture.yaml` at runtime.
+- Optional override `NATS_STREAM_MAX_AGE_SECONDS`. It cannot turn the limit off; an invalid value falls back to 7 days with a warning.
+- Race with BL-018: nats.js `streams.update()` re-reads the stream and sends the whole config back. Two Bits starting together could otherwise undo each other (a TTL update carrying `max_age` 0, or a `max_age` update carrying `allow_msg_ttl` false). So the TTL update also writes `max_age`, and a failed `max_age` update is retried once with a fresh read. The server refuses to turn `allow_msg_ttl` off, so a stale write fails instead of undoing it.
+- Pub/Sub: the driver creates subscriptions with the default message retention, which is 7 days. No change.
+- `tools/init-nats-streams.ts` (unprefixed per-domain streams, already `max_age` 24 h) is not used by any deploy path; unchanged.
+
+**Effect on staging** (only through the BL-016 deploy): the first Bit that starts sets `BITBRAT` `max_age` to 7 days, and NATS immediately deletes every message older than 7 days (stream data starts 2026-11-25T20:17:39Z). All 93 consumers were caught up at the REQ-018 check, so no unprocessed message is lost. Event history stays in Postgres (`PERSISTENCE_TTL_DAYS: 7`).
+
+**Backlog**: BL-019 added (todo → in-progress). BL-016 depends on BL-019; blocker 2 cleared, blocker 1 remains.
+
+## REQ-021 – BL-019 implemented and verified; amended staging deploy plan
+**Timestamp**: 2026-12-03T04:46:21Z
+**Context**: LLM progress within REQ-020. Implementation commit `405673ba`.
+
+**Implementation** (`src/services/message-bus/nats-driver.ts`):
+- `ensureStream()` creates `BITBRAT` with `max_age` 7 days, or sets it on an existing stream whose `max_age` differs (`nats.stream.max_age_updated`, info, `fromSeconds`/`toSeconds`). Nothing else in the stream changes.
+- `DEFAULT_STREAM_MAX_AGE_SECONDS` = 604800; a unit test checks it against `architecture.yaml` `infrastructure.docker.messaging.config.retention`.
+- `NATS_STREAM_MAX_AGE_SECONDS`: whole seconds, 120 to 31536000. Anything else falls back to 7 days with `nats.stream.max_age_invalid` (warn).
+- Races: the BL-018 TTL update also writes `max_age`; a failed `max_age` update is retried once (`nats.stream.max_age_retry`, debug). A failure after the retry logs `nats.stream.ensure_failed`; publishing continues and the next publisher or subscriber tries again.
+- Docs: NATS technical architecture §1.1, environment-variables reference, topic catalog (bus-wide retention line), tool-orchestrator guide (heartbeat section, log keys, limitation), sprint README; `architecture.yaml` comment at the declared retention.
+
+**Verification**:
+- Unit: new `nats-driver-stream-retention.test.ts` (21 tests: create; correct 0 and 30 days; leave 7 days alone, once per process; 4 valid and 8 invalid overrides; both read-modify-write races; failing update never blocks publishing; no `BUS_PREFIX`; `architecture.yaml` parity). Mutation check: removing `max_age` from the TTL update, or removing the retry, makes the matching race test fail. `nats-driver-message-ttl.test.ts` updated (the TTL update now carries `max_age`); 15/15.
+- Real servers (`verify-nats-message-ttl.js`, throwaway local `nats:2.15.3-alpine` and `nats:2.10-alpine`, stopped afterwards):
+  - 2.15.3 `--expect ttl`: 13/13 PASS. On a stream created like staging's, only `max_age` (0 → 604800 s), `allow_msg_ttl` and metadata `_nats.req.level` changed; heartbeat expired; other message kept; disabling TTL refused; 5 rounds × 8 concurrent processes all ended at 7 days with TTL on and no failed update; applying `max_age` deleted the older message and kept the newer one. `nats stream info` shows `Maximum Age: 7d0h0m0s`.
+  - 2.10.29 `--expect fallback`: 10/10 PASS (only `max_age` changed; TTL fallback as in BL-018).
+  - In the race rounds the retry path was not hit (one process set `max_age` before the others read the stream); it is covered by the unit test, and the real server's refusal to turn `allow_msg_ttl` off, which makes a stale write fail rather than undo it, is checked above.
+- `NATS_VERIFY_URL=nats://localhost:14222 validate_deliverable.sh`: first run Passed 55, Failed 1, Warnings 1. The failure was the timing micro-benchmark `performance.test.ts` "cache hit performance" in the targeted step (cache hit 0.051 ms vs limit 0.037 ms); it passed in the same run's full jest and 5/5 standalone; this change does not touch that code. Warning: known agent-dev residue, restored. Second run: **Passed 56, Failed 0, Warnings 0**.
+
+**Staging measurement** (read-only, 2026-12-03T04:42Z, `/jsz` and `$JS.API.STREAM.MSG.GET` with `start_time`, sequence and time only): `BITBRAT` holds 157,756 messages (205.1 MB), sequences from 1 (2026-11-25T20:17:39Z), `max_age` 0, `allow_msg_ttl` false, 93 consumers. 7,812 messages are older than 7 days now (first message after 2026-11-26T04:45Z is seq 7813); about 1,500 more cross the 7-day line each hour, so about 8–10k will be deleted at deploy time.
+
+**Amended staging deploy plan** (REQ-017 with REQ-019 and this entry; needs human confirmation):
+1. Migration 035 on staging (additive, idempotent; dry-run in REQ-012).
+2. The four Sprint 71 flags in the worktree's git-excluded `env/staging/tool-orchestrator.yaml`.
+3. `npm run brat -- bit deploy --all --loki --context staging` from this worktree (about 9 minutes, recreates every container including postgres, NATS and redis). The first Bits to start change the `BITBRAT` stream:
+   - `max_age` 0 → 7 days: NATS deletes the messages older than 7 days at once (about 8–10k, Nov 25 20:17Z to about Nov 26 05:xxZ), then keeps a rolling 7 days.
+   - `allow_msg_ttl` on: permanent; the stream then needs NATS 2.11+ (staging runs 2.15.3).
+   - Redeploying older code later does not undo either setting (older drivers never update an existing stream). `max_age` can be changed back by hand; deleted messages cannot be restored.
+4. Scenarios S1–S8 (REQ-017), plus the BL-018 and BL-019 checks (read-only via nats-box).
+5. End state: flags on, migration 035 stays, stream at 7 days with TTL allowed; the overlay is copied to the main checkout only with separate approval.
+
+**Backlog**: BL-019 in-progress → done. BL-016 stays blocked only on confirmation of this plan.

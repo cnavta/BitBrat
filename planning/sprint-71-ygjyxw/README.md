@@ -7,10 +7,11 @@
 - Every tool status change is published as `internal.tool.{registered,updated,deprecated,removed}.v1`.
 - Every execution is recorded for per-tool error rates, latency percentiles and error breakdowns (`tool.metrics`).
 - Heartbeat messages expire from the NATS stream after max(5 min, 3 × interval) (amendment BL-018).
+- Every message on the NATS stream is kept 7 days, then deleted (`max_age`, amendment BL-019).
 
 **How**: Six feature flags, all default `false`; four are new. Each can be enabled or rolled back on its own.
 
-**Status**: Implementation complete: BL-001 to BL-013, plus amendment BL-018 (heartbeat message expiry, REQ-018). Documentation and validation are BL-014/BL-015. Staging E2E (BL-016) needs human confirmation of the deploy plan.
+**Status**: Implementation complete: BL-001 to BL-013, plus amendments BL-018 (heartbeat message expiry, REQ-018) and BL-019 (7-day stream retention, REQ-020). Documentation and validation are BL-014/BL-015. Staging E2E (BL-016) needs human confirmation of the amended deploy plan (REQ-021).
 
 **Reference**: [Tool Orchestrator Guide → Tool Reliability](../../documentation/guides/tool-orchestrator.md#tool-reliability-heartbeats-degradation-status-enforcement-events-metrics) · [Topic Catalog → Tool Lifecycle Topics](../../documentation/reference/topic-catalog.md#tool-lifecycle-topics) · [Execution plan](execution-plan.md) · [Backlog](backlog.yaml) · [Request log](request-log.md) · Architecture: `planning/sprint-69-jgzfwu/technical-architecture.md`
 
@@ -32,6 +33,7 @@
 | BL-012 (P2) | `tool.metrics` read tool | `tool-orchestrator-service.ts`, `modules/metrics/metrics-query.ts` | `7baed2d2` |
 | BL-013 (P2) | Heartbeat-driven self-healing (`instanceStartedAt`) | coordinator, `events.ts`, `base-server.ts` | `d7a4d53c` |
 | BL-018 (amendment) | Heartbeat message expiry: `PublishOptions.ttlSeconds`; the NATS driver enables `allow_msg_ttl` lazily and sends `Nats-TTL` | `src/services/message-bus/{index,nats-driver}.ts`, `base-server.ts`, `verify-nats-message-ttl.js` | `2f419729` |
+| BL-019 (amendment) | 7-day stream retention: the NATS driver creates `BITBRAT` with `max_age` 7 days and corrects an existing stream; `NATS_STREAM_MAX_AGE_SECONDS` override | `src/services/message-bus/nats-driver.ts`, `verify-nats-message-ttl.js` | `405673ba` |
 
 ## Feature Flags
 
@@ -46,7 +48,7 @@
 
 The heartbeat message TTL is derived, not configured: max(300 s, 3 × `BIT_HEARTBEAT_INTERVAL_MS`). It is active wherever heartbeats are on.
 
-Optional settings: `BIT_HEARTBEAT_INTERVAL_MS` (30000; 0 = off), `BIT_HEARTBEAT_TIMEOUT_MS` (90000), `HEARTBEAT_CHECK_INTERVAL_MS` (60000), `TOOL_METRICS_AGGREGATE_INTERVAL_MS` (60000), `TOOL_METRICS_RETENTION_DAYS` (30). None of the flags or settings is listed under `env:` in `architecture.yaml`, because listed keys are required; a source-guard test enforces this.
+Optional settings: `NATS_STREAM_MAX_AGE_SECONDS` (604800 = 7 days; 120 to 31536000), `BIT_HEARTBEAT_INTERVAL_MS` (30000; 0 = off), `BIT_HEARTBEAT_TIMEOUT_MS` (90000), `HEARTBEAT_CHECK_INTERVAL_MS` (60000), `TOOL_METRICS_AGGREGATE_INTERVAL_MS` (60000), `TOOL_METRICS_RETENTION_DAYS` (30). None of the flags or settings is listed under `env:` in `architecture.yaml`, because listed keys are required; a source-guard test enforces this.
 
 ## Design Decisions and Deviations
 
@@ -90,6 +92,18 @@ Optional settings: `BIT_HEARTBEAT_INTERVAL_MS` (30000; 0 = off), `BIT_HEARTBEAT_
 | Irreversible | The server refuses to turn `allow_msg_ttl` off again. The stream then needs NATS 2.11+ (`_nats.req.level: 1`). | Verified on a local 2.15.3 server; listed in the BL-016 deploy plan. |
 | Fallback | On NATS older than 2.11, heartbeats are published without a TTL and a warning is logged. | Liveness matters more than retention; verified against a local 2.10 server. |
 
+REQ-020 later added the stream-wide `max_age` as well (BL-019, below). The heartbeat TTL stays: 7 days of heartbeats would still be about 385k messages.
+
+### Amendment (REQ-020): 7-day stream retention (BL-019)
+
+| Item | Decision | Why |
+|---|---|---|
+| Mechanism | `max_age` 7 days on `BITBRAT`: set when the stream is created, and when a Bit starts and finds a different value. Nothing else in the stream changes. | The human directed 7-day retention across the board. 7 days is the `retention: 604800` that `architecture.yaml` declares; a unit test keeps the code default equal to it. |
+| Override | `NATS_STREAM_MAX_AGE_SECONDS`, 120 s to 365 days. Any other value falls back to 7 days with a warning. | No setting can turn the limit off. |
+| Concurrent starts | The TTL update (BL-018) also writes `max_age`; a failed `max_age` update is retried once with a fresh read. | nats.js `streams.update()` writes back the whole config it read, so Bits starting together could otherwise undo each other's change. |
+| Effect on deploy | NATS deletes messages older than 7 days as soon as the setting applies. | Staging's stream holds data from 2026-11-25; all consumers were caught up (REQ-018). Event history is in Postgres. |
+| Pub/Sub | No change. | Its subscriptions already keep unacknowledged messages for the default 7 days. |
+
 ## Testing
 
 | Layer | Location | Coverage |
@@ -103,7 +117,8 @@ Optional settings: `BIT_HEARTBEAT_INTERVAL_MS` (30000; 0 = off), `BIT_HEARTBEAT_
 | Events | `modules/registry/__tests__/tool-event-publisher.test.ts`, `tool-registry-removal.test.ts` | Emission map, after-write ordering, one event per tool, fail-open, schema validity |
 | Metrics | `modules/metrics/__tests__/*` | Categorizer table, aggregate math, throttling, retention paging, `tool.metrics` |
 | Message TTL | `src/services/message-bus/__tests__/nats-driver-message-ttl.test.ts`; [`verify-nats-message-ttl.js`](verify-nats-message-ttl.js) against real NATS 2.15.3 and 2.10 | Lazy enable, only one setting changed, shared attempt, fallback and backoff, re-enable after 10166, expiry on a real server |
-| Sprint gate | [`validate_deliverable.sh`](validate_deliverable.sh) | Build, lint, config, contract checks, targeted and full Jest; `NATS_VERIFY_URL` adds the real-server TTL check |
+| Stream retention | `src/services/message-bus/__tests__/nats-driver-stream-retention.test.ts`; the same real-server script | Create and correct `max_age`, override validation, both read-modify-write races, `architecture.yaml` parity; on real servers: 7 days applied with nothing else changed, 5 rounds × 8 concurrent processes, older messages deleted when applied |
+| Sprint gate | [`validate_deliverable.sh`](validate_deliverable.sh) | Build, lint, config, contract checks, targeted and full Jest; `NATS_VERIFY_URL` adds the real-server TTL and `max_age` checks |
 | End-to-end | Staging (BL-016) | Execution plan §8 scenarios 1–9 |
 
 ## Rollback
@@ -112,8 +127,7 @@ Set the affected flags to `false` and redeploy. Turn `ENABLE_TOOL_HEARTBEAT_MONI
 
 ## Follow-ups (candidates, not committed)
 
-- Stream-wide retention for `BITBRAT`: heartbeats now expire (BL-018), but every other subject is kept indefinitely. On staging that is about 22k messages/day, mostly `persistence.snapshot`, `ingress` and `router.dlq`. `architecture.yaml` declares 7 days (`messaging.config.retention: 604800`), but nothing applies it (REQ-018).
-- `router.dlq.v1` volume on staging: about 48.8k of 153k messages, roughly one per ingress message. event-router routes chat without `@BitBrat` there, and these are also kept indefinitely.
+- `router.dlq.v1` volume on staging: about 48.8k of 153k messages, roughly one per ingress message. event-router routes chat without `@BitBrat` there. They are now kept 7 days (BL-019), but still about a third of the stream.
 - llm-bot consuming `internal.tool.*.v1` or `tools/list_changed` (Sprint 70 FOLLOW-010).
 - Schema and description change detection on re-discovery, which would add `tool.updated.v1` for schema changes.
 - HealthUpdater using `tool_metrics_aggregates` instead of Loki.
