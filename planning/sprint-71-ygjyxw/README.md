@@ -9,10 +9,11 @@
 - Heartbeat messages expire from the NATS stream after max(5 min, 3 × interval) (amendment BL-018).
 - Every message on the NATS stream is kept 7 days, then deleted (`max_age`, amendment BL-019).
 - Tools served by tool-orchestrator over MCP receive their arguments again (amendment BL-020, a pre-existing bug found on staging).
+- The LLM sees each relayed tool's parameters again (amendment BL-021, also pre-existing).
 
 **How**: Six feature flags, all default `false`; four are new. Each can be enabled or rolled back on its own.
 
-**Status**: Implementation complete: BL-001 to BL-013, plus amendments BL-018 (heartbeat message expiry, REQ-018) BL-019 (7-day stream retention, REQ-020) and BL-020 (MCP tool arguments, REQ-025). Documentation and validation are BL-014/BL-015. Staging E2E (BL-016) needs human confirmation of the amended deploy plan (REQ-021).
+**Status**: Implementation complete: BL-001 to BL-013, plus amendments BL-018 (heartbeat message expiry, REQ-018) BL-019 (7-day stream retention, REQ-020), BL-020 (MCP tool arguments, REQ-025) and BL-021 (tool parameters for the LLM, REQ-027). Documentation and validation are BL-014/BL-015. Staging E2E (BL-016) needs human confirmation of the amended deploy plan (REQ-021).
 
 **Reference**: [Tool Orchestrator Guide → Tool Reliability](../../documentation/guides/tool-orchestrator.md#tool-reliability-heartbeats-degradation-status-enforcement-events-metrics) · [Topic Catalog → Tool Lifecycle Topics](../../documentation/reference/topic-catalog.md#tool-lifecycle-topics) · [Execution plan](execution-plan.md) · [Backlog](backlog.yaml) · [Request log](request-log.md) · Architecture: `planning/sprint-69-jgzfwu/technical-architecture.md`
 
@@ -36,6 +37,7 @@
 | BL-018 (amendment) | Heartbeat message expiry: `PublishOptions.ttlSeconds`; the NATS driver enables `allow_msg_ttl` lazily and sends `Nats-TTL` | `src/services/message-bus/{index,nats-driver}.ts`, `base-server.ts`, `verify-nats-message-ttl.js` | `2f419729` |
 | BL-019 (amendment) | 7-day stream retention: the NATS driver creates `BITBRAT` with `max_age` 7 days and corrects an existing stream; `NATS_STREAM_MAX_AGE_SECONDS` override | `src/services/message-bus/nats-driver.ts`, `verify-nats-message-ttl.js` | `405673ba` |
 | BL-020 (amendment) | MCP tool arguments: registry tools register with the SDK's `fromJsonSchema()` permissive schema so the SDK passes `(args, ctx)`; own tools read `(args, ctx)` | `src/apps/tool-orchestrator-service.ts` | `2dcff5b9` |
+| BL-021 (amendment) | Registry tools advertise their stored schema in `tools/list` (`registryToolInputSchema`: unwrap `{ jsonSchema }`, drop `$schema`, empty fallback, no validation here) | `modules/registry/registry-tool-schema.ts`, `tool-orchestrator-service.ts` | `c6022872` |
 
 ## Feature Flags
 
@@ -114,6 +116,16 @@ REQ-020 later added the stream-wide `max_age` as well (BL-019, below). The heart
 | Registry tools (llm-bot path, namespace endpoints) | Register with `fromJsonSchema({ type: 'object', properties: {} })`. | Without a schema the SDK calls the callback with only `ctx`, which has no arguments. This schema accepts any object, advertises the same empty-properties schema, and leaves validation to the source Bit. |
 | Own tools | Read `(args, ctx)`. | They were registered with their Zod schema, so the SDK already passed validated arguments first; the code read them from the wrong parameter. |
 
+### Amendment (REQ-027): tool parameters for the LLM (BL-021)
+
+| Item | Decision | Why |
+|---|---|---|
+| Finding | The LLM saw no parameters for any relayed tool and called them with `{}`. Pre-existing since the Sprint 68 renaming. | llm-bot looks schemas up by an id derived from the MCP name, which no longer matches any registry id (293/293 fell back on staging), so it used tool-orchestrator's empty schema (REQ-026). |
+| Fix location | tool-orchestrator advertises each registry tool's stored schema; llm-bot unchanged. | tool-orchestrator knows which row it serves; llm-bot's bridge already uses the MCP schema when its lookup misses; every MCP client benefits. |
+| Normalization | Unwrap the stored AI SDK wrapper `{ jsonSchema }`, drop the root `$schema`, require an object root; otherwise advertise the empty schema. | 258/259 staging rows store the wrapper. Checked all 259 before deploying: 0 fallbacks. |
+| Validation | None at tool-orchestrator. | The source Bit validates; a stale stored schema must not reject a valid call. |
+| Cost | About 42 KB (≈10k tokens) more tool definitions on every LLM request: llm-bot sends all ~293 tools. | Inherent in showing the parameters; see follow-ups. |
+
 ## Testing
 
 | Layer | Location | Coverage |
@@ -127,7 +139,7 @@ REQ-020 later added the stream-wide `max_age` as well (BL-019, below). The heart
 | Events | `modules/registry/__tests__/tool-event-publisher.test.ts`, `tool-registry-removal.test.ts` | Emission map, after-write ordering, one event per tool, fail-open, schema validity |
 | Metrics | `modules/metrics/__tests__/*` | Categorizer table, aggregate math, throttling, retention paging, `tool.metrics` |
 | Message TTL | `src/services/message-bus/__tests__/nats-driver-message-ttl.test.ts`; [`verify-nats-message-ttl.js`](verify-nats-message-ttl.js) against real NATS 2.15.3 and 2.10 | Lazy enable, only one setting changed, shared attempt, fallback and backoff, re-enable after 10166, expiry on a real server |
-| MCP arguments | `src/apps/tool-orchestrator-service/__tests__/mcp-own-tool-arguments.test.ts` (real SDK, in-memory transport) | Own tool args and `_meta`, schema rejection, `tool.metrics` `toolId`, aggregated and namespace paths, advertised schema unchanged; 4 of 6 fail on the old code |
+| MCP arguments and schemas | `src/apps/tool-orchestrator-service/__tests__/mcp-own-tool-arguments.test.ts` (real SDK, in-memory transport); `modules/registry/__tests__/registry-tool-schema.test.ts` | Own tool args and `_meta`, schema rejection, `tool.metrics` `toolId`, aggregated and namespace paths (BL-020: 4 fail on the old code); stored schema in `tools/list`, no validation of stale arguments, normalization and fallbacks (BL-021) |
 | Stream retention | `src/services/message-bus/__tests__/nats-driver-stream-retention.test.ts`; the same real-server script | Create and correct `max_age`, override validation, both read-modify-write races, `architecture.yaml` parity; on real servers: 7 days applied with nothing else changed, 5 rounds × 8 concurrent processes, older messages deleted when applied |
 | Sprint gate | [`validate_deliverable.sh`](validate_deliverable.sh) | Build, lint, config, contract checks, targeted and full Jest; `NATS_VERIFY_URL` adds the real-server TTL and `max_age` checks |
 | End-to-end | Staging (BL-016) | Execution plan §8 scenarios 1–9 |
@@ -139,6 +151,9 @@ Set the affected flags to `false` and redeploy. Turn `ENABLE_TOOL_HEARTBEAT_MONI
 ## Follow-ups (candidates, not committed)
 
 - `router.dlq.v1` volume on staging: about 48.8k of 153k messages, roughly one per ingress message. event-router routes chat without `@BitBrat` there. They are now kept 7 days (BL-019), but still about a third of the stream.
+- LLM token cost: llm-bot sends all ~293 tools with full schemas (≈10k tokens) on every request; enable or tune `LLM_BOT_BEHAVIORAL_TOOL_FILTER_ENABLED`-style selection.
+- llm-bot's registry schema lookup (`mapToolNameToRegistryId`) never matches and logs 293 `schema_fallback` debug lines per request; remove it or key it on an id from tool-orchestrator.
+- `docker stop` always ends in SIGKILL after 10 s: `close()` never exits the process (REQ-024).
 - llm-bot consuming `internal.tool.*.v1` or `tools/list_changed` (Sprint 70 FOLLOW-010).
 - Schema and description change detection on re-discovery, which would add `tool.updated.v1` for schema changes.
 - HealthUpdater using `tool_metrics_aggregates` instead of Loki.

@@ -751,3 +751,30 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 **BL-020 acceptance**: met except the chat line. The relayed-path check was made by direct MCP calls, because the model sends no arguments until the finding above is fixed (recorded as a deviation).
 
 **Backlog**: BL-020 in-progress → done.
+
+## REQ-027 – Amendment: the LLM must see tool parameters (BL-021)
+**Timestamp**: 2026-12-03T17:06:58Z
+**Human** (answer to the question that described the REQ-026 finding and its risk: about 260 real schemas reach the LLM, and one rejected schema can fail every llm-bot request): "Fix now in Sprint 71".
+
+**Interpretation**: scope amendment (AGENTS.md §2.4.1), new backlog item BL-021: make the LLM receive each tool's real parameter schema, check every schema it would receive before deploying, redeploy staging a third time (approved here), and verify with chat that an argument-taking tool gets its arguments. If llm-bot fails after the deploy, roll back at once (redeploy the previous commit) and report. BL-016 waits on BL-021.
+
+**Backlog**: BL-021 added (todo → in-progress); BL-016 stays blocked, now also on BL-021.
+
+## REQ-028 – BL-021 implemented, deployed and verified
+**Timestamp**: 2026-12-03T17:18:36Z
+**Context**: LLM progress within REQ-027. Commit `c6022872`.
+
+**Design**: fix at the source. tool-orchestrator advertises each registry tool's stored schema in `tools/list` (`modules/registry/registry-tool-schema.ts`, `registryToolInputSchema()`, a Standard Schema with `~standard.jsonSchema` and a pass-through `validate`). llm-bot is unchanged: its bridge already wraps the MCP schema with the AI SDK `jsonSchema()` when its own registry lookup misses (always, since Sprint 68). Normalization: unwrap the stored AI SDK wrapper `{ jsonSchema }` (258 of 259 rows), drop the root `$schema`, require an object root (otherwise the empty schema). No validation at tool-orchestrator.
+
+**Pre-deploy check of every schema the LLM would receive** (staging `platform_tool_registry`, read-only; normalization run on all 259 rows): 0 fallbacks; all roots `type: object`; no `$schema`, `$ref`/`$defs`, type lists, root combinators or arrays without `items`; 91 tools without parameters; 27 free-form maps (`additionalProperties: {}`) and 2 nested `anyOf`, both accepted by OpenAI non-strict function calling. llm-bot's tools are non-strict: `@ai-sdk/openai` 3.0.1 sends `strict` only when a tool sets it (`strictJsonSchema` applies to `response_format` only). Total about 42 KB (≈10k tokens); llm-bot sends all 293 tools per request (`filteredToolCount` 293).
+
+**Tests**: `registry-tool-schema.test.ts` (15) and two real-SDK tests in `mcp-own-tool-arguments.test.ts` (stored schema in `tools/list`, fails on the BL-020 code; stale arguments still pass through). Related suites 47 passed (575 tests); ESLint clean. The new test caught a shared fallback object (fixed before commit).
+
+**Deploy 3**: `bit deploy --all --loki --context staging` 17:11:38–17:16:37Z, **19 succeeded**.
+
+**Staging verification**:
+- Chat `cb40bf3d…` (same text as REQ-026's `67465f34…`): `tools_prepared` 293 with schema; llm-bot called `counter.list`; tool-orchestrator `raw_params` `toolArgsKeys` **`["scopeType","scopeValue","includeExpired"]`** (before: `[]`); `execute_mcp.success`; reply "The `counter.list` call returned **0 counters**."; `llm_bot.processed` OK. OpenAI accepted all 293 schemas; no rollback needed.
+- Cost, `prompt_logs.usage`: the same request used 11,117 tokens before and **17,182** after (+6,065, +55 %).
+- After the deploy: 0 `bit_degraded`; 18 Bits and 259 tools active; 0 self rows; stream unchanged (`max_age` 604800 s, `allow_msg_ttl` true); `tool.metrics` `toolId` still returns `mode: tool` and counts the LLM's call.
+
+**Backlog**: BL-021 in-progress → done. BL-016 blocked → in-progress (verification report).
