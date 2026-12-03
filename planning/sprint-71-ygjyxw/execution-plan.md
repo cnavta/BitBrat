@@ -108,6 +108,7 @@ The TA was written against an assumed schema, and the TA and IP disagree in thre
 | 16 | Closeout and handoff | `verification-report.md`, `retro.md`, `key-learnings.md`, `publication.yaml`, manifest | BL-017 |
 | 17 | Amendment (REQ-018): heartbeat message expiry via JetStream per-message TTL | `src/services/message-bus/{index,nats-driver}.ts`, `src/common/base-server.ts`, tests, docs | BL-018 |
 | 18 | Amendment (REQ-020): 7-day `max_age` on the JetStream stream | `src/services/message-bus/nats-driver.ts`, tests, docs | BL-019 |
+| 19 | Amendment (REQ-025): tool-orchestrator MCP tools receive their arguments | `src/apps/tool-orchestrator-service.ts`, tests | BL-020 |
 
 ## 6. Execution Order
 
@@ -129,6 +130,8 @@ BL-004 status ────┴─> BL-006 handler ─> BL-007 monitor ─┬─> 
 **Amendment (REQ-018, 2026-12-03)**: BL-018 (heartbeat message expiry) is added after BL-017 in the backlog and runs before BL-016, which now depends on it.
 
 **Amendment (REQ-020, 2026-12-03)**: BL-019 (7-day stream retention) is added after BL-018 and runs before BL-016, which now depends on it.
+
+**Amendment (REQ-025, 2026-12-03)**: BL-020 (MCP arguments for tool-orchestrator tools), found during BL-016, is added after BL-019. BL-016 is re-verified after it.
 
 **Planned commits** (one coherent unit each, AGENTS.md §2.5.1): BL-002+BL-003 → BL-004 → BL-005 → BL-006 → BL-007 → BL-008 → BL-009 → BL-010 → BL-011 → BL-012 → BL-013 → BL-014+BL-015 → BL-016 evidence → BL-017. BL-001 produces no code (request-log evidence only).
 

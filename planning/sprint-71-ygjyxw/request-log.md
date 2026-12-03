@@ -717,6 +717,37 @@ The human explicitly asked for backlog updates on every status change. The LLM u
 **Stream at 05:31:59Z** (`nats stream info BITBRAT`): Maximum Age 7d0h0m0s; Allows Per-Message TTL true; Required API Level 1; first sequence 8,985 @ 2026-11-26 05:32:07 (rolling); 150,100 msgs, 186 MiB; 597 interior deletions (expired heartbeats).
 
 **Findings (pre-existing, not caused by Sprint 71)**:
-1. **tool-orchestrator's own MCP tools receive no arguments.** In the `getMcpServer()` override, own tools are registered with their Zod `inputSchema`, so the SDK calls the callback as `(args, ctx)` (`createToolExecutor` in `@modelcontextprotocol/server`). The callback treats the first parameter as the context (Sprint 65 HOTFIX-007, written for the schema-less aggregated tools) and reads `args.mcpReq.params.arguments`, which is undefined, so every own tool runs with `{}` (`mcp_server.tool_handler_invoked hasArgs:false`). Effect here: `tool.metrics` `toolId`, `sortBy`, `limit` and `minExecutions` are ignored over MCP (the S6 read used the default top-N mode). Same for every other argument-taking tool-orchestrator tool. Aggregated tools (llm-bot's normal path) are not affected.
+1. **tool-orchestrator's own MCP tools receive no arguments.** In the `getMcpServer()` override, own tools are registered with their Zod `inputSchema`, so the SDK calls the callback as `(args, ctx)` (`createToolExecutor` in `@modelcontextprotocol/server`). The callback treats the first parameter as the context (Sprint 65 HOTFIX-007, written for the schema-less aggregated tools) and reads `args.mcpReq.params.arguments`, which is undefined, so every own tool runs with `{}` (`mcp_server.tool_handler_invoked hasArgs:false`). Effect here: `tool.metrics` `toolId`, `sortBy`, `limit` and `minExecutions` are ignored over MCP (the S6 read used the default top-N mode). Same for every other argument-taking tool-orchestrator tool.
+   - **Correction (2026-12-03T05:38Z): aggregated tools, llm-bot's normal path, are affected too.** They are registered without a schema, so the SDK calls the callback with only `ctx`; the code reads `ctx.mcpReq.params.arguments`, but `@modelcontextprotocol/server` 2.0.0 builds `mcpReq` from `id`, `method`, `_meta` and internals only, with no `params`. Every aggregated call is forwarded with `{}`. Staging evidence: the only aggregated calls in 48 h were 5 × `mcp:generate_image` on 2026-12-01T21:07Z (Twitch), all logged `toolArgsKeys: []` and all failed at image-gen-mcp with "prompt: Invalid input: expected string, received undefined". Reproduced with the real SDK (in-memory transport) in a new test. The SDK's `fromJsonSchema()` gives a schema-carrying registration that receives `(args, ctx)`.
 2. **`docker stop` always ends in SIGKILL after 10 s** (exit 137): `close()` runs (the `stopped` event goes out in ~14 ms) but nothing calls `process.exit()` and the HTTP server stays open. Same at `53b1966d`.
 3. `registerCompositionTool()` rewrites `importedAt` for compositions on every orchestrator start, so `importedAt` is not an import signal for compositions (refines Sprint 70 LEARN-002).
+
+## REQ-025 – Amendment: tool-orchestrator MCP tools must receive their arguments (BL-020)
+**Timestamp**: 2026-12-03T14:32:22Z
+**Human** (answer to the question that described the REQ-024 finding: no arguments reach tool-orchestrator's own MCP tools or the aggregated tools it relays for llm-bot): "Fix now + redeploy (Recommended)".
+
+**Interpretation**: scope amendment (AGENTS.md §2.4.1), new backlog item BL-020: fix both registration paths, add tests that use the real MCP SDK, redeploy with `bit deploy --all --loki --context staging` (approved here; it restarts every container and makes no further stream changes), then verify on staging that `tool.metrics` honours `toolId` and that a chat-triggered tool call reaches its tool with arguments. BL-016 waits on BL-020 for that re-verification.
+
+**Backlog**: BL-020 added (todo → in-progress). BL-016 in-progress → blocked (waits on BL-020; WIP limit 1).
+
+## REQ-026 – BL-020 implemented, redeployed and verified; new finding (llm-bot sees no tool parameters)
+**Timestamp**: 2026-12-03T14:43:19Z
+**Context**: LLM progress within REQ-025. Fix commit `2dcff5b9`.
+
+**Implementation** (`src/apps/tool-orchestrator-service.ts`):
+- Registry tools (`getMcpServer()` aggregated loop and `getMcpServerForNamespaces()`) register with `REGISTRY_TOOL_INPUT_SCHEMA = fromJsonSchema({ type: 'object', properties: {} })` from `@modelcontextprotocol/server`, so the SDK calls `(args, ctx)`. The advertised schema is unchanged; the source Bit still validates.
+- Own tools and `executeToolById()` read `(args, ctx)`.
+- Test: `mcp-own-tool-arguments.test.ts`, 6 tests through the real SDK (in-memory transport); 4 fail on the old code (own-tool args and `_meta`, `tool.metrics` `toolId`, aggregated and namespace forwarding); 2 guards pass on both (schema rejection, advertised schema unchanged). tool-orchestrator suites 44 passed (533 tests); ESLint and build clean.
+
+**Redeploy**: `npm run brat -- bit deploy --all --loki --context staging`, 14:35:02–14:39:59Z, **19 succeeded, 0 failed**. Afterwards: 18 Bits active and heartbeating, 259 tools active, 0 self rows, 0 `bit_degraded`; stream unchanged (`max_age` 604800 s, `allow_msg_ttl` true, first message 2026-11-26T14:42:54Z).
+
+**Staging verification** (container logs; Loki was briefly behind after promtail restarted):
+- Own tool: `tool.metrics` `{toolId: "mcp:counter.list"}` over MCP returns `mode: tool` with the aggregate (daily bucket 2026-12-03: 50 executions, `errorRate` 0.2). `{sortBy: p95LatencyMs, limit: 2, minExecutions: 0}` is honoured (before: all ignored).
+- Relayed tool, direct MCP call to `utility.counter.list`: `raw_params` `toolArgsKeys` `["scopeType"]` and `["scopeType","includeExpired"]` (before: always `[]`). `scopeType: "bogus"` is rejected by utility's own validation ("expected one of global|stream|user|session|custom"), so the arguments reach the source Bit; `scopeType: "global"` succeeds.
+- Chat (correlation `67465f34…`): llm-bot called `counter.list` through tool-orchestrator, `execute_mcp.success`, reply "The `counter.list` tool returned **0 counters** for the global scope", `llm_bot.processed` OK. But `toolArgsKeys` was `[]`: the model sent no arguments although asked to.
+
+**New finding (pre-existing, outside BL-020)**: llm-bot shows the model no parameters for any tool served by tool-orchestrator. `prepareToolsForLlm` (`src/common/profiles/llm-profile.ts`) looks each tool's JSON Schema up in `platform_tool_registry` by an id mapped from the MCP name, e.g. `mcp:utility.counter.list`, but registry ids are `mcp:counter.list` / `mcp:scheduler/bit.health` (names changed in Sprint 68). All 293 lookups in this chat logged `schema_fallback` and none `schema_injected`, so the model gets the advertised empty-properties schema and sends `{}`. Fix options: map names back to registry ids in llm-bot, or have tool-orchestrator advertise each tool's stored schema. The second sends about 260 real schemas to the LLM, and an unsupported construct can make the provider reject the whole request (the Sprint 70 llm-bot outage was a tool-list problem), so it needs care.
+
+**BL-020 acceptance**: met except the chat line. The relayed-path check was made by direct MCP calls, because the model sends no arguments until the finding above is fixed (recorded as a deviation).
+
+**Backlog**: BL-020 in-progress → done.

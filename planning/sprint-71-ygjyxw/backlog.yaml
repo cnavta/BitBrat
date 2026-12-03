@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-71-ygjyxw-backlog
-  updated_at: 2026-12-03T05:38:06Z
+  updated_at: 2026-12-03T14:43:19Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -698,13 +698,13 @@ items:
   - id: BL-016
     title: Staging end-to-end validation
     priority: P0
-    status: in-progress
+    status: blocked
     approval: approved
     owner: partnership
     estimate_hours: "4-8"
     plan_ref: [IP Task 11; Execution Plan §8 scenarios 1-9; Sprint 70 LEARN-004, LEARN-008, LEARN-010]
-    dependencies: [BL-001, BL-015, BL-018, BL-019]
-    blocked_reason: null
+    dependencies: [BL-001, BL-015, BL-018, BL-019, BL-020]
+    blocked_reason: "Waits on BL-020 (MCP argument fix, human-directed REQ-025): redeploy and re-verify tool.metrics toolId and a chat-triggered tool call with arguments; S1-S8 already pass (REQ-024)"
     acceptance:
       - Human confirms the staging deploy plan (migration 035, the four flags in env/staging, bit deploy --all --loki --context staging) before any staging write; recorded in request-log.md
       - Scenarios 1-8 of Execution Plan §8 pass with evidence (timestamps, log keys, read-only SQL results, event counts) in verification-report.md; scenario 9 covered by unit tests
@@ -713,11 +713,12 @@ items:
       - Staging end state documented (flags, migration, row counts); flag overlays copied back to the main checkout only with human approval
       - "BL-018 on staging: nats stream info BITBRAT shows per-message TTL allowed; after 10 minutes staging.internal.bit.heartbeat.v1 holds at most about 10 x the heartbeating Bits; nats.stream.msg_ttl_enabled logged, no msg_ttl_unavailable"
       - "BL-019 on staging: nats stream info BITBRAT shows max age 7d; the first message is no older than 7 days; nats.stream.max_age_updated logged once per Bit at most, no ensure_failed"
+      - "BL-020 on staging (after redeploy): tool.metrics with toolId over MCP returns mode tool; a chat-triggered aggregated tool call logs non-empty toolArgsKeys and the tool succeeds"
     evidence:
       - "Deploy (REQ-023): migration 035 applied; four flags in env/staging/tool-orchestrator.yaml; bit deploy --all --loki --context staging 05:04-05:11Z, 19 succeeded (attempt 1 stopped before any staging change: worktree lacked .secure.staging secrets)"
       - "BL-018/BL-019 on staging: max_age 0 -> 7 days (8,464 older messages deleted), allow_msg_ttl on, each logged once by one Bit, no ensure_failed or msg_ttl_unavailable; heartbeat subject steady at 19 Bits x 10; nats stream info: Maximum Age 7d0h0m0s, Allows Per-Message TTL true"
       - "S1-S8 pass (REQ-024): 18 Bits x 20 heartbeats in 10 min, p95 4 ms, 0 false degradations; kill -> degraded in 64 s (25 tools, +25 tool.updated); recovery +25; stop -> 16 deprecated, fail-fast 503 in 2 ms; 40/10 -> errorRate 0.2 via tool.metrics; orchestrator restart clean, 0 self rows; chat reply OK, tool count 289 = 288 + tool.metrics"
-    updated_at: 2026-12-03T05:38:06Z
+    updated_at: 2026-12-03T14:32:22Z
     history:
       - at: 2026-12-02T16:41:00Z
         from: null
@@ -759,6 +760,11 @@ items:
         to: in-progress
         reason: "Human confirmed the amended staging deploy plan (REQ-021)"
         turn_id: REQ-022
+      - at: 2026-12-03T14:32:22Z
+        from: in-progress
+        to: blocked
+        reason: "S1-S8 pass; human directed the MCP argument fix plus redeploy (BL-020) before closing BL-016"
+        turn_id: REQ-025
 
   - id: BL-017
     title: Closeout artifacts and completion handoff
@@ -870,3 +876,43 @@ items:
         to: done
         reason: "Implemented (405673ba); unit tests, real-server checks on NATS 2.15.3 and 2.10, and full validation pass"
         turn_id: REQ-021
+
+  - id: BL-020
+    title: tool-orchestrator MCP tools receive their arguments
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [request-log REQ-024 findings, REQ-025; Execution Plan §5 row 19]
+    dependencies: [BL-012]
+    blocked_reason: null
+    acceptance:
+      - "Own tools (registered with their Zod schema) get the validated arguments and the _meta context: the callback follows the SDK's (args, ctx) convention"
+      - "Aggregated registry tools receive their arguments: registered with a permissive JSON Schema through the SDK's fromJsonSchema(), so the SDK passes (args, ctx); validation stays with the source Bit; the advertised schema is unchanged"
+      - "Every getMcpServer path that registers tools is covered (SSE /mcp and the namespace endpoints)"
+      - "Tests through the real MCP SDK (in-memory transport) fail on the old code and pass on the new"
+      - "Staging after redeploy: tool.metrics with toolId returns mode tool; a chat-triggered aggregated tool call logs non-empty toolArgsKeys and succeeds"
+    evidence:
+      - "Commit 2dcff5b9: registry tools (SSE /mcp and namespace endpoints) register with fromJsonSchema({type: object, properties: {}}) so the SDK passes (args, ctx); own tools and executeToolById read (args, ctx)"
+      - "mcp-own-tool-arguments.test.ts: 6 tests via the real MCP SDK (in-memory transport), 4 fail on the old code; tool-orchestrator suites 44 passed (533 tests); ESLint and build clean"
+      - "Redeploy 14:35-14:39Z, 19 succeeded; 18 Bits active, 0 degraded, stream unchanged"
+      - "Staging: tool.metrics toolId returns mode tool (daily 2026-12-03: 50 executions, errorRate 0.2) and ranking args are honoured; direct MCP call to utility.counter.list logs toolArgsKeys [scopeType] and [scopeType, includeExpired], invalid scopeType rejected by utility, valid one succeeds"
+      - "Deviation: the chat-triggered call (67465f34) succeeded but carried no arguments, because llm-bot shows the model no tool parameters (schema lookup misses every registry id; new finding in REQ-026, outside BL-020)"
+    updated_at: 2026-12-03T14:43:19Z
+    history:
+      - at: 2026-12-03T14:32:22Z
+        from: null
+        to: todo
+        reason: "Human directed the fix and redeploy for the REQ-024 finding (scope amendment)"
+        turn_id: REQ-025
+      - at: 2026-12-03T14:32:22Z
+        from: todo
+        to: in-progress
+        reason: "Starting the MCP argument fix; BL-016 blocked on it"
+        turn_id: REQ-025
+      - at: 2026-12-03T14:43:19Z
+        from: in-progress
+        to: done
+        reason: "Implemented (2dcff5b9), redeployed and verified on staging; chat acceptance line deviated (REQ-026 finding)"
+        turn_id: REQ-026

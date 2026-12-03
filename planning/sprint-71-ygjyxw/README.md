@@ -8,10 +8,11 @@
 - Every execution is recorded for per-tool error rates, latency percentiles and error breakdowns (`tool.metrics`).
 - Heartbeat messages expire from the NATS stream after max(5 min, 3 × interval) (amendment BL-018).
 - Every message on the NATS stream is kept 7 days, then deleted (`max_age`, amendment BL-019).
+- Tools served by tool-orchestrator over MCP receive their arguments again (amendment BL-020, a pre-existing bug found on staging).
 
 **How**: Six feature flags, all default `false`; four are new. Each can be enabled or rolled back on its own.
 
-**Status**: Implementation complete: BL-001 to BL-013, plus amendments BL-018 (heartbeat message expiry, REQ-018) and BL-019 (7-day stream retention, REQ-020). Documentation and validation are BL-014/BL-015. Staging E2E (BL-016) needs human confirmation of the amended deploy plan (REQ-021).
+**Status**: Implementation complete: BL-001 to BL-013, plus amendments BL-018 (heartbeat message expiry, REQ-018) BL-019 (7-day stream retention, REQ-020) and BL-020 (MCP tool arguments, REQ-025). Documentation and validation are BL-014/BL-015. Staging E2E (BL-016) needs human confirmation of the amended deploy plan (REQ-021).
 
 **Reference**: [Tool Orchestrator Guide → Tool Reliability](../../documentation/guides/tool-orchestrator.md#tool-reliability-heartbeats-degradation-status-enforcement-events-metrics) · [Topic Catalog → Tool Lifecycle Topics](../../documentation/reference/topic-catalog.md#tool-lifecycle-topics) · [Execution plan](execution-plan.md) · [Backlog](backlog.yaml) · [Request log](request-log.md) · Architecture: `planning/sprint-69-jgzfwu/technical-architecture.md`
 
@@ -34,6 +35,7 @@
 | BL-013 (P2) | Heartbeat-driven self-healing (`instanceStartedAt`) | coordinator, `events.ts`, `base-server.ts` | `d7a4d53c` |
 | BL-018 (amendment) | Heartbeat message expiry: `PublishOptions.ttlSeconds`; the NATS driver enables `allow_msg_ttl` lazily and sends `Nats-TTL` | `src/services/message-bus/{index,nats-driver}.ts`, `base-server.ts`, `verify-nats-message-ttl.js` | `2f419729` |
 | BL-019 (amendment) | 7-day stream retention: the NATS driver creates `BITBRAT` with `max_age` 7 days and corrects an existing stream; `NATS_STREAM_MAX_AGE_SECONDS` override | `src/services/message-bus/nats-driver.ts`, `verify-nats-message-ttl.js` | `405673ba` |
+| BL-020 (amendment) | MCP tool arguments: registry tools register with the SDK's `fromJsonSchema()` permissive schema so the SDK passes `(args, ctx)`; own tools read `(args, ctx)` | `src/apps/tool-orchestrator-service.ts` | `2dcff5b9` |
 
 ## Feature Flags
 
@@ -104,6 +106,14 @@ REQ-020 later added the stream-wide `max_age` as well (BL-019, below). The heart
 | Effect on deploy | NATS deletes messages older than 7 days as soon as the setting applies. | Staging's stream holds data from 2026-11-25; all consumers were caught up (REQ-018). Event history is in Postgres. |
 | Pub/Sub | No change. | Its subscriptions already keep unacknowledged messages for the default 7 days. |
 
+### Amendment (REQ-025): MCP tool arguments (BL-020)
+
+| Item | Decision | Why |
+|---|---|---|
+| Finding | No tool served by tool-orchestrator over MCP received its arguments. Pre-existing (Sprint 65 HOTFIX-007, `@modelcontextprotocol/server` 2.0.0). | Staging: 5 LLM `generate_image` calls on 2026-12-01 failed with "prompt … received undefined"; `tool.metrics` ignored `toolId` (REQ-024). |
+| Registry tools (llm-bot path, namespace endpoints) | Register with `fromJsonSchema({ type: 'object', properties: {} })`. | Without a schema the SDK calls the callback with only `ctx`, which has no arguments. This schema accepts any object, advertises the same empty-properties schema, and leaves validation to the source Bit. |
+| Own tools | Read `(args, ctx)`. | They were registered with their Zod schema, so the SDK already passed validated arguments first; the code read them from the wrong parameter. |
+
 ## Testing
 
 | Layer | Location | Coverage |
@@ -117,6 +127,7 @@ REQ-020 later added the stream-wide `max_age` as well (BL-019, below). The heart
 | Events | `modules/registry/__tests__/tool-event-publisher.test.ts`, `tool-registry-removal.test.ts` | Emission map, after-write ordering, one event per tool, fail-open, schema validity |
 | Metrics | `modules/metrics/__tests__/*` | Categorizer table, aggregate math, throttling, retention paging, `tool.metrics` |
 | Message TTL | `src/services/message-bus/__tests__/nats-driver-message-ttl.test.ts`; [`verify-nats-message-ttl.js`](verify-nats-message-ttl.js) against real NATS 2.15.3 and 2.10 | Lazy enable, only one setting changed, shared attempt, fallback and backoff, re-enable after 10166, expiry on a real server |
+| MCP arguments | `src/apps/tool-orchestrator-service/__tests__/mcp-own-tool-arguments.test.ts` (real SDK, in-memory transport) | Own tool args and `_meta`, schema rejection, `tool.metrics` `toolId`, aggregated and namespace paths, advertised schema unchanged; 4 of 6 fail on the old code |
 | Stream retention | `src/services/message-bus/__tests__/nats-driver-stream-retention.test.ts`; the same real-server script | Create and correct `max_age`, override validation, both read-modify-write races, `architecture.yaml` parity; on real servers: 7 days applied with nothing else changed, 5 rounds × 8 concurrent processes, older messages deleted when applied |
 | Sprint gate | [`validate_deliverable.sh`](validate_deliverable.sh) | Build, lint, config, contract checks, targeted and full Jest; `NATS_VERIFY_URL` adds the real-server TTL and `max_age` checks |
 | End-to-end | Staging (BL-016) | Execution plan §8 scenarios 1–9 |
