@@ -74,7 +74,7 @@
 | — | MCP arguments (BL-020) | Pass | `toolId` honoured; relayed args reach utility |
 | — | LLM parameters (BL-021) | Pass | the LLM sends `scopeType, scopeValue, includeExpired` |
 
-**End state on staging**: Sprint 71 code at `c6022872`; six lifecycle flags on; migration 035 tables present; `BITBRAT` stream with `max_age` 7 days and `allow_msg_ttl` on. The flag overlay exists only in this worktree's git-excluded `env/staging/`; copying it to the main checkout needs separate human approval (as in Sprint 70), otherwise a deploy from `main` turns the four Sprint 71 flags off again.
+**End state on staging**: Sprint 71 code at `c6022872`; six lifecycle flags on; migration 035 tables present; `BITBRAT` stream with `max_age` 7 days and `allow_msg_ttl` on. The flag overlay was copied to the main checkout's git-excluded `env/staging/` after completion (REQ-031), so deploys from `main` keep the four Sprint 71 flags on.
 
 **Pre-existing findings recorded** (REQ-024, REQ-026): `docker stop` always ends in SIGKILL after 10 s (`close()` never exits the process); compositions get a new `importedAt` on every orchestrator start; llm-bot's own schema lookup never matches (now harmless, still logs 293 debug lines per request).
 
