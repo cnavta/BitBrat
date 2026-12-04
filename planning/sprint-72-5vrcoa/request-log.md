@@ -565,3 +565,34 @@ Also still open from REQ-002: P1/P2 scope, the `internal.mcp.registration.v1` de
 **Validation**: jest tool-orchestrator suites + ack guard: 48 passed (2 skipped), 676 tests passed, 15 skipped; eslint and tsc clean.
 
 **Commit**: `sprint(sprint-72-5vrcoa): add re-import refresh and removal of external servers`.
+
+## REQ-020 – BL-009 external server liveness probe
+**Timestamp**: 2026-12-04T15:39:14Z – 2026-12-04T15:43:03Z
+**Context**: LLM progress within REQ-010. BL-009 `todo → in-progress → done`.
+
+**Changes** (D10):
+- **`tool-status-policy.ts`**:
+  - a new marker `DEGRADED_BY_EXTERNAL_UNREACHABLE`;
+  - `StatusTransitionTrigger` gains `external.unreachable` and `external.recovered`;
+  - two transitions: `active → degraded` on `external.unreachable`, and `degraded → active` on `external.recovered`, which requires that marker, so recovery undoes only the probe's own work;
+  - `lifecycleForDegradation` takes an optional `by` (default `heartbeat.timeout`, unchanged for Sprint 71 callers);
+  - the degraded execution warning names the probes when no reason is stored.
+  - Heartbeats can't recover a probe-degraded tool, and the probe can't recover a heartbeat-degraded one (tested).
+- **`modules/import/external-server-probe.ts`** (new): `ExternalServerProbe`, dependency-injected.
+  - `start()` is a no-op when the interval is 0; the timer is `unref`'d; `stop()` clears it.
+  - `runOnce()` is skipped while a round is in progress (no overlap) and forgets servers that are no longer listed.
+  - For each active external server: MCP ping (5 s). On failure, one `reconnect` (disconnect + `connectServer`, which re-runs the D3 guard), then ping again. A refused reconnect counts as unreachable.
+  - At `failures >= EXTERNAL_MCP_PROBE_FAILURES` it degrades only the rows allowed by `canTransition(…, 'external.unreachable')` (status active), writing a complete lifecycle object and keeping other fields such as `instanceId`. It reports one `ToolTransitionBatch`, which publishes `tool.updated.v2` per tool and invalidates the gateway cache, and does so only once per outage.
+  - On the first success it recovers rows with that marker. The rows' markers are the source of truth, so recovery also works after an orchestrator restart. Deprecated, disabled, other-server and Bit rows never change.
+- **tool-orchestrator**:
+  - `startExternalProbe()` runs when the import subscription is on (the same flag).
+  - Wiring: settings from `tool-lifecycle-config`; `listServers` = `service_registry` records with `kind == 'external'` and not inactive; `ping` = `client.ping({timeout})`; `reconnect` through `McpClientManager`; `updateRow` = `ToolRegistry.updateTool`; transitions via the existing `handleToolTransitions`.
+  - `close()` stops the probe. `listExternalRows()` is now a shared method.
+
+**Tests**:
+- `external-server-probe.test.ts` (10): interval 0 disables; the timer drives rounds and `stop()` halts them; 2 failures change nothing and the 3rd degrades exactly the active rows (deprecated, disabled, other-server and Bit rows are byte-identical), with one batch and a reconnect attempted on each failed ping; a 4th failure doesn't re-degrade; recovery restores exactly the `external.unreachable` rows (a heartbeat-degraded row is untouched); reconnect-then-ping succeeds; a refused reconnect counts as a failure; recovery after a restart; no overlap; removed servers forgotten; policy transitions; the degraded warning.
+- `mcp-import-service.test.ts` +1: the probe starts by default, `EXTERNAL_MCP_PROBE_INTERVAL_MS=0` disables it, and `close()` stops it.
+
+**Validation**: jest tool-orchestrator suites + ack guard: 49 passed (2 skipped), 687 tests passed, 15 skipped; eslint and tsc clean.
+
+**Commit**: `sprint(sprint-72-5vrcoa): add the liveness probe for imported external servers`.

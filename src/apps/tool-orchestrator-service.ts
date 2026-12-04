@@ -28,6 +28,7 @@ import { ToolEventPublisher } from './tool-orchestrator-service/modules/registry
 import { selectTools } from './tool-orchestrator-service/modules/import/import-policy';
 import { createExternalConnectGuard, createConnectTargetOptionsProvider } from './tool-orchestrator-service/modules/import/connect-guard';
 import { McpImportHandler } from './tool-orchestrator-service/modules/import/mcp-import-handler';
+import { ExternalServerProbe } from './tool-orchestrator-service/modules/import/external-server-probe';
 import type { ConnectTargetOptions } from './tool-orchestrator-service/modules/import/import-policy';
 import { busAttrsFromEvent } from '../common/events/attributes';
 import * as os from 'os';
@@ -41,6 +42,8 @@ import {
   MCP_IMPORT_TIMEOUT_MS,
   MCP_IMPORT_MAX_TOOLS,
   MCP_IMPORT_REQUEST_MAX_AGE_MS,
+  EXTERNAL_MCP_PROBE_INTERVAL_MS,
+  EXTERNAL_MCP_PROBE_FAILURES,
   readNumericSetting,
   readAllowedHosts,
 } from '../common/tool-lifecycle-config';
@@ -155,6 +158,7 @@ export class ToolOrchestratorServer extends Bit {
   private documentStore?: any;
   private connectTargetOptions?: () => Promise<ConnectTargetOptions>;
   private mcpImportHandler?: McpImportHandler;
+  private externalProbe?: ExternalServerProbe;
   private registrationSignatures: Map<string, string> = new Map();
 
   // Sprint 70: Bit lifecycle-driven discovery (runs alongside internal.mcp.registration.v1)
@@ -400,7 +404,8 @@ export class ToolOrchestratorServer extends Bit {
       if (lifecycleSubscribed) this.startHeartbeatMonitor(store);
 
       // Sprint 72 (BL-007): external MCP import requests, gated by tool.external.import.enabled.
-      await this.subscribeMcpImport();
+      // Sprint 72 (BL-009): the liveness probe for imported servers runs under the same flag.
+      if (await this.subscribeMcpImport()) this.startExternalProbe();
 
       // Register MCP tools
       this.registerMcpTools();
@@ -476,6 +481,8 @@ export class ToolOrchestratorServer extends Bit {
 
     // Sprint 71: stop timers owned by this service
     this.heartbeatMonitor?.stop();
+    // Sprint 72 (BL-009)
+    this.externalProbe?.stop();
     this.metricsTracker?.stop();
     if (this.cacheRefreshInterval) {
       clearInterval(this.cacheRefreshInterval);
@@ -2922,6 +2929,42 @@ Returns composition metadata (id, name, version, contentHash).`,
     return true;
   }
 
+  /** Sprint 72: rows of one imported server (origin = name and external provenance). */
+  private async listExternalRows(name: string) {
+    return (await this.toolRegistry!.queryToolsByNamespaces(['external']))
+      .filter((row) => row.sourceMetadata?.mcpServer?.name === name && !!row.sourceMetadata?.external);
+  }
+
+  /**
+   * Sprint 72 (BL-009, D10): liveness probe for imported servers. EXTERNAL_MCP_PROBE_INTERVAL_MS 0 disables it.
+   * @returns true when started.
+   */
+  private startExternalProbe(): boolean {
+    const logger = this.getLogger();
+    this.externalProbe = new ExternalServerProbe({
+      intervalMs: readNumericSetting(EXTERNAL_MCP_PROBE_INTERVAL_MS, process.env, logger),
+      failureThreshold: readNumericSetting(EXTERNAL_MCP_PROBE_FAILURES, process.env, logger),
+      logger: logger as any,
+      listServers: async () => ((await this.documentStore?.query('service_registry', {
+        filters: [{ field: 'kind', operator: '==', value: 'external' }],
+      })) ?? []).filter((r: any) => r.status !== 'inactive').map((r: any) => ({ ...r, name: r.name ?? r.id })),
+      ping: async (name, timeoutMs) => {
+        const client = this.mcpClientManager?.getClient(name);
+        if (!client) throw new Error(`no client for ${name}`);
+        await client.ping({ timeout: timeoutMs } as any);
+      },
+      reconnect: async (record) => {
+        await this.mcpClientManager!.disconnectServer(record.name);
+        await this.mcpClientManager!.connectServer(record as any);
+        return !!this.mcpClientManager!.getClient(record.name);
+      },
+      listRows: (name) => this.listExternalRows(name),
+      updateRow: (id, updates) => this.toolRegistry!.updateTool(id, updates),
+      onTransitions: (batch) => this.handleToolTransitions(batch),
+    });
+    return this.externalProbe.start();
+  }
+
   /** Sprint 72 (BL-007): the import handler over this service's registry, client manager and bus. */
   private createMcpImportHandler(): McpImportHandler {
     const logger = this.getLogger();
@@ -2940,8 +2983,7 @@ Returns composition metadata (id, name, version, contentHash).`,
       connectAndDiscover: (config, timeoutMs) => this.mcpClientManager!.connectAndDiscover(config, timeoutMs),
       connectServer: (config) => this.mcpClientManager!.connectServer(config),
       disconnectServer: (name) => this.mcpClientManager!.disconnectServer(name),
-      listExternalRows: async (name) => (await this.toolRegistry!.queryToolsByNamespaces(['external']))
-        .filter((row) => row.sourceMetadata?.mcpServer?.name === name && !!row.sourceMetadata?.external),
+      listExternalRows: (name) => this.listExternalRows(name),
       registry: this.toolRegistry!,
       toolEvents: this.toolEvents as any,
       invalidateTools: (ids) => this.toolGateway?.invalidateTools(ids),

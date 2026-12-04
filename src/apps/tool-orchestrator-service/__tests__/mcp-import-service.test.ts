@@ -61,6 +61,21 @@ describe('tool-orchestrator import subscription (BL-007)', () => {
     expect(s.next).toHaveBeenCalledWith(event, 'OK');
   });
 
+  it('starts the liveness probe (BL-009) by default interval, honours 0, and stops it on close', async () => {
+    s.toolRegistry = { queryToolsByNamespaces: jest.fn(async () => []), updateTool: jest.fn() };
+    expect(s.startExternalProbe()).toBe(true);
+    expect(s.externalProbe.isRunning()).toBe(true);
+    await server.close('test');
+    expect(s.externalProbe.isRunning()).toBe(false);
+
+    process.env.EXTERNAL_MCP_PROBE_INTERVAL_MS = '0';
+    try {
+      expect(s.startExternalProbe()).toBe(false);
+    } finally {
+      delete process.env.EXTERNAL_MCP_PROBE_INTERVAL_MS;
+    }
+  });
+
   it('serves no import-capable MCP tool (tool.import removed)', () => {
     s.registerMcpTools();
     const names: string[] = [...s.registeredTools.keys()];

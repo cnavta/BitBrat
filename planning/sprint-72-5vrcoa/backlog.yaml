@@ -447,7 +447,7 @@ items:
   - id: BL-009
     title: External server liveness probe (degraded on unreachable, exact recovery)
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "3-5"
@@ -459,8 +459,13 @@ items:
       - After EXTERNAL_MCP_PROBE_FAILURES consecutive failures, the server's active tools become degraded with lifecycle.degradedBy external.unreachable (complete lifecycle object written), one tool.updated.v2 each (trigger external.unreachable), and the gateway tool cache is invalidated for them
       - The first successful probe restores exactly the external.unreachable tools to active (trigger external.recovered) and reconnects the client if needed, re-running the D3 address check; deprecated, disabled and Bit tools never change
       - Degraded external tools stay served and execute with a warning under the Sprint 71 status gate (tool-status-policy covers the new marker); tests with fake timers and the fake store
-    evidence: []
-    updated_at: 2026-12-04T14:35:39Z
+    evidence:
+      - src/apps/tool-orchestrator-service/modules/import/external-server-probe.ts
+      - modules/lifecycle/tool-status-policy.ts (external.unreachable marker, transitions, warning reason)
+      - src/apps/tool-orchestrator-service.ts (startExternalProbe, close)
+      - modules/import/__tests__/external-server-probe.test.ts (10); __tests__/mcp-import-service.test.ts (+1)
+      - request-log.md REQ-020
+    updated_at: 2026-12-04T15:43:03Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -482,6 +487,16 @@ items:
         to: todo
         reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
         turn_id: REQ-008
+      - at: 2026-12-04T15:39:14Z
+        from: todo
+        to: in-progress
+        reason: Started (working order after BL-008)
+        turn_id: REQ-010
+      - at: 2026-12-04T15:43:03Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified (10 probe tests with fake timers and fake store; wiring test; tool-orchestrator suites 687 passed)
+        turn_id: REQ-010
 
   - id: BL-010
     title: brat BusClient (NATS publish without stream side effects, wait by correlationId)
