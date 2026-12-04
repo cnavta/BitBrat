@@ -828,7 +828,7 @@ items:
   - id: BL-020
     title: Import routing rule in event-router (seeded; staging single-row upsert procedure)
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "1-2"
@@ -839,8 +839,11 @@ items:
       - seed-data-definitions.ts includes rule mcp-import-request (enabled, priority per D19 and BL-001's audit, logic type == mcp.import.requested.v1 and routing.stage == initial, routing stage reaction, slip [tool-orchestrator -> internal.mcp.import.requested.v1, maxAttempts 1])
       - A RouterEngine test with the full seeded rule set routes an initial mcp.import.requested.v1 event to internal.mcp.import.requested.v1 (not initial-contextualization) and leaves chat routing unchanged
       - The single-row upsert for an existing environment (this rule only; never a full brat seed) and its removal are documented for BL-014 and used in BL-017
-    evidence: []
-    updated_at: 2026-12-04T14:35:39Z
+    evidence:
+      - tools/brat/src/seeding/seed-data-definitions.ts (getMcpImportRequestRule, mcpImportRuleUpsertSql)
+      - src/services/routing/__tests__/mcp-import-rule.test.ts (6 tests)
+      - request-log.md REQ-017
+    updated_at: 2026-12-04T15:25:32Z
     history:
       - at: 2026-12-03T23:44:59Z
         from: null
@@ -852,6 +855,16 @@ items:
         to: todo
         reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
         turn_id: REQ-008
+      - at: 2026-12-04T15:23:30Z
+        from: todo
+        to: in-progress
+        reason: Started (working order after BL-019)
+        turn_id: REQ-010
+      - at: 2026-12-04T15:25:32Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified (router tests with the full seeded set through the real rule loader; upsert/remove SQL helper tested)
+        turn_id: REQ-010
 
   - id: BL-021
     title: Tool lifecycle events v2 as InternalEventV2; shared service-event builder; v1 publishing retired

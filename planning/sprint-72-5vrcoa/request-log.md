@@ -467,3 +467,27 @@ Also still open from REQ-002: P1/P2 scope, the `internal.mcp.registration.v1` de
 **Commit**: `sprint(sprint-72-5vrcoa): harden api-gateway permissions and stamp the principal`.
 
 **Test residue (cleaned)**: the dev-mcp run provisioned an agent-dev context entry. The likely sources are `agent-dev-context-manager.test.ts` and `environment-validation.test.ts`; `--testPathIgnorePatterns agent-dev-e2e` doesn't exclude them. It left three things: `.brat/ephemeral-contexts.yaml` modified, and the git-ignored `env/agent-dev-1796397706958-7168fbbd/` and `infrastructure/docker-compose/docker-compose.agent-dev-1796397706958-7168fbbd.yaml`. No containers were created (`docker ps -a` shows none). I restored the tracked file with `git checkout --` and removed the two ignored paths after inspecting them. Later dev-mcp runs exclude `agent-dev|environment-validation` (Sprint 70 FOLLOW-006 pattern).
+
+## REQ-017 – BL-020 import routing rule
+**Timestamp**: 2026-12-04T15:23:30Z – 2026-12-04T15:25:32Z
+**Context**: LLM progress within REQ-010. BL-020 `todo → in-progress → done`.
+
+**Changes** (`tools/brat/src/seeding/seed-data-definitions.ts`):
+- `getMcpImportRequestRule()`: rule `mcp-import-request`, enabled, priority 5. Logic: `type == 'mcp.import.requested.v1'` AND `routing.stage == 'initial'`. Routing stage `reaction`, with one slip step `{v:'1', id:'tool-orchestrator', nextTopic:'internal.mcp.import.requested.v1', attributes:{origin:'event-router'}, maxAttempts:1}` and empty enrichments. It is seeded first in `getInitialRoutingRules` (Postgres and Firestore seed writers). The priority holds against BL-001's staging audit, where the lowest priority in use is 10.
+- `routingRuleRowData()`: the exact `routing_rules.data` shape the seed writer stores.
+- `mcpImportRuleUpsertSql()` gives `{upsert, remove}` for an **existing** environment: a single-row `INSERT … ON CONFLICT (id) DO UPDATE` for this rule only (never a full `brat seed`), and `DELETE … WHERE id = 'mcp-import-request'`. This is the BL-017 staging step (after confirmation) and the BL-014 doc procedure.
+- Not changed: the legacy Firestore `brat setup` rule list (`tools/brat/src/cli/setup.ts`, whose test pins 4 rules). The AC targets the seed definitions; Firestore is deprecated.
+
+**Seed detail found**: the seeded `contextualization-reaction-bot` (priority 10) matches `@<bot>` mentions at **any** stage. The staging copy was edited to require stage `contextualization`. Import events carry no `message`, and priority 5 wins anyway (tested).
+
+**Tests**: `src/services/routing/__tests__/mcp-import-rule.test.ts` (6) runs the full seeded set through the real `DocumentStoreRuleLoader` (validation and sort) and `RouterEngine`. Coverage:
+- the rule sorts first, priority 5, below all others;
+- an initial import → `tool-orchestrator` on `internal.mcp.import.requested.v1`, stage `reaction`, `maxAttempts` 1, with payload and `ingress.principal` preserved;
+- chat unchanged: a plain message → `initial-contextualization` with its four steps; a mention → `contextualization-reaction-bot`;
+- an import whose payload mentions the bot still → tool-orchestrator;
+- no match outside stage `initial`;
+- the upsert SQL round-trips the seeded row data, and the remove SQL.
+
+**Validation**: jest routing, seeding and setup: 10 suites, 42 passed after the fix (the first run had 1 failure, from the wrong test assumption above); eslint and tsc clean.
+
+**Commit**: `sprint(sprint-72-5vrcoa): seed the mcp-import-request routing rule`.
