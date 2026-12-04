@@ -847,3 +847,29 @@ Results are recorded in the new `verification-report.md`; it gets re-run at the 
 - the worktree overlay `env/staging/tool-orchestrator.yaml` has `ENABLE_EXTERNAL_MCP_IMPORT: true` and `EXTERNAL_MCP_ALLOWED_HOSTS: ""`, and the fixture token is removed;
 - the running tool-orchestrator keeps the test allowlist until the next deploy (overlays are resolved at deploy time), and nothing it allows exists any more;
 - local token files are deleted.
+
+## REQ-030 – BL-018 closeout and handoff push
+**Timestamp**: 2026-12-04T17:54:00Z – 2026-12-04T17:57:04Z
+**Context**: LLM progress (closeout after BL-017; AGENTS.md §2.7–2.9.1). PR policy: the human creates the PR (REQ-008).
+
+**Actions**:
+- `validate_deliverable.sh` at head `647825a4`: 77 passed, 0 failed, 1 warning (the uncommitted BL-018 start entry).
+- `verification-report.md` completed:
+  - closeout run;
+  - BL-017 table (S1–S13) and the five defects;
+  - follow-ups;
+  - reconciliation of every backlog item;
+  - deviations from the plan.
+- `retro.md` (OBS-001..010, PART-001..003, FOLLOW-001..008) and `key-learnings.md` (LEARN-001..008), from the templates.
+- **Main checkout overlay** (approved REQ-026): `ENABLE_EXTERNAL_MCP_IMPORT: true` and `EXTERNAL_MCP_ALLOWED_HOSTS: ""` appended to `/…/BitBratPlatform/env/staging/tool-orchestrator.yaml` (git-ignored there). The file is now identical to the worktree overlay; no fixture token; checked that it parses.
+- Branch audit against base `48028894`:
+  - 99 files, all sprint scope;
+  - 18 commits, all `sprint(sprint-72-5vrcoa)`;
+  - no secret files;
+  - no token values in the added lines.
+- `publication.yaml` written with `pushStatus: pending`.
+- One handoff push of the feature branch follows this commit. The human creates the PR; the LLM opens none.
+
+**Local cleanup**:
+- deleted: the test token files in `/tmp/s72-e2e` (REQ-029);
+- removed after the push: the deploy wrappers and logs in `/tmp/s72-e2e`.

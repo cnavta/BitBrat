@@ -19,7 +19,9 @@
 | Residue: `.brat/ephemeral-contexts.yaml`, `env/agent-dev-*` | PASS |
 | **Total** | **77 passed, 0 failed, 1 warning** (uncommitted `backlog.yaml` at run time) |
 
-The first run (REQ-025) failed only its residue check: `tools/brat/src/dev-mcp/tools/agent-dev.test.ts` ("provision returns JSON response") scaffolds a real agent-dev context into the repository. The residue was removed (no containers existed), the suite was added to the script's exclusions (with `agent-dev-e2e`, `agent-dev-context-manager`, `environment-validation`; they test no Sprint 72 code), and the re-run passed. To be re-run at the closeout head (BL-018).
+The first run (REQ-025) failed only its residue check: `tools/brat/src/dev-mcp/tools/agent-dev.test.ts` ("provision returns JSON response") scaffolds a real agent-dev context into the repository. The residue was removed (no containers existed), the suite was added to the script's exclusions (with `agent-dev-e2e`, `agent-dev-context-manager`, `environment-validation`; they test no Sprint 72 code), and the re-run passed.
+
+**Closeout re-run (BL-018)** at head `647825a4` (after BL-017 and its five fixes), 2026-12-04 ~17:55Z: **77 passed, 0 failed, 1 warning** (the uncommitted BL-018 start entry in `backlog.yaml`). Full jest and the targeted suites pass; the agent-dev provisioning suites stay excluded as above (`agent-dev-e2e` fails on `docker compose down`, environmental and unrelated).
 
 ## Backlog evidence (implementation)
 
@@ -40,8 +42,40 @@ The first run (REQ-025) failed only its residue check: `tools/brat/src/dev-mcp/t
 | BL-012 | dev MCP `mcp.import`; context gateway URLs | REQ-022, `451c6992` |
 | BL-013 | llm-bot tool refresh | REQ-023, `f46f4daf` |
 | BL-014, BL-015 | Documentation; migration guide | REQ-024, `d6619de5` |
-| BL-016 | Validation script | REQ-025 |
+| BL-016 | Validation script | REQ-025, `5e015abb` |
+| BL-017 | Staging end-to-end S1–S13 | REQ-026–REQ-029, `139b4ff6`, `647825a4`; section below |
+| BL-018 | Closeout (this report, retro, key learnings, publication, main-checkout overlay, push) | REQ-030; `publication.yaml` |
 | BL-010 | Cancelled (human direction, REQ-005/REQ-006) | — |
+
+Revisions after completion, all recorded in the item histories: BL-006 and BL-007 (S1 defects, REQ-028), BL-011 (`--gateway-url`, connect-error handling, REQ-028), BL-008 and BL-012 (S10 and S3 defects, REQ-029).
+
+## Reconciliation
+
+| Category | Items |
+|----------|-------|
+| Completed | BL-001–BL-009, BL-011–BL-017, BL-019–BL-021 (19 items), each with acceptance evidence in `backlog.yaml` |
+| In progress | BL-018 (closeout) |
+| Partial | none |
+| Deferred | none |
+| Cancelled | BL-010 (direct NATS `BusClient`; human direction REQ-005/REQ-006) |
+| Blocked | none |
+
+## Deviations from the execution plan
+
+| Deviation | Accepted / recorded |
+|-----------|--------------------|
+| BL-010 cancelled; entry through api-gateway and event-router; BL-019–BL-021 added | human direction, REQ-005/REQ-006 (plan rev. 2) |
+| D10: unreachable external servers' tools become `degraded`, not `deprecated` (IP scenario 6) | human, REQ-008 |
+| BL-011 and BL-012 promoted to P0; BL-013 moved from P2 to P1 | human, REQ-008 |
+| BL-015 was set in progress while BL-014 was still open (WIP limit briefly exceeded; fact-gathering only) | recorded in BL-015's history |
+| Staging E2E client ran in a container on the staging network, not on the workstation (`node` cannot reach LAN hosts; no SSH forwarding) | REQ-028; same compiled client code |
+| S3: the dev MCP handler ran in that container with the gateway URL that `resolveGatewayUrl('staging')` (ContextResolver) returned on the workstation | REQ-029 |
+| S7: "allowlisted host, dead port" tested as an unresponsive allowlisted host (paused fixture), because the allowlist entry is `host:port` | REQ-029 |
+| S8: tool-orchestrator restarted by the approved `--all` redeploy of the S1 fixes rather than a lone restart | REQ-029 |
+| S11: token use before/after the import measured with the same prompt with imported tools and after cleanup without them | REQ-029 |
+| A second `--all` deploy (REQ-029) to put the S1 fixes live, after the single-service deploy failed on a pre-existing brat bug | REQ-029 (within REQ-026's deploy of this branch) |
+| The S3 and S10 fixes (after `139b4ff6`) are unit-tested, not deployed to staging | REQ-029 |
+| ~38-minute staging outage during deploy attempt 3 | disclosed, REQ-027 |
 
 ## Staging end-to-end (BL-017)
 

@@ -1,0 +1,22 @@
+branch: feature/sprint-72-5vrcoa-sprint-72-extensibility-extern
+remote: origin
+headCommit: null # set after the handoff push (REQ-030)
+pushStatus: pending # pending | succeeded | failed | waived
+pushedAt: null
+validation:
+  script: planning/sprint-72-5vrcoa/validate_deliverable.sh
+  result: "Passed 77, Failed 0, Warnings 1 (2026-12-04 ~17:55Z at 647825a4; the warning is the uncommitted BL-018 start entry)"
+  staging: "BL-017: S1-S12 pass on staging (S13 by unit tests); five defects found and fixed; deploys REQ-027 (one ~38-minute outage) and REQ-029; cleanup back to the baseline. See verification-report.md"
+pr:
+  desired: true
+  owner: human # REQ-008: the human creates the PR after the LLM pushes the verified branch once
+  timing: after handoff push
+  status: planned # not-planned | planned | created | failed | waived
+  url: null
+release:
+  decision: human # no version bump, tag or release by the LLM
+completion:
+  declaredAt: null
+  completedAt: null
+  completionMode: null
+history: []
