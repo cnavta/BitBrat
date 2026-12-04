@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-72-5vrcoa-backlog
-  updated_at: 2026-12-04T14:35:39Z
+  updated_at: 2026-12-04T17:30:48Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -307,7 +307,7 @@ items:
       - src/apps/tool-orchestrator-service.ts (adapter external path, guard wiring); modules/gateway/tool-gateway.ts (remote name, no _meta)
       - tests - client-manager-external (19), registry-watcher-external (1), connect-guard (6), external-tool-rows (6), external-adapter (4), mcp-execution external case
       - request-log.md REQ-015
-    updated_at: 2026-12-04T15:16:50Z
+    updated_at: 2026-12-04T17:30:48Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -334,6 +334,11 @@ items:
         to: done
         reason: All acceptance criteria verified (fixture over real HTTP with the real SDK client, fake-store adapter tests; regression 1758 passed)
         turn_id: REQ-010
+      - at: 2026-12-04T17:30:48Z
+        from: done
+        to: done
+        reason: Defect fix found by the staging E2E (S1) - external row schema comparison ignores object key order (PostgreSQL JSONB reorders keys), so reconnects no longer publish spurious tool.updated.v2
+        turn_id: REQ-028
 
   - id: BL-007
     title: tool-orchestrator import handler (routed InternalEventV2 request -> completed/failed reply and notification); tool.import stub removed
@@ -363,7 +368,7 @@ items:
       - modules/import/__tests__/mcp-import-handler.test.ts (28), __tests__/mcp-import-chain.test.ts (2), __tests__/mcp-import-service.test.ts (6)
       - modules/import/__fixtures__/import-harness.ts
       - request-log.md REQ-018
-    updated_at: 2026-12-04T15:35:05Z
+    updated_at: 2026-12-04T17:30:48Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -390,6 +395,11 @@ items:
         to: done
         reason: All acceptance criteria verified (handler 28, chain 2, service 6 tests; regression 3473 passed). Removal-only codes NOT_FOUND/NOT_EXTERNAL are delivered and tested with the removal path in BL-008
         turn_id: REQ-010
+      - at: 2026-12-04T17:30:48Z
+        from: done
+        to: done
+        reason: Defect fix found by the staging E2E (S1) - the live connect carries the record's status, so the registry watcher no longer restarts the new connection
+        turn_id: REQ-028
 
   - id: BL-008
     title: Re-import refresh and removal of external servers
@@ -545,7 +555,7 @@ items:
       - tools/brat/src/oclif-commands/tool/import.ts (+ business/tool-import-command.test.ts, 11)
       - package.json oclif topic tool
       - request-log.md REQ-021
-    updated_at: 2026-12-04T15:46:35Z
+    updated_at: 2026-12-04T17:30:48Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -577,6 +587,11 @@ items:
         to: done
         reason: All acceptance criteria verified (helper 18 incl. real ApiGatewayClient over WebSocket, command 11; oclif discovers brat tool import after build)
         turn_id: REQ-010
+      - at: 2026-12-04T17:30:48Z
+        from: done
+        to: done
+        reason: Material revision - --gateway-url flag added; connect failures return rejected instead of crashing (defect found by the staging E2E, S1)
+        turn_id: REQ-028
 
   - id: BL-012
     title: dev MCP `mcp.import` tool; dev MCP gateway URL resolution through ContextResolver
@@ -833,7 +848,7 @@ items:
   - id: BL-017
     title: Staging end-to-end validation (S1-S13)
     priority: P0
-    status: todo
+    status: in-progress
     approval: approved
     owner: partnership
     estimate_hours: "7-11"
@@ -848,7 +863,7 @@ items:
       - Cleanup verified - all ext-* servers removed, fixture container removed, E2E token revoked, registry tool count equal to the BL-001 baseline; routing rule and flags left as the human directs
       - Results recorded in verification-report.md
     evidence: []
-    updated_at: 2026-12-04T14:35:39Z
+    updated_at: 2026-12-04T16:07:56Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -870,6 +885,11 @@ items:
         to: todo
         reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
         turn_id: REQ-008
+      - at: 2026-12-04T16:07:56Z
+        from: todo
+        to: in-progress
+        reason: Started - staging deploy plan prepared; awaiting human confirmation before any staging change
+        turn_id: REQ-010
 
   - id: BL-018
     title: Closeout artifacts and completion handoff

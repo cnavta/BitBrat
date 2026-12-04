@@ -28,6 +28,8 @@ import {
 
 /** The ApiGatewayClient surface this helper uses (injectable for tests). */
 export interface ImportGatewayClient {
+  /** ApiGatewayClient is an EventEmitter; an 'error' event without a listener would crash the process. */
+  on?(event: 'error', listener: (err: Error) => void): unknown;
   connect(): Promise<void>;
   disconnect(): Promise<void>;
   sendMessage(options: {
@@ -158,7 +160,18 @@ function outcomeFrom(reply: any): { completed?: McpImportCompletedPayloadV1; fai
 export async function sendMcpImportRequest(options: SendImportOptions): Promise<McpImportResult> {
   const correlationId = options.correlationId ?? randomUUID();
   const client = options.createClient({ gatewayUrl: options.gatewayUrl, authToken: options.authToken, userId: options.userId });
-  await client.connect();
+  // Errors surface through connect()/sendMessage(); the listener only keeps the emitter from throwing
+  // (found in the Sprint 72 staging E2E: an unreachable gateway crashed `brat tool import`).
+  client.on?.('error', () => undefined);
+  try {
+    await client.connect();
+  } catch (err) {
+    return {
+      status: 'rejected',
+      correlationId,
+      message: `could not connect to api-gateway at ${options.gatewayUrl}: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
   try {
     const wait = options.wait !== false;
     let reply: any;

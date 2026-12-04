@@ -110,6 +110,17 @@ describe('McpImportHandler: happy path (new server)', () => {
     expect(h.logs.some((l) => l.msg === 'mcp_import.notification_failed')).toBe(true);
   });
 
+  it('the registry watcher replaying the stored record keeps the live connection (no restart)', async () => {
+    // Found in the Sprint 72 staging E2E: the live connect lacked the record's status, so the watcher's
+    // connectServer for the new record saw a different signature and restarted the connection.
+    await h.handler.handle(importRequest(validImport(h)));
+    const client = h.manager.getClient('ext-fixture');
+    expect(client).toBeDefined();
+    await h.manager.connectServer(toLoopback(h.records.get('ext-fixture') as any, h.fixture.port));
+    expect(h.manager.getClient('ext-fixture') === client).toBe(true);
+    expect(h.logs.filter((l) => l.msg === 'mcp.client_manager.restarting')).toEqual([]);
+  });
+
   it('after a simulated restart, the record reconnects with the same filter and creates no duplicates', async () => {
     await h.handler.handle(importRequest(validImport(h)));
     const before = (await h.rows()).length;

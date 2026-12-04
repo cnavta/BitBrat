@@ -38,7 +38,7 @@ describe('brat tool import', () => {
 
   it('extends BratCommand with the base flags', () => {
     expect(ToolImport.prototype).toBeInstanceOf(BratCommand);
-    expect(Object.keys(ToolImport.flags)).toEqual(expect.arrayContaining(['context', 'verbose', 'url', 'filter', 'required-roles', 'secret-ref', 'remove', 'wait', 'timeout', 'token', 'json']));
+    expect(Object.keys(ToolImport.flags)).toEqual(expect.arrayContaining(['context', 'verbose', 'url', 'filter', 'required-roles', 'secret-ref', 'remove', 'wait', 'timeout', 'token', 'gateway-url', 'json']));
   });
 
   it('sends the D1 payload to the context gateway with the token and prints the result table', async () => {
@@ -57,6 +57,12 @@ describe('brat tool import', () => {
       waitForResponse: true, timeoutMs: 45000,
     });
     expect(lines[0]).toBe('Imported ext-fixture: 1 registered, 0 updated, 0 skipped, 0 removed');
+  });
+
+  it('--gateway-url overrides the context gateway', async () => {
+    const { cmd, created } = command({ serverName: 'ext-fixture' }, { url: 'https://x/mcp', token: 't', 'gateway-url': 'ws://127.0.0.1:13003/ws/v1' }, async () => ({ payload: completed }));
+    await cmd.run();
+    expect(created[0].gatewayUrl).toBe('ws://127.0.0.1:13003/ws/v1');
   });
 
   it('uses BITBRAT_API_TOKEN when no --token is given', async () => {

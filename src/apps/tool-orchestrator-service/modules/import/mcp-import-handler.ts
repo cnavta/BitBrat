@@ -363,8 +363,10 @@ export class McpImportHandler {
     for (const p of published) await p().catch(() => undefined);
     this.deps.invalidateTools?.(results.filter((r) => r.status === 'updated').map((r) => `mcp:${plan.serverName}/${r.name}`));
     try {
+      // The connection fields match the stored record (status included): the registry watcher then sees
+      // the same connection signature for the new record and keeps this connection instead of restarting it.
       await this.deps.connectServer({
-        name: plan.serverName, kind: 'external', transport: plan.transport, url: plan.target.url,
+        name: plan.serverName, kind: 'external', transport: plan.transport, url: plan.target.url, status: 'active',
         env: plan.auth?.env ?? {}, requiredRoles: plan.requiredRoles, toolFilter: imported,
         lastImport: { correlationId: base.correlationId, requestedBy: base.requestedBy, at, outcome: 'completed' },
       } as McpServerConfig);

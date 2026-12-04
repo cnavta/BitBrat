@@ -121,6 +121,21 @@ describe('sendMcpImportRequest', () => {
     expect(rejectedClient.disconnect).toHaveBeenCalled();
   });
 
+  it('reports an unreachable gateway as rejected without crashing on the client error event (staging E2E finding)', async () => {
+    const { EventEmitter } = require('events');
+    const client: any = new EventEmitter();
+    client.connect = jest.fn(async () => {
+      const err = Object.assign(new Error('connect EHOSTUNREACH 192.0.2.1:3003'), { code: 'EHOSTUNREACH' });
+      client.emit('error', err); // ApiGatewayClient emits before rejecting; no listener would throw
+      throw err;
+    });
+    client.disconnect = jest.fn(async () => undefined);
+    client.sendMessage = jest.fn();
+    await expect(sendMcpImportRequest({ gatewayUrl: 'ws://gw:3003/ws/v1', payload, correlationId: 'c7', createClient: () => client }))
+      .resolves.toEqual({ status: 'rejected', correlationId: 'c7', message: 'could not connect to api-gateway at ws://gw:3003/ws/v1: connect EHOSTUNREACH 192.0.2.1:3003' });
+    expect(client.sendMessage).not.toHaveBeenCalled();
+  });
+
   it('treats an unexpected reply as rejected', async () => {
     const client = fakeClient(async () => ({ type: 'chat.message.received', payload: { text: 'hi' } }));
     await expect(sendMcpImportRequest({ gatewayUrl: 'ws://gw', payload, correlationId: 'c6', createClient: () => client }))

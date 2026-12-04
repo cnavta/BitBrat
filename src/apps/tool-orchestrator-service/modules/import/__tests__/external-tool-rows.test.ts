@@ -65,6 +65,24 @@ describe('upsertExternalToolRow', () => {
     expect(JSON.stringify(store.peek(TOOL_REGISTRY_COLLECTION, 'mcp:ext-fixture/echo'))).toBe(before);
   });
 
+  it('reports unchanged when the stored schema only differs in key order (PostgreSQL JSONB order)', async () => {
+    await upsertExternalToolRow(registry, input(), NOW);
+    // JSONB returns shorter keys first: type, required, properties.
+    await store.set(TOOL_REGISTRY_COLLECTION, 'mcp:ext-fixture/echo', {
+      inputSchema: { type: 'object', required: ['text'], properties: { text: { type: 'string' } } },
+    }, true);
+    const outcome = await upsertExternalToolRow(registry, input({ provenance: { importedVia: 'discovery', importedAt: 'later' } }), NOW);
+    expect(outcome.status).toBe('unchanged');
+    expect(store.peek(TOOL_REGISTRY_COLLECTION, 'mcp:ext-fixture/echo')?.sourceMetadata?.external?.importedVia).toBe('internal.mcp.import.requested.v1');
+  });
+
+  it('still reports a reordered array (required) as a schema change', async () => {
+    const schema = { type: 'object', properties: { a: { type: 'number' }, b: { type: 'number' } }, required: ['a', 'b'] };
+    await upsertExternalToolRow(registry, input({ inputSchema: schema }), NOW);
+    const outcome = await upsertExternalToolRow(registry, input({ inputSchema: { ...schema, required: ['b', 'a'] } }), NOW);
+    expect(outcome.status === 'updated' && outcome.changes.map((c) => c.field)).toEqual(['inputSchema']);
+  });
+
   it('persists a changed description, schema and roles, keeps status and lifecycle', async () => {
     await upsertExternalToolRow(registry, input(), NOW);
     await store.set(TOOL_REGISTRY_COLLECTION, 'mcp:ext-fixture/echo', { status: 'degraded', lifecycle: { degradedBy: 'external.unreachable' } }, true);

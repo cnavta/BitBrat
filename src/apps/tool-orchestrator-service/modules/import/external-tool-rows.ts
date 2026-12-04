@@ -40,8 +40,25 @@ export type ExternalRowOutcome =
   | { status: 'unchanged'; id: string; row: ToolRegistryDocument }
   | { status: 'conflict'; id: string; reason: string };
 
+/** Object keys sorted recursively; array order kept. */
+function sortedKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortedKeys);
+  if (value && typeof value === 'object') {
+    return Object.keys(value as Record<string, unknown>).sort().reduce<Record<string, unknown>>((acc, key) => {
+      acc[key] = sortedKeys((value as Record<string, unknown>)[key]);
+      return acc;
+    }, {});
+  }
+  return value;
+}
+
+/**
+ * JSON equality independent of object key order: PostgreSQL JSONB returns keys in its own order
+ * (shorter keys first), so a stored schema never stringifies like the server's copy (found in the
+ * Sprint 72 staging E2E: every reconnect reported an inputSchema change).
+ */
 function sameJson(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  return JSON.stringify(sortedKeys(a ?? null)) === JSON.stringify(sortedKeys(b ?? null));
 }
 
 function sameRoles(a: readonly string[] = [], b: readonly string[] = []): boolean {

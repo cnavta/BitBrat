@@ -739,3 +739,65 @@ Results are recorded in the new `verification-report.md`; it gets re-run at the 
 - `gcloud auth print-access-token` fails: the human must run `gcloud auth login` before any staging deploy (the pre-deploy hook needs it).
 
 **Commit**: `sprint(sprint-72-5vrcoa): add the Sprint 72 deliverable validation script`.
+
+## REQ-026 – BL-017 staging deploy plan confirmed
+**Timestamp**: 2026-12-04T16:37:00Z
+**Human** (answers to the confirmation questions, which named every effect): "Run the full plan (Recommended)"; end state: "Keep rule + flag, empty allowlist (Recommended)".
+
+**Confirmed plan**:
+1. The human runs `gcloud auth login` if the check fails.
+2. In the worktree's `env/staging/tool-orchestrator.yaml` (untracked): `ENABLE_EXTERNAL_MCP_IMPORT: true`, `EXTERNAL_MCP_ALLOWED_HOSTS: ext-fixture:8080`, and a random test `EXTERNAL_MCP_FIXTURE_TOKEN`. Overlays reach every container.
+3. `npm run brat -- bit deploy --all --loki --context staging` (about 9 min; recreates every container). This puts the gateway hardening, tool events v2, the llm-bot refresh, and import + probe live.
+4. Single-row upsert of the `mcp-import-request` rule.
+5. One test API token with `mcp:import`; the raw value lives only in a 0600 temp file outside the repo.
+6. A temporary fixture container `ext-fixture` on `bitbrat-staging-network`.
+7. S1–S13, including a tool-orchestrator restart, a fixture stop/start, the anonymous inject denial, and a chat that calls the imported tool.
+8. Cleanup: ext-* servers, the fixture container, the test token. The end state keeps the rule and `ENABLE_EXTERNAL_MCP_IMPORT=true` with `EXTERNAL_MCP_ALLOWED_HOSTS` empty (deny all), and those values are copied to the main checkout at closeout.
+
+## REQ-027 – BL-017 staging deploy (four attempts; a ~38-minute staging outage)
+**Timestamp**: 2026-12-04T16:37:15Z – 2026-12-04T17:22:00Z
+**Context**: LLM progress within REQ-026 (the approved plan, step 3). `gcloud auth` worked without a new login.
+
+**Preparation** (local, untracked): `env/staging/tool-orchestrator.yaml` gained `ENABLE_EXTERNAL_MCP_IMPORT: true`, `EXTERNAL_MCP_ALLOWED_HOSTS: ext-fixture:8080` and a random `EXTERNAL_MCP_FIXTURE_TOKEN`. The test tokens (fixture token, E2E API token and its SHA-256) live in `/tmp/s72-e2e/` (0600, outside the repo); values are never printed.
+
+**Attempts** (`npm run brat -- bit deploy --all --loki --context staging` from the worktree):
+1. 16:37:15Z: failed immediately syncing hooks (rsync: `ssh: connect to host staging.bitbrat.lan port 22: Undefined error: 0`). Nothing changed on staging.
+2. 16:37:56Z: with a process-scoped `ssh` wrapper on `PATH` (`ConnectionAttempts=5`, ControlMaster multiplexing; 15/15 test connects passed), it failed transferring the secure file. On macOS, `scp` calls `/usr/bin/ssh` directly and so bypassed the wrapper. Nothing changed on staging (26 containers still up). I added an `scp` wrapper (`-S` the ssh wrapper); 6/6 test copies passed.
+3. 16:38:37Z: the build ran and compose stopped every staging container (exit 137 / 0 between about 16:41 and 16:45Z). The local process then **hung** with no further output until the 40-minute background limit killed it (17:18Z). The cause was almost certainly a dead multiplexed SSH master: the next command printed `mux_client_request_session: read from master failed: Broken pipe`. **Result: staging was down**, with all 27 containers exited and no compose process left on the host.
+4. 17:19:58Z: I removed multiplexing from the wrapper (now `ConnectionAttempts=5`, `ServerAliveInterval=15`, `ServerAliveCountMax=8`; 8/8 connects) and re-ran the approved deploy at once. **19 succeeded, 0 failed**, 17:21:09Z (images cached from attempt 3). All 26 service containers were recreated at 17:20:47Z and are healthy; `bitbrat-base` exits by design, as before. api-gateway `/health` 200.
+
+**Outage**: staging services were down from about 16:41–16:45Z until 17:20:47Z, **about 36–40 minutes**, caused by my SSH multiplexing workaround hanging the deploy between `stop` and `up`. Lessons for later sprints:
+- don't multiplex SSH under `brat bit deploy`;
+- run long deploys under a watchdog that alerts on a stall instead of waiting for the background limit;
+- the root cause is the intermittent SSH connect failure from this workstation.
+
+**Verified live after deploy 4**:
+- tool-orchestrator logs `tool_orchestrator.mcp_import.subscribed` and `external_probe.started`;
+- llm-bot logs `llm_bot.tool_refresh.subscribed`;
+- tool-orchestrator env `ENABLE_EXTERNAL_MCP_IMPORT=true`, `EXTERNAL_MCP_ALLOWED_HOSTS=ext-fixture:8080`;
+- api-gateway `API_GATEWAY_DEV_AUTO_GRANT` unset.
+
+## REQ-028 – BL-017 setup, S1, and three defects found by S1
+**Timestamp**: 2026-12-04T17:22:00Z – 2026-12-04T17:35:00Z
+**Context**: LLM progress within REQ-026 (approved plan, steps 4–7).
+
+**Setup (plan steps 4–6)**:
+- `mcp-import-request` rule upserted (single row, priority 5, reaction, `internal.mcp.import.requested.v1`); 12 rules now.
+- Test token row `sprint72-e2e` with `["mcp:import"]` (hash only in `api_tokens`; the raw value in `/tmp/s72-e2e/api-token`, 0600).
+- Fixture container `ext-fixture` (image `bitbrat-base`, `bitbrat-staging-network`, label `sprint72-e2e=temporary`, port 8080, tools echo/add/fail/tool_1, bearer auth) is reachable from tool-orchestrator.
+
+**Network finding**: the workstation's `node` cannot open connections to LAN hosts (`EHOSTUNREACH`), while `/usr/bin/curl` and `/usr/bin/ssh` can (likely macOS Local Network privacy for the node binary). The staging sshd prohibits port forwarding. The E2E client therefore runs inside a throwaway container on `bitbrat-staging-network` (the tool-orchestrator image's node, the branch's compiled `dist` mounted read-only, tokens through a 0600 env file in `/tmp/s72-e2e-run/` on the host, deleted at cleanup). `planning/sprint-72-5vrcoa/staging-e2e.js` (new) drives the same compiled helper and `ApiGatewayClient` that `brat tool import` and `mcp.import` use; `E2E_ROOT` points it at the mounted `dist`.
+
+**Defect 1 (BL-011)**: with an unreachable gateway, `brat tool import` crashed on an unhandled `'error'` event from `ApiGatewayClient`. Fix: the helper registers an error listener and returns `rejected` with the gateway URL when `connect()` fails. A test covers it. Also added: `brat tool import --gateway-url` (explicit gateway when context discovery fails or from inside the network), and a test plus a docs line.
+
+**S1** (17:26:02Z, the real `brat tool import ext-fixture --url http://ext-fixture:8080/mcp --secret-ref EXTERNAL_MCP_FIXTURE_TOKEN --filter echo,add,fail --gateway-url ws://api-gateway:3000/ws/v1`, run in the container): tool-orchestrator `mcp_import.received` → `mcp_import.completed` (correlationId `76475829-…`; registered 3, skipped 1 (`tool_1`, not in the filter); `requestedBy.principal` `sprint72-e2e`). Read-only checks:
+- rows `mcp:ext-fixture/{add,echo,fail}`: `active`, namespaces `["external"]`, `sourceMetadata.mcpServer.name` `ext-fixture`;
+- record `service_registry/ext-fixture`: kind `external`, toolFilter `[echo, add, fail]`, `env` holds the `${EXTERNAL_MCP_FIXTURE_TOKEN}` reference only, `lastImport.outcome` `completed`;
+- bus: `internal.mcp.import.{requested,completed}.v1` 1 each, `internal.tool.registered.v2` 3; v1 tool subjects unchanged (deprecated.v1 479, updated.v1 695);
+- 262 tools (259 + 3), 0 attributed to tool-orchestrator.
+
+**Defect 2 (BL-006)**: `echo` and `add` showed `importedVia: discovery`, and tool-orchestrator published `tool.updated.v2` (trigger discovery) for them on each connect. Cause: `upsertExternalToolRow` compared the stored inputSchema with `JSON.stringify`, and PostgreSQL JSONB returns keys in its own order (`type, required, properties`), so every schema with `required` looked changed (`fail` has none and stayed unchanged). Every reconnect (probe recovery, restart, watcher) would publish spurious updates, overwrite the import provenance and make llm-bot refresh. Fix: key-order-insensitive comparison (array order kept). Tests cover a JSONB-ordered stored schema (unchanged, provenance kept) and a reordered `required` array (still a change).
+
+**Defect 3 (BL-007)**: 4.5 s after the import, the registry watcher saw the new record and restarted the connection the handler had just opened (`mcp.client_manager.restarting`). Cause: the handler's live connect config lacked the record's `status: 'active'`, so the connection signatures differed. Fix: the live connect carries `status: 'active'`. A test replays the stored record as the watcher does and asserts the same client and no restart (it failed before the fix).
+
+**Next**: redeploy only tool-orchestrator from the branch (within REQ-026: this branch deployed for the E2E; S6 restarts tool-orchestrator anyway) so S2–S13 run on the fixed code, under a stall watchdog (REQ-027 lesson). The three S1 rows keep their current provenance; S3 (re-import) rewrites it.

@@ -47,6 +47,7 @@ export default class ToolImport extends BratCommand {
     wait: Flags.boolean({ description: 'Wait for the result', default: true, allowNo: true }),
     timeout: Flags.integer({ description: 'How long to wait for the result (ms)', default: DEFAULT_IMPORT_WAIT_MS }),
     token: Flags.string({ description: 'API token (default: BITBRAT_API_TOKEN, .bitbrat.json, DEV_MCP_AUTH_TOKEN, BITBRAT_AUTH_TOKEN)' }),
+    'gateway-url': Flags.string({ description: 'api-gateway WebSocket URL (default: the execution context gateway, as brat chat resolves it)' }),
     json: Flags.boolean({ description: 'Print the result as JSON', default: false }),
   };
 
@@ -78,7 +79,8 @@ export default class ToolImport extends BratCommand {
       this.error(err instanceof Error ? err.message : String(err), { exit: 2 });
     }
 
-    const gatewayUrl = this.context?.runtime?.gateway?.url;
+    // An explicit --gateway-url wins (like brat chat --url), e.g. through an SSH tunnel.
+    const gatewayUrl = flags['gateway-url'] || this.context?.runtime?.gateway?.url;
     if (!gatewayUrl) this.error(`No api-gateway URL for context '${this.context?.name ?? 'unknown'}'`, { exit: 2 });
     const { token, source } = resolveImportToken({ flag: flags.token, rootDir: this.repoRoot });
     this.logger.debug({ gatewayUrl, tokenSource: source, serverName: args.serverName, action: payload.action }, 'Sending import request');
