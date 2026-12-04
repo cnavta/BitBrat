@@ -72,9 +72,9 @@ export async function createHarness(opts: {
   const replies: InternalEventV2[] = [];
   const notifications: Harness['notifications'] = [];
   const toolEvents = {
-    publishRegistered: jest.fn(async () => true),
-    publishFieldChanges: jest.fn(async () => true),
-    publishRemoved: jest.fn(async () => true),
+    publishRegistered: jest.fn(async (..._args: any[]) => true),
+    publishFieldChanges: jest.fn(async (..._args: any[]) => true),
+    publishRemoved: jest.fn(async (..._args: any[]) => true),
   };
   const dns: Record<string, string[]> = { [FIXTURE_HOST]: ['10.20.0.7'], 'llm-bot': ['172.18.0.9'] };
 
@@ -98,6 +98,9 @@ export async function createHarness(opts: {
     putServerRecord: async (name, record) => { records.set(name, { ...(records.get(name) ?? {}), ...record }); },
     connectAndDiscover: (config, timeoutMs) => manager.connectAndDiscover(toLoopback(config, fixture.port), timeoutMs),
     connectServer: (config) => manager.connectServer(toLoopback(config, fixture.port)),
+    disconnectServer: (name) => manager.disconnectServer(name),
+    listExternalRows: async (name) => ((await store.getAll(TOOL_REGISTRY_COLLECTION)) as any[])
+      .filter((row) => row.sourceMetadata?.mcpServer?.name === name && !!row.sourceMetadata?.external),
     registry,
     toolEvents,
     invalidateTools: jest.fn(),
@@ -106,6 +109,8 @@ export async function createHarness(opts: {
     reply: async (event) => { replies.push(event); },
     ...opts.deps,
   };
+  // As in production: deleteTool notifies the removal observer, which publishes tool.removed.v2.
+  registry.setRemovalObserver((removed, ctx) => { void toolEvents.publishRemoved(removed, ctx); });
   const handler = new McpImportHandler(deps);
   return {
     fixture, url, handler, deps, manager, store, registry, records, replies, notifications, logs, toolEvents,

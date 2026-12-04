@@ -2939,6 +2939,9 @@ Returns composition metadata (id, name, version, contentHash).`,
       putServerRecord: (name, record) => this.mcpServerStore.upsert(name, record as any),
       connectAndDiscover: (config, timeoutMs) => this.mcpClientManager!.connectAndDiscover(config, timeoutMs),
       connectServer: (config) => this.mcpClientManager!.connectServer(config),
+      disconnectServer: (name) => this.mcpClientManager!.disconnectServer(name),
+      listExternalRows: async (name) => (await this.toolRegistry!.queryToolsByNamespaces(['external']))
+        .filter((row) => row.sourceMetadata?.mcpServer?.name === name && !!row.sourceMetadata?.external),
       registry: this.toolRegistry!,
       toolEvents: this.toolEvents as any,
       invalidateTools: (ids) => this.toolGateway?.invalidateTools(ids),
@@ -3031,7 +3034,7 @@ Returns composition metadata (id, name, version, contentHash).`,
   /** Sprint 71 (BL-009): a registry row was deleted (admin, dedupe, legacy id migration). */
   private async handleToolRemoved(
     removed: { id: string; origin?: string },
-    ctx: { reason: string; removedBy: string; trigger: 'admin' | 'dedupe' | 'discovery' },
+    ctx: { reason: string; removedBy: string; trigger: 'admin' | 'dedupe' | 'discovery' | 'import'; correlationId?: string },
   ): Promise<void> {
     this.toolGateway?.invalidateTools([removed.id]);
     await this.toolEvents?.publishRemoved(removed, ctx);

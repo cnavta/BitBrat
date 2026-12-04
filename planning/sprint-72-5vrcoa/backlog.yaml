@@ -394,7 +394,7 @@ items:
   - id: BL-008
     title: Re-import refresh and removal of external servers
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "3-5"
@@ -406,8 +406,12 @@ items:
       - action remove deletes all rows of the server (tool.removed.v2 each), disconnects the client, marks the record inactive with removedAt, and replies completed with summary.removed
       - Removing a Bit (non-external record) fails with NOT_EXTERNAL; an unknown server fails with NOT_FOUND; neither changes any row
       - Bit rows are never modified by either path (test asserts row-level equality before and after)
-    evidence: []
-    updated_at: 2026-12-04T14:35:39Z
+    evidence:
+      - src/apps/tool-orchestrator-service/modules/import/mcp-import-handler.ts (refresh deletions, removeServer)
+      - modules/registry/{interfaces,tool-registry}.ts (removal trigger import + correlationId)
+      - modules/import/__tests__/mcp-import-refresh-remove.test.ts (9)
+      - request-log.md REQ-019
+    updated_at: 2026-12-04T15:39:07Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -429,6 +433,16 @@ items:
         to: todo
         reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
         turn_id: REQ-008
+      - at: 2026-12-04T15:35:30Z
+        from: todo
+        to: in-progress
+        reason: Started (working order after BL-007)
+        turn_id: REQ-010
+      - at: 2026-12-04T15:39:07Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified (9 refresh/removal tests with Bit-row equality after each; tool-orchestrator suites 676 passed)
+        turn_id: REQ-010
 
   - id: BL-009
     title: External server liveness probe (degraded on unreachable, exact recovery)

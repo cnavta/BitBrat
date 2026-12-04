@@ -14,6 +14,12 @@
  * correlationId, ingress, identity and egress, an `mcp.import.result` annotation and the D1 payload.
  * It is published as a notification (fail-open) and returned to the requester with next() (step OK).
  *
+ * Re-import (D9, BL-008): an existing external server is refreshed: changed rows are updated, rows the
+ * server no longer offers or the new filter excludes are deleted (tool.removed.v2 via the registry's
+ * removal observer). action 'remove' deletes all of the server's rows, disconnects it and marks the
+ * record inactive with removedAt; a non-external record fails with NOT_EXTERNAL, an unknown name with
+ * NOT_FOUND. Rows of other origins (Bits) are never touched.
+ *
  * Failure guarantees: FORBIDDEN and EXPIRED write nothing; any failure leaves no new active tool and the
  * record absent (new server) or unchanged (existing server); a failed first connect leaves no reconnect
  * timer. Logs carry correlationId, serverName and requestedBy, never secret values.
@@ -75,7 +81,9 @@ export interface ExternalServerRecord {
   correlationId?: string;
   createdAt?: string;
   updatedAt?: string;
-  lastImport?: { correlationId: string; requestedBy: McpImportRequestedBy; at: string; outcome: 'completed' | 'failed' };
+  lastImport?: { correlationId: string; requestedBy: McpImportRequestedBy; at: string; outcome: 'completed' | 'failed'; action?: McpImportAction };
+  /** Set when the server was removed (record kept inactive for audit). */
+  removedAt?: string | null;
   [key: string]: unknown;
 }
 
@@ -100,7 +108,13 @@ export interface McpImportHandlerDeps {
   connectAndDiscover: (config: McpServerConfig, timeoutMs: number) => Promise<DiscoveredMcpTool[]>;
   /** McpClientManager.connectServer (live connection for execution). Failures are logged, not fatal. */
   connectServer: (config: McpServerConfig) => Promise<void>;
-  registry: ExternalRowRegistry & { deleteTool?: (id: string) => Promise<void> };
+  registry: ExternalRowRegistry & {
+    deleteTool?: (id: string, ctx?: { reason?: string; removedBy?: string; trigger?: 'import'; correlationId?: string }) => Promise<void>;
+  };
+  /** Rows of one imported server (origin = name AND sourceMetadata.external present). */
+  listExternalRows: (serverName: string) => Promise<ToolRegistryDocument[]>;
+  /** McpClientManager.disconnectServer (removal). */
+  disconnectServer: (name: string) => Promise<void>;
   toolEvents?: {
     publishRegistered: (row: ToolRegistryDocument, opts: { trigger: 'import'; correlationId: string }) => Promise<boolean>;
     publishFieldChanges: (
@@ -211,7 +225,8 @@ export class McpImportHandler {
         throw new OutcomeError('INTERNAL_ERROR', `could not read the server record: ${err instanceof Error ? err.message : String(err)}`);
       }
       if (base.action === 'remove') {
-        throw new OutcomeError('INVALID_REQUEST', 'action remove is handled by the removal path');
+        const removed = await this.removeServer(existing, base);
+        return this.complete(request, removed);
       }
       const network = await this.deps.connectTargetOptions();
       const evaluation = await evaluateImportRequest(payload, {
@@ -314,7 +329,8 @@ export class McpImportHandler {
         correlationId: base.correlationId,
         createdAt: existing?.createdAt ?? at,
         updatedAt: at,
-        lastImport: { correlationId: base.correlationId, requestedBy: base.requestedBy, at, outcome: 'completed' },
+        lastImport: { correlationId: base.correlationId, requestedBy: base.requestedBy, at, outcome: 'completed', action: 'import' },
+        removedAt: null,
       };
       await this.deps.putServerRecord(plan.serverName, record);
     } catch (err) {
@@ -323,7 +339,27 @@ export class McpImportHandler {
       throw new OutcomeError('INTERNAL_ERROR', `could not store the import: ${err instanceof Error ? err.message : String(err)}`);
     }
 
-    // Committed: events, cache and the live connection are best-effort from here on.
+    // Committed. Re-import (D9): delete this server's rows that the server no longer offers or that the
+    // new filter excludes. tool.removed.v2 comes from the registry's removal observer (trigger import).
+    if (existing) {
+      const keep = new Set(imported);
+      const offered = new Set(discovered.map((t) => t.name));
+      for (const row of await this.deps.listExternalRows(plan.serverName).catch(() => [])) {
+        const remoteName = row.sourceMetadata?.external?.remoteName;
+        if (!remoteName || keep.has(remoteName)) continue;
+        const reason = offered.has(remoteName) ? 'excluded by the new toolFilter or no longer valid' : 'no longer offered by the server';
+        try {
+          await this.deps.registry.deleteTool?.(row.id, { reason, removedBy: this.deps.selfName, trigger: 'import', correlationId: base.correlationId });
+          results.push({ name: remoteName, status: 'removed', reason });
+          this.deps.invalidateTools?.([row.id]);
+        } catch (err) {
+          this.deps.logger.error('mcp_import.remove_row_failed', { ...base, toolId: row.id, error: err instanceof Error ? err.message : String(err) });
+          results.push({ name: remoteName, status: 'skipped', reason: 'REMOVE_FAILED: see tool-orchestrator logs' });
+        }
+      }
+    }
+
+    // Events, cache and the live connection are best-effort from here on.
     for (const p of published) await p().catch(() => undefined);
     this.deps.invalidateTools?.(results.filter((r) => r.status === 'updated').map((r) => `mcp:${plan.serverName}/${r.name}`));
     try {
@@ -348,6 +384,60 @@ export class McpImportHandler {
         skipped: tools.filter((t) => t.status === 'skipped').length,
         removed: tools.filter((t) => t.status === 'removed').length,
       },
+      requestedBy: base.requestedBy,
+    };
+  }
+
+  /**
+   * action 'remove' (D9): delete every row of the external server, disconnect it, and mark the record
+   * inactive with removedAt. NOT_FOUND for an unknown name; NOT_EXTERNAL for a Bit or manual record.
+   */
+  private async removeServer(
+    existing: ExternalServerRecord | null,
+    base: { correlationId: string; serverName: string; requestedBy: McpImportRequestedBy },
+  ): Promise<McpImportCompletedPayloadV1> {
+    if (!existing) throw new OutcomeError('NOT_FOUND', `no server named ${base.serverName} is registered`);
+    if (existing.kind !== EXTERNAL_SERVER_KIND || base.serverName === this.deps.selfName) {
+      throw new OutcomeError('NOT_EXTERNAL', `${base.serverName} is not an imported external server; only imported servers can be removed`);
+    }
+    const at = this.now().toISOString();
+    const results: McpImportToolResult[] = [];
+    const removedIds: string[] = [];
+    for (const row of await this.deps.listExternalRows(base.serverName)) {
+      const name = row.sourceMetadata?.external?.remoteName ?? row.canonicalName;
+      try {
+        await this.deps.registry.deleteTool?.(row.id, { reason: `server ${base.serverName} removed`, removedBy: this.deps.selfName, trigger: 'import', correlationId: base.correlationId });
+        removedIds.push(row.id);
+        results.push({ name, status: 'removed' });
+      } catch (err) {
+        this.deps.logger.error('mcp_import.remove_row_failed', { ...base, toolId: row.id, error: err instanceof Error ? err.message : String(err) });
+        results.push({ name, status: 'skipped', reason: 'REMOVE_FAILED: see tool-orchestrator logs' });
+      }
+    }
+    try {
+      await this.deps.putServerRecord(base.serverName, {
+        ...existing,
+        name: base.serverName,
+        status: 'inactive',
+        removedAt: at,
+        updatedAt: at,
+        lastImport: { correlationId: base.correlationId, requestedBy: base.requestedBy, at, outcome: 'completed', action: 'remove' },
+      });
+    } catch (err) {
+      throw new OutcomeError('INTERNAL_ERROR', `rows removed but the record could not be marked inactive: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    try {
+      await this.deps.disconnectServer(base.serverName);
+    } catch (err) {
+      this.deps.logger.warn('mcp_import.disconnect_failed', { ...base, error: err instanceof Error ? err.message : String(err) });
+    }
+    this.deps.invalidateTools?.(removedIds);
+    await this.deps.reloadTools?.().catch(() => undefined);
+    return {
+      action: 'remove',
+      serverName: base.serverName,
+      tools: results,
+      summary: { registered: 0, updated: 0, skipped: results.filter((r) => r.status === 'skipped').length, removed: removedIds.length },
       requestedBy: base.requestedBy,
     };
   }

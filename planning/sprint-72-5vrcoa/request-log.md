@@ -538,3 +538,30 @@ Also still open from REQ-002: P1/P2 scope, the `internal.mcp.registration.v1` de
 **Validation**: `tsc --noEmit` clean; eslint clean on changed files; jest `src/apps src/common src/services src/types tools/fixtures`: 297 suites passed (23 skipped), 3473 tests passed, 215 skipped, 42 todo (pre-existing); no repository residue.
 
 **Commit**: `sprint(sprint-72-5vrcoa): add the external MCP import handler to tool-orchestrator`.
+
+## REQ-019 – BL-008 re-import refresh and removal
+**Timestamp**: 2026-12-04T15:35:30Z – 2026-12-04T15:39:07Z
+**Context**: LLM progress within REQ-010. BL-008 `todo → in-progress → done`.
+
+**Changes** (D9):
+- **Re-import** (handler `importServer`, existing external record): after the record commit, the server's external rows whose `remoteName` isn't in the new imported set are deleted. The reason is `no longer offered by the server` or `excluded by the new toolFilter or no longer valid`, and they're reported as `removed`. Changed rows are `updated`, with the changed fields in `reason` and a field-change `tool.updated.v2` (BL-007). The record's `toolFilter`, `requestedToolFilter`, `requiredRoles`, `env` and `lastImport` are replaced, and `removedAt` is cleared, so a re-import after a removal reactivates the server. A failed delete is reported as `skipped` `REMOVE_FAILED` and logged.
+- **`action: 'remove'`** (`removeServer`):
+  - `NOT_FOUND` when there's no record. `NOT_EXTERNAL` when the record isn't `kind: 'external'` (Bits, manual records such as `Tavily`, tool-orchestrator's own).
+  - Otherwise every external row of the server is deleted, the record is marked `status: 'inactive'` with `removedAt` and `lastImport{action:'remove'}` (kept for audit), the client is disconnected, the cache invalidated and tools reloaded. The reply is `completed` with `summary.removed`.
+  - Removal needs the same authorization as import.
+- **`tool.removed.v2`** comes from the Sprint 71 registry removal observer: `ToolRemovalContext.trigger` gains `'import'` and an optional `correlationId`, which `ToolRegistry.deleteTool` now forwards. tool-orchestrator's `handleToolRemoved` accepts both, so each removed row publishes once, with trigger `import` and the request's correlationId.
+- Service wiring: `listExternalRows` (`queryToolsByNamespaces(['external'])` filtered by origin and external provenance) and `disconnectServer`. The harness mirrors this, including the removal observer.
+
+**Tests** (`mcp-import-refresh-remove.test.ts`, 9). After **every** test, the seeded Bit rows (`utility`) are compared byte for byte with their state before it, so no path touches Bit rows. Coverage:
+- a narrower filter + role change → echo `updated` (roles), add/tool_1 `removed`, `tool.removed.v2` ×2 (trigger `import`, `corr-2`), a field-change `tool.updated.v2`, and an updated record;
+- a tool the server dropped is removed;
+- an unchanged re-import → `UNCHANGED` and no events;
+- `remove`: all rows deleted, client disconnected, record inactive with `removedAt`, completed with `summary.removed`, one `tool.removed.v2` per row;
+- a re-import after removal reactivates the record;
+- `NOT_FOUND` (unknown) and `NOT_EXTERNAL` (Bit record, tool-orchestrator's record), with rows and records unchanged;
+- removal requires `mcp:import`.
+- All 14 D1 codes are now reached in tests.
+
+**Validation**: jest tool-orchestrator suites + ack guard: 48 passed (2 skipped), 676 tests passed, 15 skipped; eslint and tsc clean.
+
+**Commit**: `sprint(sprint-72-5vrcoa): add re-import refresh and removal of external servers`.
