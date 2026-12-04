@@ -1,0 +1,786 @@
+meta:
+  backlog_id: sprint-72-5vrcoa-backlog
+  updated_at: 2026-12-04T14:35:39Z
+  status_values: [todo, in-progress, blocked, done, deferred, cancelled]
+  approval_values: [not-required, pending, approved]
+  priority_legend:
+    P0: required for the sprint goal (contracts, security policy, gateway hardening, routing, import core, InternalEventV2 events, entry points, validation, docs, closeout)
+    P1: required for the sprint goal (re-import/removal, external liveness, llm-bot refresh); slips only with human direction
+    P2: optional; can be deferred by the human without affecting other items (none after REQ-008)
+  source_plan: planning/sprint-72-5vrcoa/execution-plan.md (rev. 2, REQ-006; scope decisions REQ-008)
+  source_docs:
+    - planning/sprint-69-jgzfwu/implementation-plan.md (Sprint 72 section, rollout Phase 3)
+    - planning/sprint-69-jgzfwu/technical-architecture.md (§3.4, §7, §8, §10.3, §11, App. A-B)
+    - planning/sprint-70-5nkkqh/ (verification-report, retro, key-learnings)
+    - planning/sprint-71-ygjyxw/ (verification-report, retro, key-learnings, README decisions)
+  estimate_hours: "61-95 (every item in scope, REQ-008)"
+  working_order: [BL-001, BL-002, BL-003, BL-021, BL-004, BL-005, BL-006, BL-019, BL-020, BL-007, BL-008, BL-009, BL-011, BL-012, BL-013, BL-014, BL-015, BL-016, BL-017, BL-018]
+
+sprint:
+  id: sprint-72-5vrcoa
+  goal: Enable importing tools from external (third-party) MCP servers into the
+    tool-orchestrator registry through the platform's event flow. Clients submit
+    mcp.import.requested.v1 requests through api-gateway. event-router routes them
+    to a tool-orchestrator import handler with selective tool filtering, which
+    answers with mcp.import.completed.v1 or mcp.import.failed.v1. Every event the
+    sprint publishes is InternalEventV2, and tool lifecycle events move to v2. The
+    entry points are a dev MCP mcp.import tool and a brat CLI `tool import`
+    command, and api-gateway's permission model is hardened. Imported tools are
+    executable through tool-orchestrator under the Sprint 71 status,
+    lifecycle-event and metrics rules. The sprint also delivers user
+    documentation and the Bit-author migration guide. The import is
+    feature-flagged and validated end to end.
+  status: in-progress
+  wip_limit: 1
+
+items:
+  - id: BL-001
+    title: Staging read-only baseline; worktree overlay and secure-file copy
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "1-2"
+    plan_ref: [Execution Plan §8, §9, §12, D18, D19; Sprint 70 LEARN-005; Sprint 71 LEARN-005]
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - Staging reachability verified read-only (ssh; psql with PGOPTIONS default_transaction_read_only=on); no writes of any kind
+      - Recorded in request-log.md (counts and names only, no secret values) - platform_tool_registry row count by status and origin, rows with origin tool-orchestrator (expected 0), service_registry records (name, status, discoverySource, kind if any), bit_registry doc count, llm-bot served tool count from its latest logs, MCP_MAX_TOOLS_LIST value
+      - routing_rules listed read-only (id, enabled, priority, routing.stage, first slip topic); confirmed that no rule with a priority number below 5 could match a type mcp.import.requested.v1 initial event (D19), or the D19 priority adjusted and recorded
+      - api_tokens summarized read-only as counts only (total, with non-empty permissions, permission names in use); no hashes or uids recorded
+      - api-gateway host port and /health reachable from the workstation (HTTP GET only); API_GATEWAY_ALLOW_ANONYMOUS_WS value recorded
+      - JetStream consumers whose filter subjects match internal.tool.> listed read-only (expected none), for the D18 v1 -> v2 switch
+      - Last successful llm_bot.processed timestamp from Loki recorded (Sprint 70 LEARN-008 pre-existing-failure check)
+      - Main checkout's git-excluded env/staging/ and git-ignored .secure.staging/ files copied into the worktree with cp -p and verified with cmp (contents never read); git status confirms neither is tracked
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T18:40:18Z
+        from: null
+        to: todo
+        reason: Sprint 72 execution plan created from Sprint 69 IP (Sprint 72 section), TA and Sprint 70/71 outcomes
+        turn_id: REQ-002
+      - at: 2026-12-03T23:44:59Z
+        from: todo
+        to: todo
+        reason: Material revision - NATS reachability check replaced by api-gateway reachability; routing rule, api_tokens and tool-subject consumer audits added (plan rev. 2)
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-002
+    title: Import contracts as InternalEventV2 (types, payloads, guards), topics, schema, catalog
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [IP Sprint 72 Task 1; TA §3.1, §3.4; Execution Plan D1, D12, D18, D19]
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - src/types/events.ts exports topic constants INTERNAL_MCP_IMPORT_REQUESTED_V1, INTERNAL_MCP_IMPORT_COMPLETED_V1, INTERNAL_MCP_IMPORT_FAILED_V1 (internal.mcp.import.<verb>.v1) and event type constants mcp.import.requested.v1, mcp.import.completed.v1, mcp.import.failed.v1
+      - Payload types McpImportRequestPayloadV1, McpImportCompletedPayloadV1, McpImportFailedPayloadV1 exactly as D1 specifies (action, transport values, url, auth secretRef, options, client hint, per-tool statuses with reasons, summary.removed, requestedBy, fixed error-code union including FORBIDDEN and EXPIRED)
+      - Runtime guards validate an InternalEventV2 envelope carrying each import type and its payload; they reject forbidden fields (command, args, env, headers, autoUpdate true), malformed payloads and non-InternalEventV2 bodies; table-driven tests
+      - documentation/schemas/mcp-import-event.v1.json created (InternalEventV2 envelope with the three payload variants) and valid; a test validates sample events against it
+      - architecture.yaml messaging.topics lists the three import topics (internal.mcp.import.requested.v1 is the D19 routing-slip step topic; completed/failed are notifications), and tool-orchestrator gains a topics block; `brat config validate` passes
+      - documentation/reference/topic-catalog.md has Quick Reference rows and an External MCP Import section describing the gateway -> event-router -> tool-orchestrator -> egress flow
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T18:40:18Z
+        from: null
+        to: todo
+        reason: Sprint 72 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-03T23:44:59Z
+        from: todo
+        to: todo
+        reason: Material revision - contracts become InternalEventV2 event types with typed payloads (D1 rev. 2); trigger and tool-lifecycle schema changes moved to BL-021 (v1 schema is immutable)
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-003
+    title: Feature flag and import settings
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "1"
+    plan_ref: [TA App. B; Execution Plan D12, D17]
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - feature-flags.manifest.json has tool.external.import.enabled (env ENABLE_EXTERNAL_MCP_IMPORT, default false) and an FF_ constant in feature-flags.ts
+      - MCP_IMPORT_TIMEOUT_MS (30000), MCP_IMPORT_MAX_TOOLS (25), MCP_IMPORT_REQUEST_MAX_AGE_MS (300000), EXTERNAL_MCP_PROBE_INTERVAL_MS (60000, 0 disables), EXTERNAL_MCP_PROBE_FAILURES (3) are read through tool-lifecycle-config.ts NumericSettingSpec (invalid values fall back to the default with a warn); EXTERNAL_MCP_ALLOWED_HOSTS parsed into a normalized list (empty = deny all)
+      - env/local/global.yaml documents the flag (commented, default false)
+      - A source-guard test asserts that none of the Sprint 72 env names (including API_GATEWAY_DEV_AUTO_GRANT) appears under any architecture.yaml env list, and that the flag defaults to false
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T18:40:18Z
+        from: null
+        to: todo
+        reason: Sprint 72 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-03T23:44:59Z
+        from: todo
+        to: todo
+        reason: Material revision - MCP_IMPORT_REQUEST_MAX_AGE_MS added (D17); source guard covers API_GATEWAY_DEV_AUTO_GRANT
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-004
+    title: Import policy module (transport, network, server name, credentials, per-tool validation, caps)
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "4-6"
+    plan_ref: [IP Sprint 72 risks 1 and 3; Execution Plan D2, D3, D4, D6, D7]
+    dependencies: [BL-002, BL-003]
+    blocked_reason: null
+    acceptance:
+      - A pure module returns either a normalized import plan or a D1 error code; it performs no I/O except an injected DNS lookup
+      - Transport - streamable-http and sse accepted (same client); stdio rejected with UNSUPPORTED_TRANSPORT
+      - Network - non-http(s) schemes, an empty allowlist, and hosts outside EXTERNAL_MCP_ALLOWED_HOSTS (exact, *.domain, host:port forms) rejected with URL_NOT_ALLOWED; loopback, link-local/metadata, IPv4-mapped forms and unspecified addresses rejected even when allowlisted, both literal and after resolution; tool-orchestrator's own host and Bit hosts (supplied by the caller) rejected; the address check is exported separately so BL-006 can run it on every connect
+      - Server name - must match ^ext-[a-z0-9][a-z0-9-]{0,40}$; names held by non-external records or equal to the service name rejected with NAME_CONFLICT
+      - Credentials - auth.secretRef must match ^EXTERNAL_MCP_[A-Z0-9_]+$ and be present in the injected environment (else SECRET_NOT_FOUND); requests with env or headers rejected with INVALID_REQUEST; secret values never appear in results or logs (test asserts)
+      - Tools - toolFilter applied first, unknown filter names reported skipped NOT_FOUND; names outside ^[A-Za-z0-9_.-]{1,64}$ skipped INVALID_NAME; schemas that are not type object, exceed 16 KB, or fail the serving normalization skipped INVALID_SCHEMA; descriptions cut at 1024 chars; zero remaining tools -> NO_TOOLS_MATCHED; more than MCP_IMPORT_MAX_TOOLS -> TOO_MANY_TOOLS
+      - Table-driven tests cover every rule above, including at least one case per policy error code
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T18:40:18Z
+        from: null
+        to: todo
+        reason: Sprint 72 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-03T23:44:59Z
+        from: todo
+        to: todo
+        reason: Material revision - IPv4-mapped addresses added; address check exported for every-connect use (D3 rev. 2)
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-005
+    title: Fixture external MCP server for integration tests and staging
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [IP Sprint 72 Task 2 testing; Execution Plan §8, D3]
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - A standalone (non-Bit) MCP server under tools/fixtures/external-mcp-server/ serves Streamable HTTP on a configurable port (0 in tests) and answers initialize, tools/list, tools/call and ping
+      - Tools - echo(text), add(a, b), fail() (always returns an MCP error result), plus one tool with an intentionally invalid schema enabled only by an option (for D6 tests)
+      - Optional bearer check when a token is configured (wrong or missing token -> 401); optional redirect mode that answers every request with a 307 to a configurable location (for the D3 no-redirect test)
+      - Logs one line per tools/call with the tool name and received argument keys (no values), used as the Sprint 71 LEARN-001 argument evidence
+      - Starts and stops cleanly in Jest (no open handles); runnable as a single compiled file with node for the staging E2E
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T18:40:18Z
+        from: null
+        to: todo
+        reason: Sprint 72 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-03T23:44:59Z
+        from: todo
+        to: todo
+        reason: Material revision - redirect mode added for the D3 rev. 2 test
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-006
+    title: MCP client, bridge and registry adapter support for external servers
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "5-8"
+    plan_ref: [TA §7.3, App. A.1; Execution Plan §2, D3, D5, D8]
+    dependencies: [BL-002, BL-004, BL-005]
+    blocked_reason: null
+    acceptance:
+      - McpServerConfig and McpServerDocument gain kind ('bit' | 'external', default bit) and toolFilter; RegistryWatcher passes them through; existing Bit records behave exactly as before (existing tests unchanged and passing)
+      - A new McpClientManager method connects and discovers once, resolves with the discovered tool list or rejects with a classified error (connection, timeout, protocol, url-not-allowed), is bounded by a timeout argument, and leaves no reconnect timer after a first-time failure
+      - For kind external, the transport uses a custom fetch that refuses HTTP redirects, and the BL-004 address check runs before every connect (import, watcher reconnect, probe reconnect); tests use the fixture's redirect mode and a resolver that changes answers between connects
+      - Discovery applies toolFilter and passes requiredRoles to bridge.translateTool, so rows get rbac.userRoles.required
+      - For kind external, the adapter writes id mcp:<server>/<tool>, canonicalName <server>.<tool>, namespaces ['external'] (keyword heuristics not run), source mcp, sourceMetadata.mcpServer.name <server>, and sourceMetadata.external {correlationId, requestedBy, importedVia, importedAt}; the exposed MCP name is external.<server>.<tool> within the 128 cap
+      - The adapter never adopts or overwrites a row whose origin differs (returns a conflict outcome instead); for external rows it persists changed description, inputSchema and roles on re-discovery
+      - Tests use the BL-005 fixture over real HTTP and/or InMemoryTransport with the real SDK client (Sprint 71 LEARN-002), plus adapter tests with the fake document store
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T18:40:18Z
+        from: null
+        to: todo
+        reason: Sprint 72 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-03T23:44:59Z
+        from: todo
+        to: todo
+        reason: Material revision - redirect refusal and every-connect address check (D3 rev. 2); depends on BL-004 for the check
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-007
+    title: tool-orchestrator import handler (routed InternalEventV2 request -> completed/failed reply and notification); tool.import stub removed
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "7-11"
+    plan_ref: [IP Sprint 72 Tasks 2 and 6; TA §7.3, §10.3; Execution Plan D1, D5, D8, D16, D17, D18]
+    dependencies: [BL-004, BL-006, BL-019, BL-020, BL-021]
+    blocked_reason: null
+    acceptance:
+      - With ENABLE_EXTERNAL_MCP_IMPORT=true, tool-orchestrator subscribes to the routing-slip step topic internal.mcp.import.requested.v1 and acks in finally (the on-message ack source guard covers it); with the flag off there is no subscription
+      - Processing order - envelope and payload guard (INVALID_REQUEST) -> expiry on ingress.ingressAt (EXPIRED) -> authorization on ingress.principal (authenticated, not injected, permissions include mcp:import; else FORBIDDEN) -> dedupe on correlationId -> per-server serialization -> BL-004 policy -> connect and discover with MCP_IMPORT_TIMEOUT_MS
+      - Redelivery of a correlationId already handled produces no second import; requests for the same server are serialized (Promise.all tests in both orders)
+      - Happy path - service_registry/<server> persisted (kind external, discoverySource internal.mcp.import.requested.v1, url, transport, toolFilter, requiredRoles, auth env reference only, lastImport {correlationId, requestedBy, at, outcome}); rows registered per BL-006; one tool.registered.v2 per new row with trigger import (BL-021)
+      - Outcome - a mcp.import.completed.v1 or mcp.import.failed.v1 InternalEventV2 with the request's correlationId, ingress, identity and egress, an mcp.import.result annotation (source, id, createdAt) and the D1 payload; requestedBy derived from ingress.principal; published to internal.mcp.import.<completed|failed>.v1 (fail-open) and sent to the requester with next() (step marked OK)
+      - The reply reaches the client - a test passes the outcome event through EgressManager and shows the WebSocket frame carries the correlationId and the full result payload (no text/candidate field in the payload causes it to be dropped)
+      - Failure path - every D1 code reachable in tests; a failed import leaves no active tools and leaves the record absent (new server) or unchanged (existing server); no reconnect loop afterwards; FORBIDDEN and EXPIRED write nothing
+      - Logs carry correlationId, serverName and requestedBy (audit), never secret values
+      - After a simulated orchestrator restart, RegistryWatcher reconnects the external record with the same filter and qualification; no duplicate rows; no row with origin tool-orchestrator
+      - The tool.import stub is removed from tool-orchestrator (references and tests updated); a source guard asserts no import-capable tool is served to MCP clients
+      - In-process chain test - IngressManager (plain frame, principal stamped) -> RouterEngine with the seeded rules -> handler -> EgressManager -> client frame; then executing an imported tool through ToolGateway.execute delivers its arguments to the fixture and records a metric with origin <server> when metrics are on
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T18:40:18Z
+        from: null
+        to: todo
+        reason: Sprint 72 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-03T23:44:59Z
+        from: todo
+        to: todo
+        reason: Material revision - consumes the routed InternalEventV2 request; adds expiry and principal authorization; replies via next() plus notification; tool events v2; chain test (D8 rev. 2, D16, D17, D18)
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-008
+    title: Re-import refresh and removal of external servers
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "3-5"
+    plan_ref: [TA §3.4 (updated/skipped); IP Task 9 scenario 6; Execution Plan D9, D18]
+    dependencies: [BL-007]
+    blocked_reason: null
+    acceptance:
+      - Re-import of an existing external server updates the record, re-validates tools, reports registered/updated/removed per tool, publishes tool.updated.v2 for changed rows and tool.removed.v2 for rows deleted because the server dropped them or the new filter excludes them
+      - action remove deletes all rows of the server (tool.removed.v2 each), disconnects the client, marks the record inactive with removedAt, and replies completed with summary.removed
+      - Removing a Bit (non-external record) fails with NOT_EXTERNAL; an unknown server fails with NOT_FOUND; neither changes any row
+      - Bit rows are never modified by either path (test asserts row-level equality before and after)
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T18:40:18Z
+        from: null
+        to: todo
+        reason: Sprint 72 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-03T23:44:59Z
+        from: todo
+        to: todo
+        reason: Material revision - tool events on v2 topics (D18)
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Kept in scope as P1 by human decision (REQ-008)
+        turn_id: REQ-008
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-009
+    title: External server liveness probe (degraded on unreachable, exact recovery)
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "3-5"
+    plan_ref: [IP Task 9 scenario 6 (deviation); TA §8.1; Execution Plan D3, D10, D18]
+    dependencies: [BL-007]
+    blocked_reason: null
+    acceptance:
+      - With the import flag on and EXTERNAL_MCP_PROBE_INTERVAL_MS > 0, each active external server is pinged (MCP ping, 5 s timeout) once per interval; runs never overlap; the timer is stored and cleared in close(); 0 disables the probe
+      - After EXTERNAL_MCP_PROBE_FAILURES consecutive failures, the server's active tools become degraded with lifecycle.degradedBy external.unreachable (complete lifecycle object written), one tool.updated.v2 each (trigger external.unreachable), and the gateway tool cache is invalidated for them
+      - The first successful probe restores exactly the external.unreachable tools to active (trigger external.recovered) and reconnects the client if needed, re-running the D3 address check; deprecated, disabled and Bit tools never change
+      - Degraded external tools stay served and execute with a warning under the Sprint 71 status gate (tool-status-policy covers the new marker); tests with fake timers and the fake store
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T18:40:18Z
+        from: null
+        to: todo
+        reason: Sprint 72 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-03T23:44:59Z
+        from: todo
+        to: todo
+        reason: Material revision - tool events on v2 topics (D18); D3 check on probe reconnect
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Kept in scope as P1 by human decision; the D10 deviation (degraded, not deprecated) accepted (REQ-008)
+        turn_id: REQ-008
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-010
+    title: brat BusClient (NATS publish without stream side effects, wait by correlationId)
+    priority: P1
+    status: cancelled
+    approval: not-required
+    owner: llm
+    estimate_hours: "0"
+    plan_ref: [Execution Plan D11 rev. 2]
+    dependencies: []
+    blocked_reason: null
+    acceptance: []
+    evidence: []
+    updated_at: 2026-12-03T23:44:59Z
+    history:
+      - at: 2026-12-03T18:40:18Z
+        from: null
+        to: todo
+        reason: Sprint 72 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-03T23:44:59Z
+        from: todo
+        to: cancelled
+        reason: Human direction - import requests enter through api-gateway and event-router instead of a direct NATS client (REQ-005, REQ-006); replaced by BL-019, BL-020 and the shared helper in BL-011
+        turn_id: REQ-006
+
+  - id: BL-011
+    title: brat CLI `tool import` command and the shared gateway import-request helper
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [IP Sprint 72 Task 4; TA §7.2; Execution Plan D1, D11]
+    dependencies: [BL-002, BL-019, BL-020]
+    blocked_reason: null
+    acceptance:
+      - A shared helper (tools/brat/src/business/mcp-import-request.ts) sends a plain frame {type mcp.import.requested.v1, payload McpImportRequestPayloadV1, metadata.id correlationId} through ApiGatewayClient (never event.inject.v2), waits for the correlated completed/failed reply, treats a correlated gateway error frame as a failure, and on timeout prints a hint (flag off, routing rule missing, orchestrator down)
+      - The gateway URL is resolved through ContextResolver (as brat chat does); token resolution is --token > BITBRAT_API_TOKEN > .bitbrat.json > DEV_MCP_AUTH_TOKEN/BITBRAT_AUTH_TOKEN; no direct bus access
+      - tools/brat/src/oclif-commands/tool/import.ts extends BratCommand with ...BratCommand.baseFlags; usage `brat tool import <serverName> --url <url>` with --filter, --required-roles, --secret-ref, --remove, --wait (default true) / --no-wait, --timeout, --token, --json
+      - Builds a D1-valid payload (client.source brat-cli, new correlationId); with --wait prints the per-tool result table or the failure code and message; non-zero exit on failed or timeout; --json emits the outcome event payload as JSON
+      - Uses this.logger and this.log only (no console.log)
+      - Tests beside the helper and the command (payload, plain-frame type, flag validation, wait outcomes, correlated error frame, timeout hint, URL and token resolution) with an injected ApiGatewayClient
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T18:40:18Z
+        from: null
+        to: todo
+        reason: Sprint 72 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-03T23:44:59Z
+        from: todo
+        to: todo
+        reason: Material revision - uses api-gateway via a shared helper instead of the cancelled BusClient (D11 rev. 2); depends on BL-019 and BL-020
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Priority P1 -> P0 by human decision (REQ-008) - required entry point; P0 BL-014 and staging S1/S12 depend on it
+        turn_id: REQ-008
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-012
+    title: dev MCP `mcp.import` tool; dev MCP gateway URL resolution through ContextResolver
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "3-4"
+    plan_ref: [IP Sprint 72 Task 3; TA §7.1; Execution Plan D11]
+    dependencies: [BL-011]
+    blocked_reason: null
+    acceptance:
+      - tools/brat/src/dev-mcp/tools/mcp-import.ts exports a Zod ToolDefinition `mcp.import` (serverName, url, transport, toolFilter, requiredRoles, secretRef, action, waitForCompletion default true, timeoutMs, context) registered in server.ts; the tool count in server.ts is updated
+      - Uses the BL-011 helper with client.source dev-mcp-tool; returns the completion summary, the failure code and message, or the correlationId when not waiting
+      - Dev MCP getOrCreateClient resolves the gateway URL through ContextResolver for non-agent-dev contexts (staging no longer throws "Gateway URL not configured"); agent-dev behavior unchanged; message.send and event.send tests still pass
+      - Tests cover argument validation, payload, wait outcomes with an injected client, and staging-context URL resolution; the tool appears in the dev MCP tool list test
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T18:40:18Z
+        from: null
+        to: todo
+        reason: Sprint 72 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-03T23:44:59Z
+        from: todo
+        to: todo
+        reason: Material revision - uses the BL-011 gateway helper; adds dev MCP ContextResolver URL resolution (REQ-004 issue 5)
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Priority P1 -> P0 by human decision (REQ-008) - required entry point; P0 BL-014 and staging S3 depend on it
+        turn_id: REQ-008
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-013
+    title: llm-bot refreshes its tool list on tool lifecycle events v2 (no restart needed for imports)
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "3-5"
+    plan_ref: [Sprint 70 FOLLOW-010; Execution Plan D14, D18]
+    dependencies: [BL-007, BL-021]
+    blocked_reason: null
+    acceptance:
+      - When lifecycle events are on, llm-bot subscribes to internal.tool.registered/updated/removed.v2 (InternalEventV2; ack in finally) and re-lists tools from tool-orchestrator at most once per 5 s debounce window
+      - A refresh failure keeps the previous tool list and logs a warn; no request in flight is affected
+      - Tests show a registered event leads to exactly one re-list for a burst of events and that the new tool becomes available to the next request
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T18:40:18Z
+        from: null
+        to: todo
+        reason: Sprint 72 execution plan created (optional; human may defer)
+        turn_id: REQ-002
+      - at: 2026-12-03T23:44:59Z
+        from: todo
+        to: todo
+        reason: Material revision - consumes the v2 tool event topics (D18)
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Priority P2 -> P1 - included in sprint scope by human decision (REQ-008); S11 relies on its refresh instead of an llm-bot restart
+        turn_id: REQ-008
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-014
+    title: Documentation - external MCP import guide, gateway permissions and reference updates
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "4-6"
+    plan_ref: [IP Sprint 72 Task 7; CLAUDE.md Documentation Philosophy; Execution Plan D11, D15, D16, D18, D19]
+    dependencies: [BL-007, BL-011, BL-012, BL-019, BL-020, BL-021]
+    blocked_reason: null
+    acceptance:
+      - New documentation/guides/external-mcp-import.md - what/how/why in the first 100 words; the gateway -> event-router -> tool-orchestrator flow; enabling (flag, allowlist, routing rule); granting mcp:import to a token (SQL); importing via brat and dev MCP; naming and exposed names; filters, roles and credentials by reference; re-import and removal; liveness and statuses; error codes with remedies (including FORBIDDEN, EXPIRED); building a compatible server (Streamable HTTP, no redirects, tool name and schema rules, size caps); rollback SQL; known limitations (no stdio, bus unauthenticated, llm-bot refresh)
+      - api-gateway documentation states the permission model after D15 (token-derived permissions, ingress.principal, override is display-only, API_GATEWAY_DEV_AUTO_GRANT local only) and how to obtain a token with event:inject for dev MCP event.send
+      - topic-catalog.md documents the tool lifecycle v2 topics and marks v1 deprecated; tool-orchestrator.md gains an External MCP Import section; mcp-dev-tools-reference.md documents mcp.import, the staging context resolution and the token requirement for event.send, and replaces the read-only guarantee with an accurate statement; documentation/tools/brat.md documents `tool import`; CLAUDE.md dev MCP tool list includes mcp.import and its event.inject security note matches D15
+      - planning/sprint-72-5vrcoa/README.md summarizes decisions D1-D19, flags, testing, deployment effects and rollback
+      - A link check over the changed documents passes (reusing the Sprint 71 check-doc-links approach)
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T18:40:18Z
+        from: null
+        to: todo
+        reason: Sprint 72 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-03T23:44:59Z
+        from: todo
+        to: todo
+        reason: Material revision - gateway permission docs, token grant, routing rule, tool events v2 and CLAUDE.md security note added (plan rev. 2)
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-015
+    title: Bit-author migration guide (lifecycle events, heartbeats, tool events v2, mcp.registration.v1 deprecation timeline)
+    priority: P0
+    status: todo
+    approval: approved
+    owner: partnership
+    estimate_hours: "2-3"
+    plan_ref: [IP Sprint 72 Task 8; IP rollout Phase 3; Execution Plan D13, D18]
+    dependencies: [BL-014]
+    blocked_reason: null
+    acceptance:
+      - documentation/guides/tool-lifecycle-migration.md covers enabling ENABLE_BIT_LIFECYCLE_EVENTS and heartbeats in existing Bits, start() override rules (Sprint 70 LEARN-001), testing lifecycle events locally and on staging, the Sprint 71 flags, consuming tool lifecycle events on the v2 topics, and moving off internal.mcp.registration.v1
+      - The deprecation timeline section states exactly the human's decision recorded in request-log.md REQ-008 - IP Phase 3 conditions, earliest removal of internal.mcp.registration.v1 90 days after this sprint merges (no date invented by the LLM)
+      - Linked from the tool-orchestrator guide, the external import guide and the sprint README; link check passes
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T18:40:18Z
+        from: null
+        to: todo
+        reason: Sprint 72 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-03T23:44:59Z
+        from: todo
+        to: todo
+        reason: Material revision - covers the tool events v2 topics (D18)
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Deprecation timeline decided by the human (REQ-008)
+        turn_id: REQ-008
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-016
+    title: validate_deliverable.sh
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "1-2"
+    plan_ref: [AGENTS.md §2.6; Execution Plan §8]
+    dependencies: [BL-015]
+    blocked_reason: null
+    acceptance:
+      - planning/sprint-72-5vrcoa/validate_deliverable.sh runs artifact checks; contract checks (import constants, guards, schemas, tool v2 topics and schema, topic registry, catalog, seeded routing rule, flag default and source guards including no internal.tool.*.v1 publish); npm run build; brat config validate; ESLint on Sprint 72 files; the targeted Sprint 72 suites (including gateway hardening and the chain test); and the full npx jest. It reports pass/fail counts
+      - Fails non-zero on any failed step; leaves no repository residue (git status check, agent-dev residue restored)
+      - Passes at the closeout head; result recorded in verification-report.md
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T18:40:18Z
+        from: null
+        to: todo
+        reason: Sprint 72 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-03T23:44:59Z
+        from: todo
+        to: todo
+        reason: Material revision - checks extended to gateway hardening, routing rule and tool events v2
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-017
+    title: Staging end-to-end validation (S1-S13)
+    priority: P0
+    status: todo
+    approval: approved
+    owner: partnership
+    estimate_hours: "7-11"
+    plan_ref: [IP Sprint 72 Task 9; Execution Plan §8 S1-S13, §9]
+    dependencies: [BL-016]
+    blocked_reason: null
+    acceptance:
+      - Deploy plan confirmed by the human before any staging change, naming each effect (deploy --all restarts infrastructure; gateway hardening takes effect; tool events move to v2; flag and allowlist overlay; D19 rule single-row upsert; E2E API token with mcp:import; temporary fixture container on the staging network; fixture stop/start; cleanup)
+      - gcloud auth checked; git-ignored deploy inputs present in the worktree (BL-001)
+      - Scenarios S1-S12 pass, each with evidence (container logs, read-only psql, events observed on the import and tool v2 subjects); S13 covered by unit tests
+      - Chat round trip gets a reply, and a prompt needing an imported tool's argument reaches the fixture (S11), with llm-bot token usage before and after the import recorded
+      - Cleanup verified - all ext-* servers removed, fixture container removed, E2E token revoked, registry tool count equal to the BL-001 baseline; routing rule and flags left as the human directs
+      - Results recorded in verification-report.md
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T18:40:18Z
+        from: null
+        to: todo
+        reason: Sprint 72 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-03T23:44:59Z
+        from: todo
+        to: todo
+        reason: Material revision - scenarios renumbered S1-S13; authorization and gateway hardening scenarios, rule upsert, E2E token and v2 event evidence added (plan rev. 2)
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Staging confirmed as the E2E target; S9-S11 unconditional now that BL-008, BL-009 and BL-013 are in scope (REQ-008)
+        turn_id: REQ-008
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-018
+    title: Closeout artifacts and completion handoff
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "2-3"
+    plan_ref: [AGENTS.md §2.7-§2.9; Execution Plan §10]
+    dependencies: [BL-017]
+    blocked_reason: null
+    acceptance:
+      - verification-report.md reconciles every backlog item with evidence; retro.md and key-learnings.md follow the templates
+      - Branch contains only approved sprint changes; publication.yaml records branch, head commit and push status
+      - Feature branch pushed once (AGENTS.md §2.8); human given branch, head, validation result, exceptions and completion recommendation; the human creates the PR and the LLM never opens one (REQ-008)
+      - Copying the staging flag/allowlist overlay back to the main checkout done only with human approval and recorded
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T18:40:18Z
+        from: null
+        to: todo
+        reason: Sprint 72 execution plan created
+        turn_id: REQ-002
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: PR policy decided - the human always creates PRs (REQ-008)
+        turn_id: REQ-008
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-019
+    title: api-gateway hardening (token-derived permissions, display-only userId override, gateway-stamped principal, correlated error frames)
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "4-6"
+    plan_ref: [REQ-004 issues 1, 4 and 6; REQ-005; Execution Plan D12, D15]
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - AuthService resolves a token to {uid, permissions} where permissions are that token's api_tokens.permissions (cached with the uid); the uid lookup by data->>'uid' and the brat-dev-mcp:/dev-tools: prefix auto-grant are removed; anonymous connections have no permissions
+      - The ?userId= override (brat-chat:/brat-dev-mcp: prefixes) still sets the connection's routing and display id, so brat chat naming and reply routing are unchanged, but it never changes the principal or permissions
+      - Ingress gains an optional principal {uid, authenticated, permissions, injected} (additive type change in src/types/events.ts); the gateway sets it on every event in both frame paths, and a client-supplied principal in a plain frame payload or event.inject.v2 event is ignored (test asserts)
+      - event.inject.v2 requires event:inject from the token, checks principal.authenticated instead of the 'anonymous' string, and sets principal.injected true
+      - Error frames echo the inbound frame's metadata.id when the frame parsed, and ApiGatewayClient rejects the matching pending request with the gateway's message
+      - API_GATEWAY_DEV_AUTO_GRANT (default false; read with a default, not listed in architecture.yaml env) restores brat-dev-mcp:/dev-tools: -> event:inject only and never grants mcp:import; env/local/api-gateway.yaml sets it true; staging leaves it unset
+      - Regression tests reproduce the REQ-004 escalation sequences (anonymous + ?userId=brat-dev-mcp:x; valid token + override) and show no event:inject; existing api-gateway and dev MCP messaging tests updated where they relied on the prefix grant; brat chat and anonymous chat behavior unchanged
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T23:44:59Z
+        from: null
+        to: todo
+        reason: Human direction to harden the gateway before using it as the import entry point (REQ-006)
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-020
+    title: Import routing rule in event-router (seeded; staging single-row upsert procedure)
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "1-2"
+    plan_ref: [REQ-005; Execution Plan D19]
+    dependencies: [BL-002]
+    blocked_reason: null
+    acceptance:
+      - seed-data-definitions.ts includes rule mcp-import-request (enabled, priority per D19 and BL-001's audit, logic type == mcp.import.requested.v1 and routing.stage == initial, routing stage reaction, slip [tool-orchestrator -> internal.mcp.import.requested.v1, maxAttempts 1])
+      - A RouterEngine test with the full seeded rule set routes an initial mcp.import.requested.v1 event to internal.mcp.import.requested.v1 (not initial-contextualization) and leaves chat routing unchanged
+      - The single-row upsert for an existing environment (this rule only; never a full brat seed) and its removal are documented for BL-014 and used in BL-017
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T23:44:59Z
+        from: null
+        to: todo
+        reason: Human direction to route import requests from ingress with event-router rules (REQ-005, REQ-006)
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008
+
+  - id: BL-021
+    title: Tool lifecycle events v2 as InternalEventV2; shared service-event builder; v1 publishing retired
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    estimate_hours: "4-6"
+    plan_ref: [REQ-006 event-scope decision; Execution Plan D10, D18]
+    dependencies: [BL-002]
+    blocked_reason: null
+    acceptance:
+      - A shared builder (src/common/events/service-event.ts) produces InternalEventV2 service events with the D18 envelope (ingress source <service> connector system; identity.external system/bitbrat; egress internal/system; routing stage meta, empty slip) and a caller-supplied correlationId, type and payload
+      - src/types/events.ts exports INTERNAL_TOOL_{REGISTERED,UPDATED,DEPRECATED,REMOVED}_V2, event types tool.<eventType>.v2, payload types carrying the Sprint 71 body fields (eventId, toolId, origin, trigger, plus per-type fields), and a guard; ToolLifecycleTrigger gains import, external.unreachable, external.recovered; lifecycle degradedBy gains external.unreachable
+      - ToolEventPublisher publishes only the v2 topics and types, keeping Sprint 71 behavior (after-write only, flag checked per call, fail-open with timeout, one event per tool, guard before publish); a source guard asserts nothing in src publishes internal.tool.*.v1
+      - v1 constants, types and documentation/schemas/tool-lifecycle-event.v1.json are unchanged and marked deprecated; documentation/schemas/tool-lifecycle-event.v2.json created and validated against sample events
+      - architecture.yaml adds the v2 topics and marks the v1 topics deprecated; topic catalog updated; `brat config validate` passes
+      - Sprint 71 publisher and coordinator tests ported to v2 and passing; Bit lifecycle, heartbeat and mcp.registration events unchanged
+    evidence: []
+    updated_at: 2026-12-04T14:35:39Z
+    history:
+      - at: 2026-12-03T23:44:59Z
+        from: null
+        to: todo
+        reason: Human decision that every published event is InternalEventV2, scope import + tool lifecycle events (REQ-006)
+        turn_id: REQ-006
+      - at: 2026-12-04T14:35:39Z
+        from: todo
+        to: todo
+        reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
+        turn_id: REQ-008

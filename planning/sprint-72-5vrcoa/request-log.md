@@ -1,0 +1,211 @@
+# Request Log – sprint-72-5vrcoa
+
+## Request 1
+**Timestamp**: 2026-12-03T18:24:52.505Z
+**Prompt**: Start sprint
+**Interpretation**: User initiated sprint via MCP start-sprint tool (unified worktree model)
+
+**Details**:
+- Title: Sprint 72: Extensibility - External MCP Server Import
+- Goal: Enable importing tools from external (third-party) MCP servers into the tool-orchestrator registry using the same event-driven pattern as internal Bits: internal.mcp.import.requested/completed/failed.v1 events, a tool-orchestrator import handler with selective tool filtering, a dev MCP mcp.import tool and a brat CLI `tool import` command, imported tools executable through tool-orchestrator under the Sprint 71 status, lifecycle-event and metrics rules, plus user documentation and the Bit-author migration guide. All behavior feature-flagged and validated end-to-end.
+- Owner: christophernavta
+
+**Actions**:
+- Created git worktree: .worktrees/sprint-72-5vrcoa/
+- Created feature branch: feature/sprint-72-5vrcoa-sprint-72-extensibility-extern
+- Created planning directory in worktree: .worktrees/sprint-72-5vrcoa/planning/sprint-72-5vrcoa/
+- Created sprint-manifest.yaml in worktree
+
+**Artifacts** (all in worktree, on feature branch):
+- .worktrees/sprint-72-5vrcoa/planning/sprint-72-5vrcoa/sprint-manifest.yaml
+- .worktrees/sprint-72-5vrcoa/planning/sprint-72-5vrcoa/request-log.md
+
+**Note**: This sprint uses the unified worktree model where ALL sprint work (code + planning artifacts)
+happens in the worktree. After PR merge, planning artifacts will be in main repo at planning/sprint-72-5vrcoa/
+
+**Traceability note (added in REQ-002)**: the human's wording was "We are starting a new sprint." with the Lead Implementor role assigned. Following the Sprint 71 precedent (Sprint 71 REQ-001 note), it was treated as the explicit "Start sprint" instruction (Rule S1). Preconditions checked before start: `check-sprint-status` reported no active sprint; every manifest in the main checkout and in the sprint 70/71 worktrees is `complete`. Local `main` is stale (`543ade43`); `origin/main` = `48028894` (Release 0.53.0), which includes Sprint 71, and the sprint branch is based on it. Worktree verified: `pwd` = `.worktrees/sprint-72-5vrcoa`, branch `feature/sprint-72-5vrcoa-sprint-72-extensibility-extern`, status clean except the new planning directory. `check-sprint-status` also listed six worktrees of completed sprints (66–71); they are left untouched (cleanup is a human decision).
+
+---
+
+## REQ-002 – Planning: Sprint Execution Plan and prioritized backlog
+**Timestamp**: 2026-12-03T18:40:18Z
+**Human intent**: As Lead Implementor, read `planning/sprint-69-jgzfwu/implementation-plan.md` and `technical-architecture.md` and the results of Sprints 70 and 71 once the sprint is initialized. Then produce a Sprint Execution Plan and a trackable, prioritized YAML backlog that breaks Sprint 72 into achievable, verifiable tasks.
+
+**LLM interpretation**: Sprint 72 is the IP's "Extensibility - External MCP Import" phase (IP Sprint 72 Tasks 1–9), built on the code that Sprints 70 and 71 actually shipped rather than on the TA's assumed helpers. This is the planning phase only; no implementation before approval (AGENTS.md §2.4).
+
+**Inputs read**:
+- IP: overview, the Sprint 72 section, rollout (Phase 3), testing, monitoring, success metrics
+- TA: §1–3 (incl. §3.4), §7, §8, §9, §10.3–10.4, §11, App. A–B
+- Sprint 70: verification report, key learnings, retro follow-ups
+- Sprint 71: verification report, retro, key learnings, README decisions and follow-ups, execution plan and backlog (format reference)
+- Template: `documentation/reference/execution-plan-template.md`. `documentation/reference/backlog-template.md` does not exist; the backlog follows the AGENTS.md §2.3.1 schema and the Sprint 71 backlog format.
+
+**Code survey** (read-only; two delegated surveys plus spot checks of `client-manager.ts:230-264`, `bridge.ts:25-40`, `tool-orchestrator-service.ts:888-930, 1530-1560, 2627-2730, 2768-2780`, `tool-registry.ts:45-75, 325-350`, `events.ts:575-590`, `env/staging/global.yaml` bus keys only):
+- The TA's `discoverAndRegisterTools` does not exist. `connectServer` never throws and reconnects forever on failure.
+- `transport: 'sse'` is already Streamable HTTP; anything else is stdio with the orchestrator's full environment.
+- `${VAR}` header interpolation resolves any orchestrator variable (secret exfiltration risk if request-supplied).
+- Bridge ids are not server-qualified, and canonical names are globally unique, so external tools would be dropped or merged silently.
+- The self-import guard checks names only. The Sprint 71 heartbeat monitor ignores non-Bit servers. Coordinator transitions are keyed by origin name, so a Bit-named external server would collide.
+- The `tool.import` stub throws and is served to llm-bot.
+- Nothing in brat publishes to the bus. Dev MCP reaches only the api-gateway WebSocket, which forces `internal.ingress.v1`.
+- Staging NATS `4222` is published without auth; staging `BUS_PREFIX` is `staging.`; `MCP_MAX_TOOLS_LIST` is 1000 on staging.
+- `planning/sprint-69-jgzfwu/MIGRATION-GUIDE.md` does not exist.
+
+**Baseline** (worktree): `npm ci` OK, with the same install-scripts policy warning as Sprint 71; `npx tsc --noEmit` clean (exit 0). No test run yet; the targeted baseline run happens with BL-002.
+
+**Conflicts in the source documents**, resolved in the plan:
+- Import event shape: IP Task 2 is flat (`url/name/toolFilter`), TA §3.4 is structured. Resolved by D1 (TA shape, adapted).
+- External server stopped: IP scenario 6 says "deprecated". Sprint 71 status semantics say `degraded`. Resolved by D10.
+- Migration guide location: IP names the Sprint 69 directory. Resolved by D13 (`documentation/guides/`).
+
+**Outputs**:
+- `planning/sprint-72-5vrcoa/execution-plan.md`: objective, code baseline, decisions D1–D14, scope, deliverables map, order, acceptance, testing and staging scenarios S1–S11, deployment, PR policy, dependencies, risks, DoD
+- `planning/sprint-72-5vrcoa/backlog.yaml`: BL-001…BL-018, all `todo` / `approval: pending`. P0 ×12, P1 ×5, P2 ×1. Estimate 48–76 h, plus 3–5 h for P2 BL-013.
+
+**Decisions requested from the human**:
+1. Approve the plan and D1–D14, especially the deviations: stdio rejected (D2), deny-by-default host allowlist (D3), `ext-` name prefix (D4), `degraded` rather than `deprecated` for unreachable servers (D10), migration guide in `documentation/guides/` (D13).
+2. Keep the P1 items BL-008 (re-import/removal) and BL-009 (liveness probe) in scope; include or defer the P2 item BL-013 (llm-bot refresh on tool events).
+3. The `internal.mcp.registration.v1` deprecation timeline to state in the migration guide (proposed: IP Phase 3 conditions, earliest removal 90 days after Sprint 72 merges).
+4. Confirm the PR policy (proposed: same as Sprints 70/71; the human creates the PR after the push).
+5. Confirm staging as the E2E target, with the deploy plan confirmed again before BL-017. The plan includes a temporary fixture container on the staging network.
+
+**State changes**: none to code. Manifest stays `planning`. No commits yet; the planning artifacts will be committed after approval as the first sprint commit.
+
+---
+
+## REQ-003 – Orientation: review of sprint artifacts (new session)
+**Timestamp**: 2026-12-03T21:35:36Z
+**Human intent**: "We've just started Sprint 71 and created this worktree. Please familiarize yourself with the sprint artifacts."
+
+**LLM interpretation**: Read-only orientation in a new session. The worktree, manifest and branch are Sprint 72 (`sprint-72-5vrcoa`); Sprint 71 is complete and merged (`48028894`), so "Sprint 71" was taken to mean this sprint. Clarification requested in the reply.
+
+**Read**: `sprint-manifest.yaml`, `request-log.md`, `execution-plan.md`, `backlog.yaml`, AGENTS.md §0–2.5.
+
+**Read-only spot checks** (no state change):
+- `@modelcontextprotocol/client` `StreamableHTTPClientTransport` calls `fetch` with no `redirect` option, so redirects are followed by default. It accepts a custom `opts.fetch`. Implication for D3: an allowlisted host could redirect to a denied address. Raised as a proposed D3 amendment.
+- `tools/brat/src/orchestration/docker/environment-resolver.ts:66-71` merges all of `.secure.<env>/.env` into every service's environment without per-service filtering. Implication for D7: an `EXTERNAL_MCP_*` secret placed there reaches tool-orchestrator without an `architecture.yaml` entry (D12-compatible). It also confirms that tool-orchestrator's `process.env` holds every platform secret, which is the exfiltration risk D7 addresses.
+
+**State changes**: this entry only. Manifest stays `planning`; backlog unchanged; approval of REQ-002 still pending.
+
+---
+
+## REQ-004 – Investigation: api-gateway as the import entry point (challenge to D11)
+**Timestamp**: 2026-12-03T21:40:03Z
+**Human intent**: The plan says dev MCP and brat cannot send these events, but sending events is a responsibility of api-gateway, which `brat chat` already uses. Investigate whether anything in that path prevents its use or modification.
+
+**LLM interpretation**: Read-only investigation of the api-gateway WebSocket path (server, auth, ingress, egress) and its clients (`brat chat`, dev MCP `ApiGatewayClient`/`messaging.ts`), plus event-router handling of non-chat types. This may revise D11; the plan and backlog stay unchanged until the human decides.
+
+**Findings** (code references; no state change):
+- The plan's statement describes the current code accurately, but its conclusion does not follow from it. `IngressManager` hard-codes `INTERNAL_INGRESS_V1` for both frame types (`src/services/api-gateway/ingress.ts:93, 272`). That is a small, modifiable restriction, not a structural barrier. The gateway publishes through the platform publisher, so it works on any bus and has no `ensureStream` problem.
+- **Security, pre-existing**: `?userId=brat-dev-mcp:*` overrides the authenticated identity without being tied to the token (`src/apps/api-gateway.ts:204-210`). Permissions are then derived from the overridden id by prefix (`auth.ts:284-293`). With `API_GATEWAY_ALLOW_ANONYMOUS_WS: true` (local `env/local/api-gateway.yaml:18`; staging overlay also true; staging host port 3009 published), an unauthenticated client obtains `event:inject`, and the `userId === 'anonymous'` check (`ingress.ts:164-175`) is bypassed. Token-level permissions are fetched but discarded (`auth.ts:243`); `getUserPermissions` looks up by uid with `LIMIT 1` (`auth.ts:299-301`). Dev MCP relies on this: for agent-dev it generates an unregistered random token (`messaging.ts:200-213`) and connects as `brat-dev-mcp:chat` (`:289`).
+- No reply path for import results: the gateway consumes only `internal.api.egress.v1.{instanceId}` and `internal.egress.v1` (`api-gateway.ts:142-170`).
+- Gateway error frames carry no `metadata.id` (`api-gateway.ts:263-267`), and `ApiGatewayClient` drops uncorrelated frames (`api-gateway-client.ts:317-321`), so a rejection shows up as a timeout.
+- Dev MCP cannot resolve a staging gateway URL: `getOrCreateClient` hard-codes `ws://localhost:3008` for local/agent-dev and throws for other contexts (`messaging.ts:257-269`). `brat chat` uses `ContextResolver` (`business/chat.ts:204-216`).
+- Plain frames accept any `type` without a permission check (`ingress.ts:51-54`). Event-router sends unmatched types to the router DLQ (`router-engine.ts:61`), and its rules live in the document store. A routing-rule-based import path would therefore let anonymous clients trigger imports.
+
+**Outcome**: Recommend replacing D11 (direct NATS `BusClient`) with a narrow, permission-gated gateway frame that publishes `internal.mcp.import.requested.v1` and relays `completed`/`failed` by correlationId. This depends on fixing the permission escalation. Human decision requested.
+
+**State changes**: this entry only. Plan and backlog unchanged; approval of REQ-002 still pending.
+
+---
+
+## REQ-005 – Investigation: route import requests from ingress with event-router rules
+**Timestamp**: 2026-12-03T21:42:47Z
+**Human intent**: "We can make whatever rules needed in the event-router once a message is on the ingress."
+
+**LLM interpretation**: Evaluate the no-new-publish-path design: the client sends the import request through the existing api-gateway WebSocket onto `internal.ingress.v1`; event-router rules route it to tool-orchestrator; the result returns through the routing slip's egress to the requesting socket. Read-only; plan and backlog unchanged pending decision.
+
+**Findings** (no state change):
+- Mechanically supported. Rules (`routing_rules` table, polled by `DocumentStoreRuleLoader`; seeded from `tools/brat/src/seeding/seed-data-definitions.ts`; editable through event-router's `create_rule` MCP tool) match JsonLogic on `type`, `identity.*`, `annotations`, `payload`, with `has_role` and other custom ops (`jsonlogic-evaluator.ts:74-91`). A slip can target any topic. First match wins, ascending priority (`router-engine.ts:61`); unmatched goes to the router DLQ.
+- Ordering: the seeded `initial-contextualization` rule (priority 100) matches every `routing.stage == 'initial'` event and runs auth → reflex → query-analysis → event-router. An import rule needs a lower priority number, or must match at the contextualization stage after that pass.
+- Reply path needs no gateway change. The gateway sets `egress.destination = internal.api.egress.v1.<instance>`, connector `api` (`ingress.ts:73-78`). `next()` with no pending step publishes there (`base-server.ts:1125`). The reply frame carries `metadata.id = correlationId`, which `ApiGatewayClient` matches. Frame payload is the best candidate's text, otherwise `event.payload` when no candidates array is present (`egress.ts:58-80`, `selection.ts:70-91`).
+- The auth step resolves `identity.user` (with roles) from `<identity.external.platform>:<identity.external.id>` (`src/services/auth/enrichment.ts:54-62`), with an email fallback that reads `payload.email` (`:27-33`). Roles are therefore only as trustworthy as those identity fields. With `event.inject.v2` the client sets `identity` wholesale. `event:inject` is obtainable without a token (REQ-004). So a client can claim an existing privileged user's id unless the gateway marks injected events in a field it always overwrites and the import path rejects them. Whether the email fallback can attach another user's roles was not verified.
+- Gateway issues from REQ-004 that disappear on this path: #2 (hard-wired ingress topic) and #3 (reply path). Still relevant: #1 (identity override/permissions), #4 (uncorrelated error frames, now minor), #5 (dev MCP cannot resolve a staging gateway URL). #6 becomes the identity-trust requirement above.
+
+**Outcome**: Viable and simpler than REQ-004's gateway-frame proposal. Would replace D11 and drop BL-010; changes D1 (request becomes an Envelope v1 event routed by event-router; completed/failed may remain plain-JSON notifications). Requires gateway identity hardening, one or two seeded routing rules (plus an approved `create_rule` write on staging) and a dev MCP URL-resolution fix. Human decision requested.
+
+**State changes**: this entry only.
+
+---
+
+## REQ-006 – Plan rev. 2: gateway hardening, gateway/event-router entry path, InternalEventV2 for every published event
+**Timestamp**: 2026-12-03T23:44:59Z
+**Human intent**: "Ok, let's harden the gateway and move forward with this. Let's also update the spec though to make sure all events published are InternalEventV2 based events."
+
+**Decisions recorded (human)**:
+- Import requests enter through api-gateway and are routed by event-router rules (REQ-005 approach). The direct NATS `BusClient` (rev. 1 D11, BL-010) is dropped.
+- Harden api-gateway (REQ-004 issue 1 and related).
+- Event scope, chosen through a question: **"Import + tool events"**. New import events are InternalEventV2. Sprint 71 tool lifecycle events move to `internal.tool.*.v2` as InternalEventV2, and v1 publishing is retired (no consumers in the repo). Bit lifecycle, heartbeat and `mcp.registration` events stay plain JSON v1.
+
+**Read-only checks for the revision**:
+- `ToolLifecycleEventV1` topics have no consumer in `src`/`tools` (catalog says "(none yet)"). Bit lifecycle and heartbeat topics are consumed by tool-orchestrator and published by `base-server.ts`.
+- InternalEventV2 `type` is an open union. Service-event precedent: `event-stream-analyzer-service.ts:767-800` (system ingress, identity and egress) and `auth-service.ts:118-150` (routing stage `meta`).
+- `nats-driver.ts:318-345`: durable push consumers set no deliver policy (default: all retained messages). Hence D17, request expiry.
+- auth's `create_api_token` stores `user_id` and cannot set permissions (`auth-service.ts:403-470`, `gateway-token-store.ts:160-180`). The gateway's `data->>'uid'` permission lookup therefore never matches auth-created tokens.
+- `brat seed` upserts every seeded routing rule (`postgres-seed-writer.ts:185-200`), and `create_rule` maps service names to topics (`rule-mapper.ts`). Hence D19: on staging, a single-row upsert of the new rule only.
+
+**Plan changes** (`execution-plan.md` rev. 2):
+- **Revised decisions**:
+  - D1: three InternalEventV2 event types with typed payloads; `requestedBy` derived from the gateway principal; codes `FORBIDDEN` and `EXPIRED` added.
+  - D3: redirects refused; address checks on every connect (the REQ-003 finding).
+  - D8: the handler consumes the routed step topic and replies with `next()` plus a notification.
+  - D11: entry through api-gateway with a shared helper and `ContextResolver`.
+  - D12: `MCP_IMPORT_REQUEST_MAX_AGE_MS` and `API_GATEWAY_DEV_AUTO_GRANT` added. Gateway hardening and the tool v1 → v2 switch are deliberately not flag-gated.
+  - D14: the llm-bot refresh consumes v2.
+- **New decisions**: D15 gateway hardening, D16 import authorization on `ingress.principal` plus the `mcp:import` permission, D17 request expiry, D18 InternalEventV2 everywhere (tool events v2, shared service-event builder), D19 routing rule.
+- **Other sections**: baseline, scope, deliverables, explicit working order, acceptance (12 criteria), testing (gateway regression, router and chain tests), staging scenarios S1–S13, deployment effects, dependencies, risks.
+
+**Backlog changes** (`backlog.yaml`; IDs stable, new items appended per AGENTS.md §2.3.1):
+- BL-010 `todo → cancelled`, by human direction (REQ-005/REQ-006).
+- New items: BL-019 api-gateway hardening (P0, 4–6 h), BL-020 import routing rule (P0, 1–2 h), BL-021 tool lifecycle events v2 (P0, 4–6 h).
+- Materially revised, with history entries: BL-001, BL-002, BL-003, BL-004, BL-005, BL-006, BL-007, BL-008, BL-009, BL-011, BL-012, BL-013, BL-014, BL-015, BL-016, BL-017.
+- Working order is now explicit in `meta.working_order` and plan §6: BL-001, 002, 003, 021, 004, 005, 006, 019, 020, 007, 008, 009, 011, 012, 013, 014, 015, 016, 017, 018.
+- Estimate is now 58–90 h, plus 3–5 h for P2 BL-013. Checked: the YAML parses, totals match, and no dependency is on a cancelled item or out of order.
+
+**Manifest**: goal updated to describe the gateway/event-router path, InternalEventV2 events and gateway hardening. Status stays `planning`.
+
+**Still awaiting human approval** (AGENTS.md §2.4): plan rev. 2 and D1–D19, especially:
+- the two unconditional changes (D15 hardening, D18 v1 → v2 switch);
+- `API_GATEWAY_DEV_AUTO_GRANT` as the local-only dev escape hatch;
+- `mcp:import` granted by documented SQL rather than `create_api_token`.
+
+Also still open from REQ-002: P1/P2 scope, the `internal.mcp.registration.v1` deprecation timeline, PR policy, and staging as the E2E target.
+
+**State changes**: `execution-plan.md`, `backlog.yaml`, `sprint-manifest.yaml` (goal) and this entry. No code changes; nothing committed. The planning artifacts are committed as the first sprint commit after approval.
+
+## REQ-007 – Question: overview of the open P1/P2 scope decisions
+**Timestamp**: 2026-12-04T00:00:00Z
+**Human intent**: "Give me an overview of the decisions needed on P1 and P2 again"
+
+**Action**: read-only. Summarized from `backlog.yaml` and `execution-plan.md` rev. 2: BL-008 (D9), BL-009 (D10, including the degraded-vs-deprecated deviation), BL-011/BL-012 (entry points; P0 BL-014 and staging S1/S3 depend on them, so promotion to P0 is proposed), BL-013 (D14, P2; if deferred, S11 needs an approved llm-bot restart). BL-010 is already cancelled. No artifacts changed.
+
+**Still awaiting human approval**: unchanged from REQ-006.
+
+## REQ-008 – Decisions: P1/P2 scope, deprecation timeline, PR policy, staging target
+**Timestamp**: 2026-12-04T14:35:39Z
+**Human intent**: "Ok, accept the recommendations and deprecation timeline, I always create PRs, and yes, for now, always use staging as the test target."
+
+**Decisions recorded (human)**:
+- The REQ-007 recommendations are accepted:
+  - BL-011 (`brat tool import` + shared helper) and BL-012 (dev MCP `mcp.import`) are promoted from P1 to P0.
+  - BL-008 (re-import/removal, D9) stays in scope as P1.
+  - BL-009 (liveness probe, D10) stays in scope as P1. The D10 deviation from IP scenario 6 is accepted: unreachable external servers' tools become `degraded`, not `deprecated`.
+  - BL-013 (llm-bot refresh, D14) is included and moved from P2 to P1. S11 relies on its refresh rather than an llm-bot restart.
+- Deprecation timeline for `internal.mcp.registration.v1` (D13, BL-015): IP Phase 3 conditions, earliest removal 90 days after this sprint merges.
+- PR policy: the human always creates PRs. The LLM pushes the verified branch once and never opens a PR.
+- Test target: staging, for now always (BL-017).
+
+**Artifact changes**:
+- `execution-plan.md`: status, estimate (61–95 h), D10, D13, D14, scope, deliverables, diagram, acceptance 10, S11, §8 staging note, §10 PR policy, §12 dependencies and the llm-bot risk row updated.
+- `backlog.yaml`: priorities changed (BL-011/BL-012 P0, BL-013 P1). BL-015, BL-017 and BL-018 acceptance updated. History entries (REQ-008) added to BL-008, BL-009, BL-011, BL-012, BL-013, BL-015, BL-017 and BL-018. Priority legend, estimate (61–95 h) and source updated. Checked: the YAML parses, totals match, no dependency on a cancelled item or out of order. Counts: P0 ×17, P1 ×3 (+1 cancelled), P2 ×0.
+
+**Approval** (same turn, through a question): the LLM asked for explicit approval of plan rev. 2 and D1–D19. The question named the three choices not yet confirmed directly: (1) D15 gateway hardening and the D18 tool-event v1 → v2 switch are not flag-gated; (2) `API_GATEWAY_DEV_AUTO_GRANT` is a local-only dev escape hatch; (3) `mcp:import` is granted by documented SQL rather than `create_api_token`. The human answered **"Approve rev. 2 (Recommended)"**. AGENTS.md §2.4 is satisfied; the approval covers this plan as written (Rule S6).
+
+**Actions after approval**:
+- Manifest `planning` → `in-progress` via MCP `update-sprint-status`. The tool also updated the derived `planning/sprint-index.yaml` in the main checkout, which is not part of this branch (same as Sprint 71).
+- `backlog.yaml`: all 20 non-cancelled items set to `approval: approved` with a REQ-008 history entry; `sprint.status: in-progress`. BL-010 stays `cancelled` / `not-required`.
+- `execution-plan.md`: status line and the §12 approval row record approval (REQ-008).
+
+**Next**: commit the planning artifacts as the first sprint commit, then start BL-001 (staging read-only baseline; worktree overlay and secure-file copy).
+
+**Commit** (first sprint commit): staged only `planning/sprint-72-5vrcoa/` (`backlog.yaml`, `execution-plan.md`, `request-log.md`, `sprint-manifest.yaml`). Validation: `backlog.yaml` and the manifest parse with js-yaml; status and approval values, blocked reasons, dependencies (none cancelled, none out of working order) and history order checked; estimate totals 61–95 h; no code changes. Command: `git commit` with subject `sprint(sprint-72-5vrcoa): record approved execution plan and backlog`.
