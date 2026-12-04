@@ -145,7 +145,7 @@ export class ToolOrchestratorServer extends Bit {
   private bitLifecycle?: BitLifecycleCoordinator;
   // Sprint 71 (BL-007): degrades Bits that stop heartbeating (tool.heartbeat.monitor.enabled)
   private heartbeatMonitor?: HeartbeatMonitor;
-  // Sprint 71 (BL-009): internal.tool.*.v1 events (tool.lifecycle.events.enabled, checked per publish)
+  // Sprint 71 (BL-009): tool lifecycle events (tool.lifecycle.events.enabled, checked per publish); internal.tool.*.v2 since Sprint 72
   private toolEvents?: ToolEventPublisher;
   // Sprint 71 (BL-010/011): per-execution metrics (tool.execution.metrics.enabled, checked per execution)
   private metricsTracker?: ToolMetricsTracker;
@@ -2712,7 +2712,7 @@ Returns composition metadata (id, name, version, contentHash).`,
 
           // New tool, register it
           await this.toolRegistry!.registerTool(registryDoc);
-          // Sprint 71 (BL-009): internal.tool.registered.v1 for NEW rows only (re-discovery returns above).
+          // Sprint 71 (BL-009): tool registered event (Sprint 72: internal.tool.registered.v2) for NEW rows only.
           // Fire-and-forget (the publisher never throws): a stalled bus must not slow bulk discovery.
           void this.toolEvents?.publishRegistered(registryDoc, { trigger: 'discovery' });
           return;
@@ -2887,7 +2887,7 @@ Returns composition metadata (id, name, version, contentHash).`,
    */
   private async handleToolTransitions(batch: ToolTransitionBatch): Promise<void> {
     this.toolGateway?.invalidateTools(batch.tools.map((t) => t.id));
-    // Sprint 71 (BL-009): one internal.tool.updated/deprecated.v1 per tool (fail-open, bounded).
+    // Sprint 71 (BL-009): one internal.tool.updated/deprecated.v2 per tool (fail-open, bounded; v2 since Sprint 72).
     await this.toolEvents?.publishTransitionBatch(batch);
   }
 
@@ -2956,12 +2956,15 @@ Returns composition metadata (id, name, version, contentHash).`,
     });
   }
 
-  /** Sprint 71 (BL-009): ToolEventPublisher over the message bus (same prefix/attrs as lifecycle events). */
+  /**
+   * Sprint 71 (BL-009): ToolEventPublisher over the message bus. Sprint 72 (BL-021, D18): InternalEventV2 on
+   * internal.tool.*.v2 with service-event bus attributes (idempotencyKey = the event's eventId).
+   */
   private createToolEventPublisher(): ToolEventPublisher {
     const prefix = this.getConfig().busPrefix || '';
     return new ToolEventPublisher({
-      publish: async (topic, payload) => {
-        await createMessagePublisher(`${prefix}${topic}`).publishJson(payload, { source: this.serviceName, type: topic });
+      publish: async (topic, event, attrs) => {
+        await createMessagePublisher(`${prefix}${topic}`).publishJson(event, attrs);
       },
       enabled: () => features.enabled(FF_TOOL_LIFECYCLE_EVENTS),
       logger: this.getLogger() as any,

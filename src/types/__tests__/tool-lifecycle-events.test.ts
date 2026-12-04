@@ -18,7 +18,16 @@ import {
   isBitLifecycleEventV1,
   isBitHeartbeatEventV1,
   isToolLifecycleEventV1,
+  INTERNAL_TOOL_REGISTERED_V2,
+  INTERNAL_TOOL_UPDATED_V2,
+  INTERNAL_TOOL_DEPRECATED_V2,
+  INTERNAL_TOOL_REMOVED_V2,
+  TOOL_LIFECYCLE_TOPICS_V2,
+  TOOL_LIFECYCLE_EVENT_TYPES_V2,
+  isToolLifecycleEventV2,
+  isToolLifecyclePayloadV2,
 } from '../events';
+import { buildServiceEvent } from '../../common/events/service-event';
 
 const repoRoot = path.resolve(__dirname, '../../..');
 function loadSchema(name: string) {
@@ -28,6 +37,7 @@ const ajv = new Ajv({ allErrors: true, strict: false });
 addFormats(ajv);
 const validateBit = ajv.compile(loadSchema('bit-lifecycle-event.v1.json'));
 const validateTool = ajv.compile(loadSchema('tool-lifecycle-event.v1.json'));
+const validateToolV2 = ajv.compile(loadSchema('tool-lifecycle-event.v2.json'));
 
 const ts = '2026-12-02T17:00:00.000Z';
 
@@ -211,5 +221,87 @@ describe('Tool lifecycle event contract (Sprint 71, BL-002)', () => {
 
   it.each([['null', null], ['string', 'nope'], ['number', 7]])('guard rejects %s', (_l, value) => {
     expect(isToolLifecycleEventV1(value)).toBe(false);
+  });
+});
+
+describe('Tool lifecycle events v2 (Sprint 72, BL-021, D18)', () => {
+  const at = '2026-12-04T15:00:00.000Z';
+  const bodies = {
+    registered: {
+      eventType: 'registered', eventId: 'e-reg', toolId: 'mcp:ext-fixture/echo', origin: 'ext-fixture', trigger: 'import',
+      canonicalName: 'ext-fixture.echo', description: 'echo', inputSchema: { type: 'object' }, namespaces: ['external'],
+      source: { type: 'mcp', name: 'ext-fixture' }, status: 'active', registeredAt: at, registeredBy: 'tool-orchestrator',
+    },
+    updated: {
+      eventType: 'updated', eventId: 'e-upd', toolId: 'mcp:ext-fixture/echo', origin: 'ext-fixture', trigger: 'external.unreachable',
+      changes: [{ field: 'status', oldValue: 'active', newValue: 'degraded' }], reason: 'ext-fixture unreachable (3 probes)',
+      updatedAt: at, updatedBy: 'tool-orchestrator',
+    },
+    deprecated: {
+      eventType: 'deprecated', eventId: 'e-dep', toolId: 'mcp:a', origin: 'utility', trigger: 'bit.stopped',
+      reason: 'Source Bit stopped: signal:SIGTERM', deprecatedAt: at,
+    },
+    removed: {
+      eventType: 'removed', eventId: 'e-rem', toolId: 'mcp:ext-fixture/old', origin: 'ext-fixture', trigger: 'import',
+      reason: 'no longer offered by the server', removedAt: at, removedBy: 'tool-orchestrator',
+    },
+  } as const;
+  const eventFor = (body: any) => buildServiceEvent({
+    service: 'tool-orchestrator', type: `tool.${body.eventType}.v2`, correlationId: 'cause-1', payload: body, at,
+  });
+
+  it('uses the approved v2 topics and types; v1 names are unchanged', () => {
+    expect([INTERNAL_TOOL_REGISTERED_V2, INTERNAL_TOOL_UPDATED_V2, INTERNAL_TOOL_DEPRECATED_V2, INTERNAL_TOOL_REMOVED_V2]).toEqual([
+      'internal.tool.registered.v2', 'internal.tool.updated.v2', 'internal.tool.deprecated.v2', 'internal.tool.removed.v2',
+    ]);
+    expect(TOOL_LIFECYCLE_EVENT_TYPES_V2).toEqual({
+      registered: 'tool.registered.v2', updated: 'tool.updated.v2', deprecated: 'tool.deprecated.v2', removed: 'tool.removed.v2',
+    });
+    expect(Object.values(TOOL_LIFECYCLE_TOPICS_V2)).toEqual([
+      INTERNAL_TOOL_REGISTERED_V2, INTERNAL_TOOL_UPDATED_V2, INTERNAL_TOOL_DEPRECATED_V2, INTERNAL_TOOL_REMOVED_V2,
+    ]);
+    expect(Object.values(TOOL_LIFECYCLE_TOPICS)).toEqual([
+      'internal.tool.registered.v1', 'internal.tool.updated.v1', 'internal.tool.deprecated.v1', 'internal.tool.removed.v1',
+    ]);
+  });
+
+  it.each(Object.entries(bodies))('accepts a valid %s event (guard and v2 schema)', (_label, body) => {
+    const event = eventFor(body);
+    expect(isToolLifecycleEventV2(event)).toBe(true);
+    expect(validateToolV2(event)).toBe(true);
+  });
+
+  it.each([['import'], ['external.unreachable'], ['external.recovered'], ['heartbeat.timeout']])('accepts trigger %s in v2 only', (trigger) => {
+    const body = { ...bodies.updated, trigger };
+    expect(isToolLifecyclePayloadV2(body)).toBe(true);
+    expect(validateToolV2(eventFor(body))).toBe(true);
+    const v1Shaped = { ...body, v: '1', correlationId: 'c', timestamp: at };
+    expect(isToolLifecycleEventV1(v1Shaped)).toBe(['heartbeat.timeout'].includes(trigger));
+    expect(validateTool(v1Shaped)).toBe(['heartbeat.timeout'].includes(trigger));
+  });
+
+  it.each([
+    ['a plain v1 body', { ...bodies.removed, v: '1', correlationId: 'c', timestamp: at }],
+    ['v1 envelope fields inside the v2 payload', { ...eventFor(bodies.removed), payload: { ...bodies.removed, timestamp: at } }],
+    ['a type that does not match eventType', { ...eventFor(bodies.removed), type: 'tool.updated.v2' }],
+    ['an unknown trigger', eventFor({ ...bodies.updated, trigger: 'cron' })],
+    ['updated without changes', eventFor({ ...bodies.updated, changes: [] })],
+    ['registered without source', eventFor({ ...bodies.registered, source: undefined })],
+    ['removed without removedBy', eventFor({ ...bodies.removed, removedBy: undefined })],
+    ['a non-system envelope', { ...eventFor(bodies.removed), ingress: { ingressAt: at, source: 'api-gateway', connector: 'api' } }],
+    ['a routed envelope', { ...eventFor(bodies.removed), routing: { stage: 'meta', slip: [{ id: 'x', status: 'PENDING' }], history: [] } }],
+  ])('schema rejects %s', (_label, value) => {
+    expect(validateToolV2(JSON.parse(JSON.stringify(value)))).toBe(false);
+  });
+
+  it.each([
+    ['a plain v1 body', { ...bodies.removed, v: '1', correlationId: 'c', timestamp: at }],
+    ['v1 envelope fields inside the v2 payload', { ...eventFor(bodies.removed), payload: { ...bodies.removed, timestamp: at } }],
+    ['a type that does not match eventType', { ...eventFor(bodies.removed), type: 'tool.updated.v2' }],
+    ['an unknown trigger', eventFor({ ...bodies.updated, trigger: 'cron' })],
+    ['updated without changes', eventFor({ ...bodies.updated, changes: [] })],
+    ['an unparseable ingressAt', { ...eventFor(bodies.removed), ingress: { ingressAt: 'yesterday', source: 'tool-orchestrator', connector: 'system' } }],
+  ])('guard rejects %s', (_label, value) => {
+    expect(isToolLifecycleEventV2(value)).toBe(false);
   });
 });

@@ -1,0 +1,489 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://bitbrat.dev/schemas/tool-lifecycle-event.v2.json",
+  "title": "Tool Lifecycle Event v2 (InternalEventV2)",
+  "description": "InternalEventV2 events of type tool.{registered,updated,deprecated,removed}.v2 on internal.tool.{registered,updated,deprecated,removed}.v2 (Sprint 72, D18; replaces tool-lifecycle-event.v1.json). Published by tool-orchestrator's ToolEventPublisher after the registry write succeeds. Envelope: service-event convention (ingress connector system, identity system/bitbrat, egress internal/system, routing stage meta). payload = the Sprint 71 body; the Sprint 71 timestamp is ingress.ingressAt; correlationId is the cause's; the bus idempotencyKey attribute is payload.eventId. TypeScript source of truth: ToolLifecycleEventV2 and isToolLifecycleEventV2 in src/types/events.ts.",
+  "type": "object",
+  "required": [
+    "v",
+    "correlationId",
+    "type",
+    "ingress",
+    "identity",
+    "egress",
+    "routing",
+    "payload"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "v": {
+      "const": "2"
+    },
+    "correlationId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "traceId": {
+      "type": "string"
+    },
+    "type": {
+      "enum": [
+        "tool.registered.v2",
+        "tool.updated.v2",
+        "tool.deprecated.v2",
+        "tool.removed.v2"
+      ]
+    },
+    "ingress": {
+      "type": "object",
+      "required": [
+        "ingressAt",
+        "source",
+        "connector"
+      ],
+      "properties": {
+        "ingressAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "connector": {
+          "const": "system"
+        }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "required": [
+        "external"
+      ],
+      "properties": {
+        "external": {
+          "type": "object",
+          "required": [
+            "id",
+            "platform"
+          ],
+          "properties": {
+            "id": {
+              "const": "system"
+            },
+            "platform": {
+              "const": "bitbrat"
+            }
+          }
+        }
+      }
+    },
+    "egress": {
+      "type": "object",
+      "required": [
+        "destination",
+        "connector"
+      ],
+      "properties": {
+        "destination": {
+          "const": "internal"
+        },
+        "connector": {
+          "const": "system"
+        }
+      }
+    },
+    "routing": {
+      "type": "object",
+      "required": [
+        "stage",
+        "slip",
+        "history"
+      ],
+      "properties": {
+        "stage": {
+          "const": "meta"
+        },
+        "slip": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "history": {
+          "type": "array"
+        }
+      }
+    },
+    "payload": {
+      "$ref": "#/definitions/payload"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "tool.registered.v2"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "eventType": {
+                "const": "registered"
+              }
+            },
+            "required": [
+              "eventType"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "tool.updated.v2"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "eventType": {
+                "const": "updated"
+              }
+            },
+            "required": [
+              "eventType"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "tool.deprecated.v2"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "eventType": {
+                "const": "deprecated"
+              }
+            },
+            "required": [
+              "eventType"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "tool.removed.v2"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "eventType": {
+                "const": "removed"
+              }
+            },
+            "required": [
+              "eventType"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "payload": {
+      "description": "Sprint 71 tool lifecycle body (ToolLifecycleEventV1 without v, correlationId and timestamp), with the Sprint 72 trigger set.",
+      "type": "object",
+      "required": [
+        "eventType",
+        "eventId",
+        "toolId",
+        "trigger"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "eventType": {
+          "enum": [
+            "registered",
+            "updated",
+            "deprecated",
+            "removed"
+          ]
+        },
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Random UUID per published event; consumer dedupe key."
+        },
+        "toolId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "origin": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Source server name (sourceMetadata.mcpServer.name); absent for compositions."
+        },
+        "trigger": {
+          "enum": [
+            "discovery",
+            "bit.started",
+            "bit.stopped",
+            "bit.heartbeat",
+            "heartbeat.timeout",
+            "admin",
+            "dedupe",
+            "import",
+            "external.unreachable",
+            "external.recovered"
+          ]
+        },
+        "canonicalName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "inputSchema": {
+          "type": "object"
+        },
+        "namespaces": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "source": {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Registry source type: mcp | internal | composition."
+            },
+            "name": {
+              "type": "string"
+            },
+            "mcpEndpoint": {
+              "type": "string"
+            }
+          }
+        },
+        "status": {
+          "enum": [
+            "active",
+            "degraded",
+            "deprecated",
+            "disabled"
+          ]
+        },
+        "registeredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "registeredBy": {
+          "type": "string",
+          "minLength": 1
+        },
+        "changes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "field"
+            ],
+            "properties": {
+              "field": {
+                "type": "string",
+                "minLength": 1
+              },
+              "oldValue": {},
+              "newValue": {}
+            }
+          }
+        },
+        "reason": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1
+        },
+        "replacementToolId": {
+          "type": "string"
+        },
+        "deprecatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "sunsetDate": {
+          "type": "string"
+        },
+        "removedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "removedBy": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "eventType": {
+                "const": "registered"
+              }
+            },
+            "required": [
+              "eventType"
+            ]
+          },
+          "then": {
+            "required": [
+              "canonicalName",
+              "description",
+              "inputSchema",
+              "namespaces",
+              "source",
+              "status",
+              "registeredAt",
+              "registeredBy"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "eventType": {
+                "const": "updated"
+              }
+            },
+            "required": [
+              "eventType"
+            ]
+          },
+          "then": {
+            "required": [
+              "changes",
+              "updatedAt",
+              "updatedBy"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "eventType": {
+                "const": "deprecated"
+              }
+            },
+            "required": [
+              "eventType"
+            ]
+          },
+          "then": {
+            "required": [
+              "reason",
+              "deprecatedAt"
+            ],
+            "properties": {
+              "reason": {
+                "minLength": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "eventType": {
+                "const": "removed"
+              }
+            },
+            "required": [
+              "eventType"
+            ]
+          },
+          "then": {
+            "required": [
+              "reason",
+              "removedAt",
+              "removedBy"
+            ],
+            "properties": {
+              "reason": {
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "v"
+            ]
+          },
+          {
+            "required": [
+              "correlationId"
+            ]
+          },
+          {
+            "required": [
+              "timestamp"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

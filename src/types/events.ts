@@ -551,6 +551,10 @@ export function isBitHeartbeatEventV1(value: unknown): value is BitHeartbeatEven
 // Architecture: planning/sprint-69-jgzfwu/technical-architecture.md §3.3, §5
 // Plan/decisions: planning/sprint-71-ygjyxw/execution-plan.md (D1, D7)
 //
+// DEPRECATED (Sprint 72, D18): no longer published. tool-orchestrator publishes the InternalEventV2
+// tool.<eventType>.v2 events on internal.tool.*.v2 instead (see the Sprint 72 section below). The v1
+// constants, types, guard and schema are kept unchanged for reference and old consumers.
+//
 // Plain JSON payloads (not Envelope v1), published by tool-orchestrator's ToolEventPublisher AFTER the
 // registry write succeeds, gated by feature flag `tool.lifecycle.events.enabled`. Fail-open: a failed
 // publish never fails the transition. Schema: documentation/schemas/tool-lifecycle-event.v1.json.
@@ -561,12 +565,16 @@ export function isBitHeartbeatEventV1(value: unknown): value is BitHeartbeatEven
 // ---------------------------------------------------------------------------------------------
 
 /** A tool was added to the registry (new row; re-discovery of an existing tool does not emit). */
+/** @deprecated Sprint 72: use INTERNAL_TOOL_REGISTERED_V2 (InternalEventV2). */
 export const INTERNAL_TOOL_REGISTERED_V1 = 'internal.tool.registered.v1';
 /** A tool's registry state changed (Sprint 71: status transitions). */
+/** @deprecated Sprint 72: use INTERNAL_TOOL_UPDATED_V2 (InternalEventV2). */
 export const INTERNAL_TOOL_UPDATED_V1 = 'internal.tool.updated.v1';
 /** A tool was deprecated (Sprint 71: its source Bit stopped). */
+/** @deprecated Sprint 72: use INTERNAL_TOOL_DEPRECATED_V2 (InternalEventV2). */
 export const INTERNAL_TOOL_DEPRECATED_V1 = 'internal.tool.deprecated.v1';
 /** A tool's registry row was deleted (admin delete or duplicate cleanup). */
+/** @deprecated Sprint 72: use INTERNAL_TOOL_REMOVED_V2 (InternalEventV2). */
 export const INTERNAL_TOOL_REMOVED_V1 = 'internal.tool.removed.v1';
 
 export type ToolLifecycleEventType = 'registered' | 'updated' | 'deprecated' | 'removed';
@@ -584,7 +592,10 @@ export type ToolLifecycleTrigger =
   | 'admin'               // admin tool action (removed)
   | 'dedupe';             // duplicate-row cleanup (removed)
 
-/** Base shape shared by all tool lifecycle events. */
+/**
+ * Base shape shared by all tool lifecycle events.
+ * @deprecated Sprint 72: v1 is no longer published; the same fields are the payload of ToolLifecycleEventV2.
+ */
 export interface ToolLifecycleEventV1 {
   v: '1';
   eventType: ToolLifecycleEventType;
@@ -658,7 +669,7 @@ const TOOL_LIFECYCLE_TRIGGERS: readonly ToolLifecycleTrigger[] = [
 ];
 const TOOL_LIFECYCLE_STATUSES: readonly ToolLifecycleStatus[] = ['active', 'degraded', 'deprecated', 'disabled'];
 
-/** Topic for each tool lifecycle event type. */
+/** Topic for each tool lifecycle event type. @deprecated Sprint 72: use TOOL_LIFECYCLE_TOPICS_V2. */
 export const TOOL_LIFECYCLE_TOPICS: Readonly<Record<ToolLifecycleEventType, string>> = {
   registered: INTERNAL_TOOL_REGISTERED_V1,
   updated: INTERNAL_TOOL_UPDATED_V1,
@@ -666,7 +677,10 @@ export const TOOL_LIFECYCLE_TOPICS: Readonly<Record<ToolLifecycleEventType, stri
   removed: INTERNAL_TOOL_REMOVED_V1,
 };
 
-/** Runtime guard for tool lifecycle payloads; checks base fields plus the per-type required fields. */
+/**
+ * Runtime guard for tool lifecycle payloads; checks base fields plus the per-type required fields.
+ * @deprecated Sprint 72: use isToolLifecycleEventV2.
+ */
 export function isToolLifecycleEventV1(value: unknown): value is AnyToolLifecycleEventV1 {
   if (!value || typeof value !== 'object') return false;
   const e = value as Record<string, unknown>;
@@ -1052,4 +1066,93 @@ export function isMcpImportCompletedEvent(value: unknown): value is McpImportCom
 /** InternalEventV2 envelope carrying a valid `mcp.import.failed.v1` payload. */
 export function isMcpImportFailedEvent(value: unknown): value is McpImportFailedEvent {
   return isInternalEventV2Envelope(value) && value.type === MCP_IMPORT_FAILED_TYPE && isMcpImportFailedPayloadV1(value.payload);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sprint 72: Tool lifecycle events v2 (InternalEventV2)
+// Plan/decisions: planning/sprint-72-5vrcoa/execution-plan.md D18 (replaces the Sprint 71 v1 events)
+//
+// tool-orchestrator's ToolEventPublisher publishes one InternalEventV2 per tool on
+// internal.tool.{registered,updated,deprecated,removed}.v2 with `type` 'tool.<eventType>.v2', after the
+// registry write succeeds, gated by tool.lifecycle.events.enabled, fail-open (Sprint 71 rules unchanged).
+// - payload: the Sprint 71 body (eventType, eventId, toolId, origin?, trigger, per-type fields);
+// - correlationId: the cause's (Bit lifecycle event, heartbeat timeout or import request), otherwise
+//   `tool-<eventType>-<eventId>`. Several events can share one correlationId, so the bus attribute
+//   `idempotencyKey` is the payload's eventId (consumer dedupe must not collapse a batch);
+// - the Sprint 71 `timestamp` is `ingress.ingressAt`;
+// - envelope: the service-event convention (src/common/events/service-event.ts).
+// Schema: documentation/schemas/tool-lifecycle-event.v2.json.
+// ---------------------------------------------------------------------------------------------
+
+export const INTERNAL_TOOL_REGISTERED_V2 = 'internal.tool.registered.v2';
+export const INTERNAL_TOOL_UPDATED_V2 = 'internal.tool.updated.v2';
+export const INTERNAL_TOOL_DEPRECATED_V2 = 'internal.tool.deprecated.v2';
+export const INTERNAL_TOOL_REMOVED_V2 = 'internal.tool.removed.v2';
+
+/** Topic for each tool lifecycle event type (v2). */
+export const TOOL_LIFECYCLE_TOPICS_V2: Readonly<Record<ToolLifecycleEventType, string>> = {
+  registered: INTERNAL_TOOL_REGISTERED_V2,
+  updated: INTERNAL_TOOL_UPDATED_V2,
+  deprecated: INTERNAL_TOOL_DEPRECATED_V2,
+  removed: INTERNAL_TOOL_REMOVED_V2,
+};
+
+export type ToolLifecycleEventTypeV2 = `tool.${ToolLifecycleEventType}.v2`;
+
+/** InternalEventV2 `type` for each tool lifecycle event type. */
+export const TOOL_LIFECYCLE_EVENT_TYPES_V2: Readonly<Record<ToolLifecycleEventType, ToolLifecycleEventTypeV2>> = {
+  registered: 'tool.registered.v2',
+  updated: 'tool.updated.v2',
+  deprecated: 'tool.deprecated.v2',
+  removed: 'tool.removed.v2',
+};
+
+/**
+ * What caused the transition (v2). Sprint 71 triggers plus the Sprint 72 import triggers:
+ * `import` (tool registered, updated or removed by an import request), `external.unreachable`
+ * (probe failures degraded an imported server's tools) and `external.recovered` (probe success).
+ */
+export type ToolLifecycleTriggerV2 = ToolLifecycleTrigger | 'import' | 'external.unreachable' | 'external.recovered';
+
+type ToolEventEnvelopeFields = 'v' | 'correlationId' | 'timestamp' | 'trigger';
+
+export type ToolRegisteredPayloadV2 = Omit<ToolRegisteredEventV1, ToolEventEnvelopeFields> & { trigger: ToolLifecycleTriggerV2 };
+export type ToolUpdatedPayloadV2 = Omit<ToolUpdatedEventV1, ToolEventEnvelopeFields> & { trigger: ToolLifecycleTriggerV2 };
+export type ToolDeprecatedPayloadV2 = Omit<ToolDeprecatedEventV1, ToolEventEnvelopeFields> & { trigger: ToolLifecycleTriggerV2 };
+export type ToolRemovedPayloadV2 = Omit<ToolRemovedEventV1, ToolEventEnvelopeFields> & { trigger: ToolLifecycleTriggerV2 };
+
+export type AnyToolLifecyclePayloadV2 =
+  | ToolRegisteredPayloadV2
+  | ToolUpdatedPayloadV2
+  | ToolDeprecatedPayloadV2
+  | ToolRemovedPayloadV2;
+
+/** A tool lifecycle event as published on internal.tool.*.v2. */
+export type ToolLifecycleEventV2<P extends AnyToolLifecyclePayloadV2 = AnyToolLifecyclePayloadV2> = InternalEventV2 & {
+  type: ToolLifecycleEventTypeV2;
+  payload: P;
+};
+
+const TOOL_LIFECYCLE_TRIGGERS_V2: readonly ToolLifecycleTriggerV2[] = [
+  ...TOOL_LIFECYCLE_TRIGGERS, 'import', 'external.unreachable', 'external.recovered',
+];
+
+/**
+ * Validates a v2 tool lifecycle payload: the Sprint 71 per-type rules (via the v1 guard on an equivalent
+ * body) with the v2 trigger set.
+ */
+export function isToolLifecyclePayloadV2(value: unknown): value is AnyToolLifecyclePayloadV2 {
+  if (!isPlainObject(value)) return false;
+  if ('v' in value || 'correlationId' in value || 'timestamp' in value) return false; // envelope fields live on the event
+  if (!TOOL_LIFECYCLE_TRIGGERS_V2.includes(value.trigger as ToolLifecycleTriggerV2)) return false;
+  // Reuse the per-type checks: a v1-shaped copy with placeholder envelope fields and a v1 trigger.
+  return isToolLifecycleEventV1({ ...value, v: '1', correlationId: 'x', timestamp: 'x', trigger: 'discovery' });
+}
+
+/** InternalEventV2 envelope carrying a valid tool lifecycle payload whose type matches its eventType. */
+export function isToolLifecycleEventV2(value: unknown): value is ToolLifecycleEventV2 {
+  if (!isInternalEventV2Envelope(value) || !isToolLifecyclePayloadV2(value.payload)) return false;
+  const payload = value.payload as AnyToolLifecyclePayloadV2;
+  return value.type === TOOL_LIFECYCLE_EVENT_TYPES_V2[payload.eventType] && nonEmptyString(value.ingress.ingressAt) &&
+    !Number.isNaN(Date.parse(value.ingress.ingressAt));
 }

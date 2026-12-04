@@ -299,7 +299,7 @@ describe('tool-orchestrator registry adapter (BL-006, D5)', () => {
     expect(s.toolRegistry.updateTool).not.toHaveBeenCalled();
   });
 
-  describe('Sprint 71 (BL-009): internal.tool.registered.v1 only for new rows', () => {
+  describe('Sprint 71 (BL-009): tool registered event (v2 since Sprint 72) only for new rows', () => {
     const bitTool = { id: 'mcp:get_current_time', displayName: 'get_current_time', description: 'd', originServer: 'utility', inputSchema: { type: 'object' } };
 
     beforeEach(() => {
@@ -359,7 +359,7 @@ describe('tool-orchestrator tool event wiring (Sprint 71, BL-009)', () => {
     expect(s.toolEvents.publishRemoved).toHaveBeenCalledWith({ id: 'grockle' }, ctx);
   });
 
-  it('the real publisher sends on the bus prefix + topic with source/type attributes', async () => {
+  it('the real publisher sends an InternalEventV2 on the bus prefix + v2 topic with service-event attributes (Sprint 72, BL-021)', async () => {
     const messageBus = require('../../../services/message-bus');
     const original = messageBus.createMessagePublisher;
     const publishJson = jest.fn().mockResolvedValue('id');
@@ -370,11 +370,16 @@ describe('tool-orchestrator tool event wiring (Sprint 71, BL-009)', () => {
       const publisher = s.createToolEventPublisher();
       await publisher.publishRemoved({ id: 'grockle' }, { reason: 'r', removedBy: 'admin', trigger: 'admin' });
       const prefix = s.getConfig().busPrefix || '';
-      expect(messageBus.createMessagePublisher).toHaveBeenCalledWith(`${prefix}internal.tool.removed.v1`);
-      expect(publishJson).toHaveBeenCalledWith(
-        expect.objectContaining({ eventType: 'removed', toolId: 'grockle', removedBy: 'admin' }),
-        { source: s.serviceName, type: 'internal.tool.removed.v1' },
-      );
+      expect(messageBus.createMessagePublisher).toHaveBeenCalledWith(`${prefix}internal.tool.removed.v2`);
+      expect(messageBus.createMessagePublisher).not.toHaveBeenCalledWith(`${prefix}internal.tool.removed.v1`);
+      const [event, attrs] = publishJson.mock.calls[0];
+      expect(event).toMatchObject({
+        v: '2',
+        type: 'tool.removed.v2',
+        ingress: { source: s.serviceName, connector: 'system' },
+        payload: expect.objectContaining({ eventType: 'removed', toolId: 'grockle', removedBy: 'admin' }),
+      });
+      expect(attrs).toMatchObject({ type: 'tool.removed.v2', source: s.serviceName, correlationId: event.correlationId, idempotencyKey: event.payload.eventId });
     } finally {
       messageBus.createMessagePublisher = original;
       features.reset();

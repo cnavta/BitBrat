@@ -283,3 +283,40 @@ Also still open from REQ-002: P1/P2 scope, the `internal.mcp.registration.v1` de
 **Validation**: `tsc --noEmit` clean; `npm run build` OK; `brat config validate` OK; eslint clean on changed TS; `jest src/common/__tests__ src/types` 18 suites, 246 passed, 2 skipped (pre-existing).
 
 **Commit**: staged the BL-002/BL-003 files above plus `planning/sprint-72-5vrcoa/{backlog.yaml,request-log.md}` (BL-001 to BL-003 transitions, REQ-009 to REQ-011). Subject `sprint(sprint-72-5vrcoa): add MCP import contracts and the import flag and settings`.
+
+## REQ-012 – BL-021 tool lifecycle events v2 (InternalEventV2)
+**Timestamp**: 2026-12-04T14:52:26Z – 2026-12-04T14:59:54Z
+**Context**: LLM progress within REQ-010. BL-021 `todo → in-progress → done`.
+
+**Changes**:
+- `src/common/events/service-event.ts` (new): `buildServiceEvent()` creates the D18 envelope (ingress `{source:<service>, connector:'system'}`, identity `system/bitbrat`, egress `internal/system`, routing `meta` with an empty slip) with a caller-supplied correlationId, type, payload and optional time and annotations. `serviceEventBusAttrs(event, idempotencyKey?)` returns `busAttrsFromEvent` plus an optional per-event idempotencyKey.
+- `src/types/events.ts`:
+  - v2 topic constants, `TOOL_LIFECYCLE_TOPICS_V2`, `TOOL_LIFECYCLE_EVENT_TYPES_V2` (`tool.<eventType>.v2`);
+  - payload types `Tool{Registered,Updated,Deprecated,Removed}PayloadV2` (the Sprint 71 body without `v`/`correlationId`/`timestamp`) and `ToolLifecycleEventV2`;
+  - the guards `isToolLifecyclePayloadV2` (reuses the v1 per-type rules) and `isToolLifecycleEventV2` (envelope, type/eventType match, parseable `ingressAt`).
+  - v1 constants, types, map and guard are unchanged and carry `@deprecated` notes. The section header says v1 is no longer published.
+- **Contract precision**: the new triggers `import`, `external.unreachable` and `external.recovered` are in a new `ToolLifecycleTriggerV2` (a superset). They are not added to `ToolLifecycleTrigger`, because widening it would change the v1 types, and BL-021 requires those to stay unchanged. `ToolRegistryDocument.lifecycle.degradedBy` gains `'external.unreachable'` (type only; BL-009 implements it).
+- `ToolEventPublisher` publishes **only** the v2 topics and types. Each payload is wrapped with `buildServiceEvent` (`ingress.ingressAt` = the old `timestamp`, correlationId = the cause's or `tool-<type>-<eventId>`) and checked with `isToolLifecycleEventV2` before it is sent. Bus attributes: `serviceEventBusAttrs(event, payload.eventId)`. Sprint 71 behavior is unchanged: after-write only, flag checked per call, fail-open with a timeout, one event per tool, parallel batches. The service wiring now publishes `publishJson(event, attrs)`.
+- **Dedupe finding and fix** (necessary for D18, behavior-neutral for existing publishers):
+  - Problem: a v2 batch shares the cause's correlationId on one topic, for example one `bit.stopped` → N `tool.deprecated.v2` events. Staging and local have `REDIS_IDEMPOTENCY_ENABLED: true`, and `base-server` keyed Redis idempotency on `{topic, payload correlationId}`. Every `onMessage` consumer (BL-013's llm-bot is the first) would therefore have acked events 2..N of a batch as duplicates. The NATS consumer dedupe (`message-bus/dedupe.ts`) already prefers an explicit `idempotencyKey` attribute; the Redis layer ignored it.
+  - Fix: new `resolveIdempotencyId(data, attrs)` in `idempotency-middleware.ts`. An explicit `idempotencyKey` attribute wins, otherwise the correlationId. It is used in both Redis paths in `base-server.ts`, and the duplicate log now includes `idempotencyId`.
+  - Why it's behavior-neutral: the only publisher that sets the attribute today is `busAttrsFromEvent`, which sets it equal to the correlationId, so existing keys are unchanged. Persistence snapshots don't set it.
+  - Tool v2 events set `idempotencyKey` to the payload's `eventId`.
+- Schemas:
+  - New `documentation/schemas/tool-lifecycle-event.v2.json`, generated from the v1 schema so the per-type rules are identical. The envelope is constrained to the service-event values; the payload must not contain `v`/`correlationId`/`timestamp`; type must match `eventType`; triggers are the v2 set.
+  - The v1 schema has only `"deprecated": true` and a description prefix added; validation is unchanged.
+- `architecture.yaml`: four v2 topic entries (producer tool-orchestrator). The v1 entries are marked `deprecated: true`, `replacedBy: internal.tool.*.v2`, `producers: []`. tool-orchestrator's `topics.produces` lists the v2 topics.
+- `documentation/reference/topic-catalog.md`: Quick Reference v2 rows plus one deprecated v1 row; the Tool Lifecycle section is rewritten for v2 (envelope, correlation and idempotencyKey rule, triggers, v1 → v2 migration note).
+- Tests:
+  - publisher tests ported to v2, 18 tests, including the coordinator end-to-end;
+  - service wiring test: v2 topic, envelope and attributes, and no v1 publisher;
+  - v2 contract tests: guard and v2 schema, trigger split, rejections;
+  - `service-event.test.ts`;
+  - `tool-events-v1-retired.test.ts`, a source guard: no production file in `src` outside `events.ts` references the v1 topic constants, the v1 map, v1 topic literals or the v1 guard;
+  - `resolveIdempotencyId` tests, including distinct Redis keys for a batch.
+
+**Not changed**: Bit lifecycle, heartbeat and `mcp.registration` events (still plain JSON v1).
+
+**Validation**: `tsc --noEmit` clean; `npm run build` OK; `brat config validate` OK; eslint clean on changed TS; `jest src/apps/tool-orchestrator-service src/common src/types src/services/message-bus`: 106 suites passed (5 skipped), 1601 tests passed, 40 skipped (pre-existing skips).
+
+**Commit**: the BL-021 files above plus backlog and log. Subject `sprint(sprint-72-5vrcoa): move tool lifecycle events to InternalEventV2 v2 topics`.
