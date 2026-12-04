@@ -25,12 +25,18 @@ import {
 } from './tool-orchestrator-service/modules/metrics/metrics-query';
 import { createMessagePublisher } from '../services/message-bus';
 import { ToolEventPublisher } from './tool-orchestrator-service/modules/registry/tool-event-publisher';
+import { selectTools } from './tool-orchestrator-service/modules/import/import-policy';
+import { createExternalConnectGuard } from './tool-orchestrator-service/modules/import/connect-guard';
+import * as os from 'os';
+import { promises as dnsPromises } from 'dns';
+import { upsertExternalToolRow } from './tool-orchestrator-service/modules/import/external-tool-rows';
 import {
   BIT_HEARTBEAT_TIMEOUT_MS,
   HEARTBEAT_CHECK_INTERVAL_MS,
   TOOL_METRICS_AGGREGATE_INTERVAL_MS,
   TOOL_METRICS_RETENTION_DAYS,
   readNumericSetting,
+  readAllowedHosts,
 } from '../common/tool-lifecycle-config';
 import { HeartbeatMonitor } from './tool-orchestrator-service/modules/lifecycle/heartbeat-monitor';
 import type { IDocumentStore } from '../common/persistence/interfaces';
@@ -194,6 +200,8 @@ export class ToolOrchestratorServer extends Bit {
       const toolRegistryAdapter = this.createToolRegistryAdapter();
 
       this.mcpClientManager = new McpClientManager(this as any, toolRegistryAdapter as any);
+      // Sprint 72 (BL-006, D3): every connect to an imported external server is checked first.
+      this.mcpClientManager.setExternalConnectGuard(this.createExternalConnectGuard());
       this.getLogger().info('tool_orchestrator.mcp_client_manager_initialized', {
         service: 'tool-orchestrator',
       });
@@ -2621,12 +2629,96 @@ Returns composition metadata (id, name, version, contentHash).`,
   }
 
   /**
+   * Sprint 72 (BL-006, D3): the external connect guard. Platform hosts are tool-orchestrator itself
+   * (service name and container hostname) plus every non-external server this manager knows (name and
+   * URL host), read fresh on each connect.
+   */
+  private createExternalConnectGuard() {
+    const logger = this.getLogger();
+    return createExternalConnectGuard({
+      allowedHosts: readAllowedHosts(process.env, logger),
+      platformHosts: () => {
+        const hosts = [this.serviceName, os.hostname()];
+        for (const cfg of this.mcpClientManager?.getServerConfigs() ?? []) {
+          if (cfg.kind === 'external') continue;
+          hosts.push(cfg.name);
+          if (cfg.url) {
+            try { hosts.push(new URL(cfg.url).hostname); } catch { /* ignore malformed */ }
+          }
+        }
+        return hosts;
+      },
+      lookup: async (host: string) => (await dnsPromises.lookup(host, { all: true })).map((r) => r.address),
+    });
+  }
+
+  /**
+   * Sprint 72 (BL-006): a tool listed by an external server during discovery (connect or reconnect).
+   * Validated with the import policy (D6), then written with upsertExternalToolRow (D5): new rows are
+   * registered, rows of the same server refreshed, rows of another origin never touched.
+   */
+  private async registerDiscoveredExternalTool(tool: any): Promise<void> {
+    const logger = this.getLogger();
+    const serverName: string = tool.originServer;
+    const remoteName: string = tool.external.remoteName;
+    const stored = tool.inputSchema;
+    const rawSchema = stored && typeof stored === 'object' && stored.jsonSchema && typeof stored.jsonSchema === 'object'
+      ? stored.jsonSchema
+      : stored;
+    const selection = selectTools(serverName, [{ name: remoteName, description: tool.description, inputSchema: rawSchema }], { maxTools: 1 });
+    if (!selection.ok) {
+      logger.warn('tool_orchestrator.external_tool_skipped', { server: serverName, tool: remoteName, code: selection.error.code });
+      return;
+    }
+    if (selection.value.skipped.length > 0 || selection.value.tools.length !== 1) {
+      logger.warn('tool_orchestrator.external_tool_skipped', { server: serverName, tool: remoteName, reason: selection.value.skipped[0]?.reason });
+      return;
+    }
+    const valid = selection.value.tools[0];
+    const lastImport = tool.external.lastImport;
+    const outcome = await upsertExternalToolRow(this.toolRegistry!, {
+      serverName,
+      remoteName,
+      description: valid.description,
+      inputSchema: valid.inputSchema,
+      requiredRoles: tool.requiredRoles ?? [],
+      provenance: {
+        importedVia: 'discovery',
+        importedAt: new Date().toISOString(),
+        ...(lastImport?.correlationId && { correlationId: lastImport.correlationId }),
+        ...(lastImport?.requestedBy && { requestedBy: lastImport.requestedBy }),
+      },
+    });
+    switch (outcome.status) {
+      case 'registered':
+        void this.toolEvents?.publishRegistered(outcome.row, { trigger: 'discovery' });
+        break;
+      case 'updated':
+        this.toolGateway?.invalidateTools([outcome.id]);
+        void this.toolEvents?.publishFieldChanges({ id: outcome.id, origin: serverName }, outcome.changes, {
+          trigger: 'discovery', reason: `${serverName} changed ${outcome.changes.map((c) => c.field).join(', ')}`,
+        });
+        break;
+      case 'conflict':
+        logger.warn('tool_orchestrator.external_tool_conflict', { server: serverName, tool: remoteName, id: outcome.id, reason: outcome.reason });
+        break;
+      default:
+        break;
+    }
+  }
+
+  /**
    * Adapter between McpClientManager (in-memory BitBratTool interface) and the persistent ToolRegistry.
    * Extracted from setup() (Sprint 70, BL-006) without behavior change, plus no-op unregister methods.
    */
   private createToolRegistryAdapter() {
     return {
       registerTool: async (tool: any) => {
+        // Sprint 72 (BL-006, D5): tools of imported external servers get the external row identity.
+        if (tool?.external?.remoteName) {
+          await this.registerDiscoveredExternalTool(tool);
+          return;
+        }
         // Sprint 65 FIX: Transform BitBratTool (from McpClientManager) into ToolRegistryDocument
         // McpClientManager passes tools in in-memory format (BitBratTool), but ToolRegistry
         // expects persistent format (ToolRegistryDocument) with canonicalName and other required fields.

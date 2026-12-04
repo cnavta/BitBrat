@@ -153,6 +153,32 @@ export class ToolEventPublisher {
     return published;
   }
 
+  /**
+   * Sprint 72 (BL-006/BL-008): a row's fields changed without a status transition (an external tool's
+   * description, inputSchema or required roles refreshed by a re-import or a re-discovery).
+   */
+  async publishFieldChanges(
+    tool: { id: string; origin?: string },
+    changes: Array<{ field: string; oldValue: unknown; newValue: unknown }>,
+    ctx: { trigger: ToolLifecycleTriggerV2; correlationId?: string; reason?: string },
+  ): Promise<boolean> {
+    if (!this.deps.enabled() || changes.length === 0) return false;
+    const eventId = randomUUID();
+    const at = this.now().toISOString();
+    const payload: ToolUpdatedPayloadV2 = {
+      eventType: 'updated',
+      eventId,
+      toolId: tool.id,
+      ...(tool.origin && { origin: tool.origin }),
+      trigger: ctx.trigger,
+      changes,
+      ...(ctx.reason && { reason: ctx.reason }),
+      updatedAt: at,
+      updatedBy: this.actor,
+    };
+    return this.send({ payload, correlationId: ctx.correlationId ?? `tool-updated-${eventId}`, at });
+  }
+
   /** A registry row was deleted. */
   async publishRemoved(tool: RemovedToolInfo, ctx: RemovalContext): Promise<boolean> {
     if (!this.deps.enabled()) return false;

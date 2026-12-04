@@ -7,6 +7,10 @@ import { McpServerConfig } from './types';
  */
 export interface McpServerDocument {
   name: string;
+  /** Sprint 72: 'external' for imported third-party servers; absent (= 'bit') otherwise. */
+  kind?: 'bit' | 'external';
+  /** Sprint 72: tool names discovered for this server (external servers). */
+  toolFilter?: string[];
   transport?: 'stdio' | 'sse';
   command?: string;
   args?: string[];

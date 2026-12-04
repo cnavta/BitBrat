@@ -1,4 +1,4 @@
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { Client, StreamableHTTPClientTransport, type FetchLike } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { McpBridge } from './bridge';
 import { IToolRegistry } from '../../types/tools';
@@ -7,6 +7,104 @@ import { McpStatsCollector } from './stats-collector';
 import { McpServerConfig } from './types';
 import { ProxyInvoker } from './proxy-invoker';
 import { interpolateEnvArray, interpolateEnvRecord } from '../env-interpolation';
+
+// ---------------------------------------------------------------------------------------------
+// Sprint 72 (BL-006): external MCP servers (kind 'external'; planning/sprint-72-5vrcoa D3, D5, D8)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Network check run before EVERY connect to an external server (import, watcher reconnect, probe
+ * reconnect). tool-orchestrator supplies the D3 policy (import-policy checkConnectTarget). Without a
+ * guard, external servers are never connected (fail closed).
+ */
+export type ExternalConnectGuard = (url: string) => Promise<{ ok: true } | { ok: false; code?: string; message: string }>;
+
+export type McpConnectErrorKind = 'connection' | 'timeout' | 'protocol' | 'url-not-allowed';
+
+/** Classified failure of connectAndDiscover (and of external connects). */
+export class McpConnectError extends Error {
+  constructor(
+    public readonly kind: McpConnectErrorKind,
+    message: string,
+    /** Policy error code when the guard rejected the target (e.g. URL_NOT_ALLOWED, CONNECTION_FAILED). */
+    public readonly code?: string,
+  ) {
+    super(message);
+    this.name = 'McpConnectError';
+  }
+}
+
+/** A tool as an external server lists it (unvalidated; the import policy validates per tool). */
+export interface DiscoveredMcpTool {
+  name: string;
+  description?: string;
+  inputSchema?: unknown;
+}
+
+/**
+ * fetch for external servers: follows no redirect. A 3xx answer is refused, because the redirect target
+ * never passed the D3 address check (an allowlisted host could otherwise send the client to
+ * 169.254.169.254 or a Bit).
+ */
+export function createNoRedirectFetch(base: FetchLike = (url, init) => fetch(url, init)): FetchLike {
+  return async (url, init) => {
+    const res = await base(url, { ...init, redirect: 'manual' });
+    if ((res.status >= 300 && res.status < 400) || res.type === 'opaqueredirect') {
+      try { await res.body?.cancel(); } catch { /* ignore */ }
+      throw new McpConnectError('url-not-allowed', `HTTP ${res.status} redirect refused: external MCP servers may not redirect`);
+    }
+    return res;
+  };
+}
+
+/** Accepts any result; the SDK's own tools/list schema rejects the whole list for one bad tool schema. */
+const LENIENT_RESULT_SCHEMA = {
+  '~standard': { version: 1 as const, vendor: 'bitbrat-lenient', validate: (value: unknown) => ({ value }) },
+};
+const MAX_TOOL_LIST_PAGES = 20;
+
+/**
+ * tools/list without the SDK's strict result validation (Sprint 72, BL-005 finding): returns every
+ * entry with a string name, following pagination. Per-tool validation is the import policy's job (D6).
+ */
+export async function listToolsLenient(client: Client, options?: { signal?: AbortSignal }): Promise<DiscoveredMcpTool[]> {
+  const tools: DiscoveredMcpTool[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_TOOL_LIST_PAGES; page++) {
+    const result = await client.request(
+      { method: 'tools/list', params: cursor ? { cursor } : {} } as any,
+      LENIENT_RESULT_SCHEMA as any,
+      options as any,
+    ) as { tools?: unknown; nextCursor?: unknown };
+    if (!result || typeof result !== 'object' || !Array.isArray(result.tools)) {
+      throw new McpConnectError('protocol', 'tools/list returned no tools array');
+    }
+    for (const t of result.tools as any[]) {
+      if (t && typeof t === 'object' && typeof t.name === 'string') {
+        tools.push({ name: t.name, description: typeof t.description === 'string' ? t.description : undefined, inputSchema: t.inputSchema });
+      }
+    }
+    if (typeof result.nextCursor !== 'string' || result.nextCursor === '') break;
+    cursor = result.nextCursor;
+  }
+  return tools;
+}
+
+const CONNECTION_ERROR_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'EAI_AGAIN', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET']);
+
+/** Maps any connect/discover failure to an McpConnectError. */
+export function classifyConnectError(err: unknown): McpConnectError {
+  if (err instanceof McpConnectError) return err;
+  const e = err as any;
+  const message = e instanceof Error ? e.message : String(err);
+  const causeCode = e?.cause?.code ?? e?.code;
+  if (/time(d)? ?out/i.test(message) || causeCode === 'RequestTimeout') return new McpConnectError('timeout', message);
+  if (CONNECTION_ERROR_CODES.has(String(causeCode)) || /fetch failed|ECONNREFUSED|ENOTFOUND|socket hang up/i.test(message)) {
+    return new McpConnectError('connection', `${message}${e?.cause?.code ? ` (${e.cause.code})` : ''}`);
+  }
+  if (/\b(401|403|404|405|5\d\d)\b|HTTP|status|Unauthorized|Forbidden/i.test(message)) return new McpConnectError('connection', message);
+  return new McpConnectError('protocol', message);
+}
 
 export class McpClientManager {
   private clients: Map<string, Client> = new Map();
@@ -28,6 +126,8 @@ export class McpClientManager {
   // notifications arrive from tool-gateway, we debounce the re-discovery to avoid rapid successive
   // calls if multiple Bits register simultaneously. Key is server name, value is the pending timer.
   private notificationDebounceTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
+  // Sprint 72: D3 check before every connect to a kind 'external' server (unset = never connect them).
+  private externalConnectGuard?: ExternalConnectGuard;
 
   constructor(
     private server: Bit,
@@ -60,6 +160,75 @@ export class McpClientManager {
 
   getStats(): McpStatsCollector {
     return this.stats;
+  }
+
+  /** Sprint 72: configs of the servers this manager knows (connected or retrying). */
+  getServerConfigs(): McpServerConfig[] {
+    return Array.from(this.serverConfigs.values()).map((c) => ({ ...c }));
+  }
+
+  /** Sprint 72 (BL-006): installs the D3 network check for external servers. */
+  setExternalConnectGuard(guard: ExternalConnectGuard): void {
+    this.externalConnectGuard = guard;
+  }
+
+  /** Runs the external guard (fails closed when none is installed). */
+  private async checkExternalTarget(config: McpServerConfig): Promise<{ ok: true } | { ok: false; code?: string; message: string }> {
+    if (!config.url) return { ok: false, code: 'INVALID_REQUEST', message: 'external server has no url' };
+    if (!this.externalConnectGuard) return { ok: false, code: 'URL_NOT_ALLOWED', message: 'no external connect guard installed' };
+    try {
+      return await this.externalConnectGuard(config.url);
+    } catch (err) {
+      return { ok: false, code: 'URL_NOT_ALLOWED', message: `external connect guard failed: ${err instanceof Error ? err.message : String(err)}` };
+    }
+  }
+
+  /**
+   * Sprint 72 (BL-006, D8): connect to a server once, list its tools leniently, close the connection.
+   * Resolves with the listed tools or rejects with an McpConnectError ('connection' | 'timeout' |
+   * 'protocol' | 'url-not-allowed'). Bounded by `timeoutMs`. Touches no client/bridge/reconnect state,
+   * so a first-time failure leaves no reconnect timer. Streamable HTTP ('sse') only.
+   * External servers get the D3 guard first and the no-redirect fetch.
+   */
+  async connectAndDiscover(config: McpServerConfig, timeoutMs: number): Promise<DiscoveredMcpTool[]> {
+    const logger = (this.server as any).getLogger();
+    if (config.transport !== 'sse' || !config.url) {
+      throw new McpConnectError('protocol', 'connectAndDiscover supports Streamable HTTP servers with a url only');
+    }
+    const external = config.kind === 'external';
+    const client = new Client({ name: 'bitbrat-tool-orchestrator', version: '1.0.0' }, { capabilities: {} });
+    const abort = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const work = (async () => {
+      if (external) {
+        const verdict = await this.checkExternalTarget(config);
+        if (!verdict.ok) throw new McpConnectError('url-not-allowed', verdict.message, verdict.code);
+      }
+      const resolved = this.resolveConfig(config);
+      const transport = new StreamableHTTPClientTransport(new URL(config.url!), {
+        requestInit: { headers: resolved.env, signal: abort.signal },
+        ...(external && { fetch: createNoRedirectFetch() }),
+      });
+      await client.connect(transport);
+      return listToolsLenient(client, { signal: abort.signal });
+    })();
+    work.catch(() => undefined); // the race below reports the failure
+    try {
+      return await Promise.race([
+        work,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new McpConnectError('timeout', `connect and discover timed out after ${timeoutMs}ms`)), timeoutMs);
+        }),
+      ]);
+    } catch (err) {
+      const classified = classifyConnectError(err);
+      logger.warn('mcp.client_manager.connect_and_discover_failed', { name: config.name, kind: classified.kind, code: classified.code, error: classified.message });
+      throw classified;
+    } finally {
+      if (timer) clearTimeout(timer);
+      abort.abort();
+      try { await client.close(); } catch { /* ignore */ }
+    }
   }
 
   private scheduleReconnect(name: string) {
@@ -117,6 +286,9 @@ export class McpClientManager {
       args: c.args || [],
       env: c.env || {},
       requiredRoles: c.requiredRoles || [],
+      // Sprint 72: undefined for Bits, so their signatures are unchanged.
+      kind: c.kind,
+      toolFilter: c.toolFilter,
       toolPrefix: c.toolPrefix,
       status: c.status,
       timeoutMs: c.timeoutMs,
@@ -235,6 +407,17 @@ export class McpClientManager {
         return;
       }
 
+      const external = config.kind === 'external';
+      if (external) {
+        // Sprint 72 (D3): address check before EVERY connect. A denied target is not retried (no
+        // reconnect loop); the watcher retries when the record changes.
+        if (config.transport !== 'sse') {
+          throw new McpConnectError('protocol', `external server ${config.name} must use Streamable HTTP`);
+        }
+        const verdict = await this.checkExternalTarget(config);
+        if (!verdict.ok) throw new McpConnectError('url-not-allowed', verdict.message, verdict.code);
+      }
+
       let transport;
       if (config.transport === 'sse') {
         if (!config.url) {
@@ -243,10 +426,12 @@ export class McpClientManager {
 
         // Sprint 27: Use StreamableHTTPClientTransport instead of deprecated SSEClientTransport
         // Sprint 28: MCP SDK 2.0 - Still using StreamableHTTPClientTransport (compatible API)
+        // Sprint 72: external servers use a fetch that refuses redirects (D3).
         transport = new StreamableHTTPClientTransport(new URL(config.url), {
           requestInit: {
             headers: resolved.env
-          }
+          },
+          ...(external && { fetch: createNoRedirectFetch() }),
         });
       } else {
         if (!config.command) {
@@ -291,17 +476,32 @@ export class McpClientManager {
 
       // Initial discovery
       await this.discoverTools(config.name, config.requiredRoles);
-      await this.discoverResources(config.name, config.requiredRoles);
-      await this.discoverPrompts(config.name, config.requiredRoles);
+      // Sprint 72: only tools are imported from external servers (no resources, prompts or
+      // list_changed refreshes: the imported set changes only through a re-import).
+      if (!external) {
+        await this.discoverResources(config.name, config.requiredRoles);
+        await this.discoverPrompts(config.name, config.requiredRoles);
 
-      // Set up notification handlers to refresh tools/resources/prompts when the server notifies us
-      // of list changes (e.g., when tool-gateway discovers new Bits). This solves the startup race
-      // condition where llm-bot connects before tool-gateway has discovered all Bits.
-      this.setupNotificationHandlers(client, config.name, config.requiredRoles);
+        // Set up notification handlers to refresh tools/resources/prompts when the server notifies us
+        // of list changes (e.g., when tool-gateway discovers new Bits). This solves the startup race
+        // condition where llm-bot connects before tool-gateway has discovered all Bits.
+        this.setupNotificationHandlers(client, config.name, config.requiredRoles);
+      }
 
       logger.info('mcp.client_manager.connected', { name: config.name });
     } catch (e) {
       this.stats.updateServerStatus(config.name, 'error');
+      if (e instanceof McpConnectError && e.kind === 'url-not-allowed') {
+        // Sprint 72: a denied or redirecting external target is a policy failure, not a transient one.
+        // Forget the config so neither the backoff nor the monitor retries it.
+        logger.error('mcp.client_manager.external_target_denied', { name: config.name, code: e.code, error: e.message });
+        this.serverConfigs.delete(config.name);
+        const pending = this.clients.get(config.name);
+        if (pending) { try { await pending.close(); } catch { /* ignore */ } this.clients.delete(config.name); }
+        this.bridges.delete(config.name);
+        this.connectedSignatures.delete(config.name);
+        return;
+      }
       logger.error('mcp.client_manager.connect_error', { name: config.name, error: e });
       // Schedule reconnect for transient failures
       this.scheduleReconnect(config.name);
@@ -415,6 +615,31 @@ export class McpClientManager {
       hasClient: !!client,
       clientType: client.constructor?.name
     });
+
+    // Sprint 72 (BL-006): external servers list leniently, apply toolFilter, and their tools carry the
+    // server's requiredRoles and import info (the registry adapter writes the D5 identity).
+    const cfg = this.serverConfigs.get(serverName);
+    if (cfg?.kind === 'external') {
+      try {
+        const listed = await listToolsLenient(client);
+        const wanted = cfg.toolFilter ? new Set(cfg.toolFilter) : undefined;
+        const selected = wanted ? listed.filter((t) => wanted.has(t.name)) : listed;
+        this.stats.recordDiscovery(serverName, selected.length, Date.now() - start);
+        for (const tool of selected) {
+          const translated = bridge.translateTool(tool as any, cfg.requiredRoles, { lastImport: cfg.lastImport });
+          await this.registry.registerTool(translated);
+          toolIds.push(translated.id);
+        }
+        this.serverTools.set(serverName, toolIds);
+        this.stats.updateServerTools(serverName, toolIds);
+        logger.info('mcp.client_manager.external_tools_discovered', {
+          server: serverName, listed: listed.length, selected: selected.length, filtered: !!wanted,
+        });
+      } catch (e: any) {
+        logger.error('mcp.client_manager.discovery_error', { name: serverName, type: 'tools', external: true, error: e?.message ?? e });
+      }
+      return;
+    }
 
     try {
       const result = await client.listTools();

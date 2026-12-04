@@ -347,7 +347,7 @@ Also still open from REQ-002: P1/P2 scope, the `internal.mcp.registration.v1` de
 **Commit**: `sprint(sprint-72-5vrcoa): add the external MCP import policy`.
 
 ## REQ-014 – BL-005 fixture external MCP server
-**Timestamp**: 2026-12-04T15:04:26Z – 2026-12-04T15:10:30Z
+**Timestamp**: 2026-12-04T15:04:26Z – 2026-12-04T15:07:06Z
 **Context**: LLM progress within REQ-010. BL-005 `todo → in-progress → done`.
 
 **Change**: new `tools/fixtures/external-mcp-server/server.ts`, a standalone non-Bit MCP server.
@@ -365,3 +365,62 @@ Also still open from REQ-002: P1/P2 scope, the `internal.mcp.registration.v1` de
 **Validation**: jest 9/9 (no open handles); eslint and `tsc --noEmit` clean.
 
 **Commit**: `sprint(sprint-72-5vrcoa): add the fixture external MCP server`.
+
+## REQ-015 – BL-006 MCP client, bridge and registry adapter support for external servers
+**Timestamp**: 2026-12-04T15:07:10Z – 2026-12-04T15:16:50Z
+**Context**: LLM progress within REQ-010. BL-006 `todo → in-progress → done`.
+
+**Changes**:
+- **Types**:
+  - `McpServerConfig` gains `kind?: 'bit' | 'external'`, `toolFilter?` and `lastImport?` (`McpServerImportInfo`); `McpServerDocument` gains `kind?` and `toolFilter?`. RegistryWatcher already passes whole records through. A test confirms the new fields reach `onServerActive`, and that a filter change reconnects.
+  - `BitBratTool.external?{remoteName, lastImport?}`.
+  - `ToolSourceMetadata.external?` (`ExternalToolProvenance {remoteName, correlationId?, requestedBy?, importedVia, importedAt}`).
+  - `degradedBy` was already widened in BL-021.
+- **`McpClientManager`** (`src/common/mcp/client-manager.ts`):
+  - `setExternalConnectGuard(guard)`. Without a guard, external servers are never connected (fail closed).
+  - `connectAndDiscover(config, timeoutMs)`: a one-shot connect, lenient `tools/list` and close. It throws `McpConnectError` with kind `connection` / `timeout` / `protocol` / `url-not-allowed` (plus the guard's policy `code`). It touches no client, bridge, config or reconnect state, so a first-time failure leaves no timer (tested).
+  - `createNoRedirectFetch()`: `redirect: 'manual'`, and a 3xx response becomes `url-not-allowed`. Used for every request to an external server.
+  - `listToolsLenient()`: `client.request(tools/list)` with a pass-through result schema and pagination. This works around the BL-005 finding that the SDK rejects the whole list when one tool schema is invalid.
+  - `classifyConnectError()` and `getServerConfigs()`.
+  - `connectServer` for kind `external`: the guard runs before **every** connect, followed by the no-redirect transport. Discovery uses the lenient list plus `toolFilter`, and `translateTool(tool, requiredRoles, {lastImport})`, so rows get `rbac.userRoles.required` (Bits keep the Sprint 27 rule of no server roles on tools). External servers skip resources, prompts and `list_changed` refreshes: the imported set changes only through a re-import.
+  - A denied or redirecting target is not retried: the config is forgotten, so there's no backoff or monitor loop, and the watcher retries when the record changes.
+  - The connection signature includes `kind` and `toolFilter`, which are undefined for Bits, so Bit signatures are unchanged (tested).
+- **`bridge.translateTool`** takes an optional third argument and tags `external.remoteName`.
+- **`modules/import/external-tool-rows.ts`** (new): `upsertExternalToolRow(registry, input)` writes the D5 identity.
+  - Fields: id `mcp:<server>/<tool>`, canonical `<server>.<tool>`, `namespaces: ['external']` (so the registry heuristics never run), source `mcp`, `mcpServer.name`, the `external` provenance and tag `external`.
+  - Outcomes:
+    - `registered`.
+    - `updated`, with field changes (description, inputSchema, `rbac.userRoles.required`); status and lifecycle are never touched.
+    - `unchanged`.
+    - `conflict`: a row of another origin, a same-origin row without import provenance, or a canonical-name clash. Such rows are left byte-identical (tested).
+  - The import handler (BL-007) will use the same function.
+- **`modules/import/connect-guard.ts`** (new): `createExternalConnectGuard`. It runs import-policy `checkConnectTarget` with the allowlist and with denied platform hosts: `*.bitbrat.local`, tool-orchestrator's name and container hostname, and every known non-external server's name and URL host, read on each call. It also denies **platform addresses** (what those hosts resolve to, cached 60 s), so an allowlisted third-party name re-pointed at a Bit's private IP (DNS rebinding) is refused on the next connect. Private ranges must stay allowed for the fixture, so the plain D3 rules would not catch this.
+- **tool-orchestrator**:
+  - installs the guard at setup (independent of the import flag, because existing external records reconnect through the watcher);
+  - the adapter's `registerTool` sends `tool.external` tools to `registerDiscoveredExternalTool`: per-tool D6 validation (invalid tools skipped with a warn; the AI SDK `jsonSchema` wrapper is unwrapped first), then `upsertExternalToolRow`. Registered rows publish `tool.registered.v2` (trigger `discovery`); updated rows invalidate the gateway cache and publish `tool.updated.v2` with field changes via the new `ToolEventPublisher.publishFieldChanges`.
+- **Execution fix, found in this item**: `ToolGateway.executeMcp` called `client.callTool({name: canonicalName, _meta: {userId, userRoles, modelId, correlationId, sessionId}})`.
+  - For external rows the canonical name is `<server>.<tool>`, so every call would have used the wrong name.
+  - `_meta` would have sent internal user ids, roles and correlation/session ids to a third party.
+  - External rows are now called with `{name: sourceMetadata.external.remoteName, arguments}` only. Bit tools are unchanged (existing test).
+
+**Tests**:
+- `client-manager-external.test.ts`, 19 tests with the BL-005 fixture over real HTTP and the real SDK client. Coverage:
+  - lenient listing including the SDK-rejected schema;
+  - bearer reference resolved but never stored resolved;
+  - connection refused, timeout (hanging server) and protocol (bad server) classification;
+  - guard first (denied target never contacted), fail closed without a guard;
+  - redirect refused (fixture redirect mode);
+  - `connectServer` with filter, roles and tags, and no resources or prompts;
+  - guard on every connect, where a later denial stops the connection without retries;
+  - redirect without retries;
+  - unchanged Bit signatures;
+  - the fetch wrapper and the classifier.
+- `registry-watcher-external.test.ts` (1).
+- `connect-guard.test.ts` (6): Bit name, `*.bitbrat.local`, rebinding to a Bit IP and to loopback between connects, cache, and empty allowlist.
+- `external-tool-rows.test.ts` (6): the real `ToolRegistry` over `FakeDocumentStore`.
+- `external-adapter.test.ts` (4): real `McpClientManager`, fixture and adapter. Covers rows, provenance, the invalid tool skipped, no events on an unchanged reconnect, a role change → update and field-change event, another origin never overwritten, and the Bit path unchanged.
+- An external case in `mcp-execution.test.ts`: remote name, no `_meta`.
+
+**Validation**: `tsc --noEmit` clean; eslint clean on changed files; jest `src/common src/apps/tool-orchestrator-service src/apps/__tests__ src/services/llm-bot src/types tools/fixtures`: 135 suites passed (15 skipped), 1758 tests passed, 141 skipped (pre-existing skips).
+
+**Commit**: `sprint(sprint-72-5vrcoa): support external MCP servers in the client and registry adapter`.
