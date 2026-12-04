@@ -12,7 +12,7 @@
 
 import type { AllowedHostEntry } from '../../../../common/tool-lifecycle-config';
 import type { ExternalConnectGuard } from '../../../../common/mcp/client-manager';
-import { checkConnectTarget, type HostLookup } from './import-policy';
+import { checkConnectTarget, type ConnectTargetOptions, type HostLookup } from './import-policy';
 
 export const PLATFORM_HOST_PATTERNS = ['*.bitbrat.local'];
 
@@ -26,7 +26,11 @@ export interface ConnectGuardDeps {
   now?: () => number;
 }
 
-export function createExternalConnectGuard(deps: ConnectGuardDeps): ExternalConnectGuard {
+/**
+ * The D3 network options for one check (allowlist, platform hosts and their resolved addresses).
+ * Shared by the connect guard and the import handler's policy evaluation.
+ */
+export function createConnectTargetOptionsProvider(deps: ConnectGuardDeps): () => Promise<ConnectTargetOptions> {
   const cacheMs = deps.addressCacheMs ?? 60_000;
   const now = deps.now ?? (() => Date.now());
   let cache: { key: string; at: number; addresses: Set<string> } | undefined;
@@ -46,14 +50,21 @@ export function createExternalConnectGuard(deps: ConnectGuardDeps): ExternalConn
     return addresses;
   }
 
-  return async (url: string) => {
+  return async () => {
     const hosts = [...new Set(deps.platformHosts().map((h) => h.toLowerCase()).filter(Boolean))];
-    const result = await checkConnectTarget(url, {
+    return {
       allowedHosts: deps.allowedHosts,
       deniedHosts: [...PLATFORM_HOST_PATTERNS, ...hosts],
       deniedAddresses: await platformAddresses(hosts),
       lookup: deps.lookup,
-    });
+    };
+  };
+}
+
+export function createExternalConnectGuard(deps: ConnectGuardDeps | (() => Promise<ConnectTargetOptions>)): ExternalConnectGuard {
+  const options = typeof deps === 'function' ? deps : createConnectTargetOptionsProvider(deps);
+  return async (url: string) => {
+    const result = await checkConnectTarget(url, await options());
     return result.ok ? { ok: true as const } : { ok: false as const, code: result.error.code, message: result.error.message };
   };
 }

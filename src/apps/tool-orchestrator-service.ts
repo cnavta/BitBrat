@@ -14,8 +14,8 @@ import { CompositionExecutor } from '../common/composition/executor';
 import { PostgresCompositionStore } from '../common/composition/postgres-composition-store';
 import { z } from 'zod';
 // Sprint 65: MCP server automatic registration
-import { INTERNAL_MCP_REGISTRATION_V1, INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, INTERNAL_BIT_HEARTBEAT_V1, InternalEventV2 } from '../types/events';
-import { features, FF_TOOL_LIFECYCLE_DISCOVERY, FF_TOOL_HEARTBEAT_MONITOR, FF_TOOL_LIFECYCLE_EVENTS, FF_TOOL_EXECUTION_METRICS } from '../common/feature-flags';
+import { INTERNAL_MCP_REGISTRATION_V1, INTERNAL_BIT_STARTED_V1, INTERNAL_BIT_STOPPED_V1, INTERNAL_BIT_HEARTBEAT_V1, INTERNAL_MCP_IMPORT_REQUESTED_V1, InternalEventV2 } from '../types/events';
+import { features, FF_TOOL_LIFECYCLE_DISCOVERY, FF_TOOL_HEARTBEAT_MONITOR, FF_TOOL_LIFECYCLE_EVENTS, FF_TOOL_EXECUTION_METRICS, FF_EXTERNAL_MCP_IMPORT } from '../common/feature-flags';
 import { ToolMetricsTracker } from './tool-orchestrator-service/modules/metrics/tool-metrics-tracker';
 import {
   selectTopTools,
@@ -26,7 +26,10 @@ import {
 import { createMessagePublisher } from '../services/message-bus';
 import { ToolEventPublisher } from './tool-orchestrator-service/modules/registry/tool-event-publisher';
 import { selectTools } from './tool-orchestrator-service/modules/import/import-policy';
-import { createExternalConnectGuard } from './tool-orchestrator-service/modules/import/connect-guard';
+import { createExternalConnectGuard, createConnectTargetOptionsProvider } from './tool-orchestrator-service/modules/import/connect-guard';
+import { McpImportHandler } from './tool-orchestrator-service/modules/import/mcp-import-handler';
+import type { ConnectTargetOptions } from './tool-orchestrator-service/modules/import/import-policy';
+import { busAttrsFromEvent } from '../common/events/attributes';
 import * as os from 'os';
 import { promises as dnsPromises } from 'dns';
 import { upsertExternalToolRow } from './tool-orchestrator-service/modules/import/external-tool-rows';
@@ -35,6 +38,9 @@ import {
   HEARTBEAT_CHECK_INTERVAL_MS,
   TOOL_METRICS_AGGREGATE_INTERVAL_MS,
   TOOL_METRICS_RETENTION_DAYS,
+  MCP_IMPORT_TIMEOUT_MS,
+  MCP_IMPORT_MAX_TOOLS,
+  MCP_IMPORT_REQUEST_MAX_AGE_MS,
   readNumericSetting,
   readAllowedHosts,
 } from '../common/tool-lifecycle-config';
@@ -145,6 +151,10 @@ export class ToolOrchestratorServer extends Bit {
   // Sprint 65: MCP server automatic registration infrastructure
   private mcpServerStore!: IMcpServerStore;
   private registryWatcher?: RegistryWatcher;
+  // Sprint 72 (BL-007): document store (service_registry reads), D3 options, and the import handler.
+  private documentStore?: any;
+  private connectTargetOptions?: () => Promise<ConnectTargetOptions>;
+  private mcpImportHandler?: McpImportHandler;
   private registrationSignatures: Map<string, string> = new Map();
 
   // Sprint 70: Bit lifecycle-driven discovery (runs alongside internal.mcp.registration.v1)
@@ -180,6 +190,7 @@ export class ToolOrchestratorServer extends Bit {
 
       // Sprint 65: Initialize MCP Server Store for registration discovery
       this.mcpServerStore = createMcpServerStore(store);
+      this.documentStore = store;
       this.getLogger().info('tool_orchestrator.mcp_server_store_initialized');
 
       // Initialize ToolRegistry module
@@ -387,6 +398,9 @@ export class ToolOrchestratorServer extends Bit {
       });
       const lifecycleSubscribed = await this.subscribeBitLifecycle();
       if (lifecycleSubscribed) this.startHeartbeatMonitor(store);
+
+      // Sprint 72 (BL-007): external MCP import requests, gated by tool.external.import.enabled.
+      await this.subscribeMcpImport();
 
       // Register MCP tools
       this.registerMcpTools();
@@ -896,44 +910,9 @@ export class ToolOrchestratorServer extends Bit {
 
     // Sprint 63: Tool/Model Management Tools
 
-    // tool.import - Import tools from MCP server
-    this.registerTool(
-      'tool.import',
-      'Import tools from an MCP server or Bit service into the tool registry',
-      z.object({
-        source: z.enum(['mcp', 'bit']).describe('Source type (mcp-server or bit service)'),
-        serverId: z.string().describe('MCP server name or Bit service name'),
-        toolIds: z.array(z.string()).optional().describe('Specific tool IDs to import (optional, imports all if omitted)'),
-      }),
-      async (args) => {
-        if (!this.toolRegistry) {
-          throw new Error('ToolRegistry not initialized');
-        }
-
-        try {
-          let imported: string[] = [];
-
-          if (args.source === 'mcp') {
-            // Import from MCP server
-            // Note: Requires MCP server connection - implementation depends on McpClientManager
-            throw new Error('MCP server import not yet implemented - requires McpClientManager integration');
-          } else if (args.source === 'bit') {
-            // Import from Bit service
-            throw new Error('Bit service import not yet implemented - requires Bit service discovery');
-          }
-
-          return {
-            content: [{
-              type: 'text' as const,
-              text: JSON.stringify({ success: true, imported, count: imported.length }, null, 2),
-            }],
-          };
-        } catch (err) {
-          this.getLogger().error('tool.import.error', { error: err instanceof Error ? err.message : String(err) });
-          throw err;
-        }
-      }
-    );
+    // Sprint 72 (BL-007): the never-implemented `tool.import` MCP tool was removed. Imports are requests on
+    // the bus (mcp.import.requested.v1 through api-gateway and event-router), authorized by mcp:import,
+    // and no import-capable tool is offered to MCP clients (including the chat LLM).
 
     // tool.update_config - Update tool configuration
     this.registerTool(
@@ -2634,8 +2613,14 @@ Returns composition metadata (id, name, version, contentHash).`,
    * URL host), read fresh on each connect.
    */
   private createExternalConnectGuard() {
+    this.connectTargetOptions = this.connectTargetOptions ?? this.createConnectTargetOptions();
+    return createExternalConnectGuard(this.connectTargetOptions);
+  }
+
+  /** Sprint 72 (BL-007): the D3 options shared by the connect guard and the import handler's policy. */
+  private createConnectTargetOptions(): () => Promise<ConnectTargetOptions> {
     const logger = this.getLogger();
-    return createExternalConnectGuard({
+    return createConnectTargetOptionsProvider({
       allowedHosts: readAllowedHosts(process.env, logger),
       platformHosts: () => {
         const hosts = [this.serviceName, os.hostname()];
@@ -2906,6 +2891,66 @@ Returns composition metadata (id, name, version, contentHash).`,
    * and always ack: the internal.mcp.registration.v1 path remains the fallback during rollout.
    * @returns true when subscriptions were created.
    */
+  /**
+   * Sprint 72 (BL-007, D8): subscribe to the import step topic when tool.external.import.enabled is on.
+   * The handler never throws for an expected failure (each request gets an outcome event); every
+   * delivery is acked in finally.
+   * @returns true when subscribed.
+   */
+  private async subscribeMcpImport(): Promise<boolean> {
+    if (!features.enabled(FF_EXTERNAL_MCP_IMPORT)) {
+      this.getLogger().info('tool_orchestrator.mcp_import.disabled', { flag: FF_EXTERNAL_MCP_IMPORT });
+      return false;
+    }
+    this.mcpImportHandler = this.createMcpImportHandler();
+    await this.onMessage(
+      { destination: INTERNAL_MCP_IMPORT_REQUESTED_V1, queue: 'tool-orchestrator', ack: 'explicit' },
+      async (event: unknown, _attrs, ctx) => {
+        try {
+          await this.mcpImportHandler?.handle(event);
+        } catch (err) {
+          this.getLogger().error('mcp_import.handler_failed', {
+            correlationId: (event as any)?.correlationId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        } finally {
+          await ctx.ack();
+        }
+      }
+    );
+    this.getLogger().info('tool_orchestrator.mcp_import.subscribed', { topic: INTERNAL_MCP_IMPORT_REQUESTED_V1 });
+    return true;
+  }
+
+  /** Sprint 72 (BL-007): the import handler over this service's registry, client manager and bus. */
+  private createMcpImportHandler(): McpImportHandler {
+    const logger = this.getLogger();
+    const prefix = this.getConfig().busPrefix || '';
+    this.connectTargetOptions = this.connectTargetOptions ?? this.createConnectTargetOptions();
+    return new McpImportHandler({
+      selfName: this.serviceName,
+      logger: logger as any,
+      maxAgeMs: readNumericSetting(MCP_IMPORT_REQUEST_MAX_AGE_MS, process.env, logger),
+      timeoutMs: readNumericSetting(MCP_IMPORT_TIMEOUT_MS, process.env, logger),
+      maxTools: readNumericSetting(MCP_IMPORT_MAX_TOOLS, process.env, logger),
+      env: process.env,
+      connectTargetOptions: this.connectTargetOptions,
+      getServerRecord: async (name) => (await this.documentStore?.get('service_registry', name)) ?? null,
+      putServerRecord: (name, record) => this.mcpServerStore.upsert(name, record as any),
+      connectAndDiscover: (config, timeoutMs) => this.mcpClientManager!.connectAndDiscover(config, timeoutMs),
+      connectServer: (config) => this.mcpClientManager!.connectServer(config),
+      registry: this.toolRegistry!,
+      toolEvents: this.toolEvents as any,
+      invalidateTools: (ids) => this.toolGateway?.invalidateTools(ids),
+      reloadTools: () => this.loadToolsFromRegistry(),
+      publishNotification: async (topic, event) => {
+        await createMessagePublisher(`${prefix}${topic}`).publishJson(event, busAttrsFromEvent(event));
+      },
+      reply: (event) => this.next(event, 'OK'),
+      notifyTimeoutMs: Number(process.env.BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS) || 3000,
+    });
+  }
+
   private async subscribeBitLifecycle(): Promise<boolean> {
     if (!features.enabled(FF_TOOL_LIFECYCLE_DISCOVERY)) {
       this.getLogger().info('tool_orchestrator.lifecycle_discovery.disabled', { flag: FF_TOOL_LIFECYCLE_DISCOVERY });

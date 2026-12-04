@@ -50,7 +50,7 @@ export const EXTERNAL_TOOL_NAMESPACE = 'external';
 export const EXTERNAL_SERVER_KIND = 'external';
 
 /** Per-tool skip reasons reported in `McpImportToolResult.reason` as `<CODE>: <detail>`. */
-export type ToolSkipCode = 'FILTERED' | 'NOT_FOUND' | 'INVALID_NAME' | 'INVALID_SCHEMA' | 'CONFLICT';
+export type ToolSkipCode = 'FILTERED' | 'NOT_FOUND' | 'INVALID_NAME' | 'INVALID_SCHEMA' | 'CONFLICT' | 'UNCHANGED';
 
 // ---------------------------------------------------------------------------------------------
 // Transport (D2)

@@ -338,7 +338,7 @@ items:
   - id: BL-007
     title: tool-orchestrator import handler (routed InternalEventV2 request -> completed/failed reply and notification); tool.import stub removed
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "7-11"
@@ -357,8 +357,13 @@ items:
       - After a simulated orchestrator restart, RegistryWatcher reconnects the external record with the same filter and qualification; no duplicate rows; no row with origin tool-orchestrator
       - The tool.import stub is removed from tool-orchestrator (references and tests updated); a source guard asserts no import-capable tool is served to MCP clients
       - In-process chain test - IngressManager (plain frame, principal stamped) -> RouterEngine with the seeded rules -> handler -> EgressManager -> client frame; then executing an imported tool through ToolGateway.execute delivers its arguments to the fixture and records a metric with origin <server> when metrics are on
-    evidence: []
-    updated_at: 2026-12-04T14:35:39Z
+    evidence:
+      - src/apps/tool-orchestrator-service/modules/import/mcp-import-handler.ts
+      - src/apps/tool-orchestrator-service.ts (subscribeMcpImport, createMcpImportHandler, tool.import stub removed)
+      - modules/import/__tests__/mcp-import-handler.test.ts (28), __tests__/mcp-import-chain.test.ts (2), __tests__/mcp-import-service.test.ts (6)
+      - modules/import/__fixtures__/import-harness.ts
+      - request-log.md REQ-018
+    updated_at: 2026-12-04T15:35:05Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -375,6 +380,16 @@ items:
         to: todo
         reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
         turn_id: REQ-008
+      - at: 2026-12-04T15:25:45Z
+        from: todo
+        to: in-progress
+        reason: Started (working order after BL-020)
+        turn_id: REQ-010
+      - at: 2026-12-04T15:35:05Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified (handler 28, chain 2, service 6 tests; regression 3473 passed). Removal-only codes NOT_FOUND/NOT_EXTERNAL are delivered and tested with the removal path in BL-008
+        turn_id: REQ-010
 
   - id: BL-008
     title: Re-import refresh and removal of external servers

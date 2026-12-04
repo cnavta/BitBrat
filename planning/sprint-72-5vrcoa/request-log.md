@@ -491,3 +491,50 @@ Also still open from REQ-002: P1/P2 scope, the `internal.mcp.registration.v1` de
 **Validation**: jest routing, seeding and setup: 10 suites, 42 passed after the fix (the first run had 1 failure, from the wrong test assumption above); eslint and tsc clean.
 
 **Commit**: `sprint(sprint-72-5vrcoa): seed the mcp-import-request routing rule`.
+
+## REQ-018 – BL-007 import handler in tool-orchestrator
+**Timestamp**: 2026-12-04T15:25:45Z – 2026-12-04T15:35:05Z
+**Context**: LLM progress within REQ-010. BL-007 `todo → in-progress → done`.
+
+**Changes**:
+- **`modules/import/mcp-import-handler.ts`** (new): `McpImportHandler`, dependency-injected.
+  - Processing order: guard (`INVALID_REQUEST`; a delivery without a valid envelope is ignored, since there's no egress to answer) → expiry on `ingress.ingressAt` (`EXPIRED`; an unparseable time also expires) → authorization on `ingress.principal`, which must be authenticated, not injected and have `mcp:import` (`FORBIDDEN` with the reason) → dedupe on correlationId (in-memory, 10 min, at most 1000 ids) → per-server serialization (promise chain per name) → policy (BL-004, with D3 options shared with the connect guard) → `connectAndDiscover` bounded by `MCP_IMPORT_TIMEOUT_MS`. Connect errors map to codes: `connection`/`protocol` → `CONNECTION_FAILED`, `timeout` → `TIMEOUT`, `url-not-allowed` → the guard's code or `URL_NOT_ALLOWED`.
+  - Then `selectTools` (D6), row upserts with import provenance, and the `service_registry` record.
+  - **The record is written only after every row has succeeded.** On a store failure, rows this request created are deleted (rollback). If every tool conflicts → `NAME_CONFLICT`.
+  - Record fields: `{kind:'external', transport:'sse', url, status:'active', toolFilter: imported names, requestedToolFilter, requiredRoles, env: {Authorization:'Bearer ${REF}'} or {}, discoverySource, correlationId, createdAt, updatedAt, lastImport{correlationId, requestedBy, at, outcome}}`.
+    - `env` is always written: the store merge is shallow, so omitting it would keep an old value.
+    - `toolFilter` holds exactly the imported names, so a reconnect never picks up new or invalid server tools. Together with `autoUpdate: false`, the imported set changes only through a re-import.
+  - After commit, all best-effort: `tool.registered.v2` per new row (trigger `import`, the request's correlationId), `tool.updated.v2` with field changes for refreshed rows, cache invalidation, the live `connectServer` with the record config, and `loadToolsFromRegistry`.
+  - A re-import of an unchanged tool is reported as `skipped` with reason `UNCHANGED` (new `ToolSkipCode`), so the summary matches the list.
+  - **Outcome event**: the request's `v`, correlationId, traceId, ingress, identity, egress and routing; type `mcp.import.completed.v1` or `.failed.v1`; the D1 payload (no `text` field); an `mcp.import.result` annotation with `id`, `source`, `createdAt` and `label`. A notification copy goes to `internal.mcp.import.{completed,failed}.v1` (fail-open, bounded), then `reply` → `next(event, 'OK')`.
+  - Audit logs `mcp_import.received`/`.completed`/`.failed` carry correlationId, serverName and requestedBy (tested: no secret value in any log).
+- **`tool-orchestrator-service.ts`**:
+  - `subscribeMcpImport()`: only with `tool.external.import.enabled`; `{destination: internal.mcp.import.requested.v1, queue: 'tool-orchestrator', ack: 'explicit'}`; try/catch/finally `ctx.ack()`, covered by the existing on-message ack source guard.
+  - `createMcpImportHandler()` wiring:
+    - service_registry read through the document store; write through `mcpServerStore.upsert`;
+    - `McpClientManager`, `ToolRegistry`, `ToolEventPublisher` and ToolGateway invalidation;
+    - notifications via `createMessagePublisher` + `busAttrsFromEvent`;
+    - reply via `next(event, 'OK')`;
+    - settings from `tool-lifecycle-config`.
+  - `createConnectTargetOptions()` is shared by the guard and the handler. `connect-guard.ts` gains `createConnectTargetOptionsProvider`.
+  - **The `tool.import` stub is removed** (it only threw "not yet implemented").
+- `modules/import/__fixtures__/import-harness.ts`: shared harness with the real fixture over HTTP, the real McpClientManager and ToolRegistry, policy DNS faked for `fixture.test` with the transport pointed at loopback (D3 always denies loopback), and bus capture. It lives in `__fixtures__` because jest's default `testMatch` runs every file under `__tests__`.
+
+**Tests**:
+- `mcp-import-handler.test.ts` (28):
+  - happy path: rows, record, events, live connection, reload, and the reply and notification shape;
+  - audit logs with no secret;
+  - notification failure still replies;
+  - restart reconnect with no duplicates and no self rows;
+  - failures: `INVALID_REQUEST`, `UNSUPPORTED_TRANSPORT`, `URL_NOT_ALLOWED` (not allowlisted, a Bit host, redirect), `SECRET_NOT_FOUND`, `CONNECTION_FAILED` (DNS, 401), `NO_TOOLS_MATCHED`, `NAME_CONFLICT` (Bit record unchanged), `TIMEOUT` (hanging server), `TOO_MANY_TOOLS`, `INTERNAL_ERROR` (record write fails → rows rolled back);
+  - `EXPIRED` ×2 and `FORBIDDEN` ×4 (no `mcp:import`, anonymous, injected, no principal), each with no fixture contact and nothing written;
+  - every failure checks no rows, no record, no client and no reconnect timer;
+  - invalid envelope ignored;
+  - dedupe; serialization in both orders (at most 1 in flight).
+  - 12 of the 14 D1 codes are reached on the import path. `NOT_FOUND` and `NOT_EXTERNAL` belong to the removal path and are delivered and tested in BL-008 (a test pins this split).
+- `mcp-import-chain.test.ts` (2): IngressManager (plain frame, principal) → RouterEngine with the seeded rules → handler → `next()` fallback → EgressManager → WebSocket frame. The frame has `metadata.id` = correlationId and a full completed payload. ToolGateway.execute(`mcp:ext-fixture/echo`) then delivers `text` to the fixture and records a metric with origin `ext-fixture`. The REQ-004 principal gets a `FORBIDDEN` frame and nothing is imported.
+- `mcp-import-service.test.ts` (6): flag off → no subscription; flag on → subscription shape; ack on success and on throw; reply → `next(event, 'OK')`; no served tool name contains "import"; a source guard against an import `registerTool`.
+
+**Validation**: `tsc --noEmit` clean; eslint clean on changed files; jest `src/apps src/common src/services src/types tools/fixtures`: 297 suites passed (23 skipped), 3473 tests passed, 215 skipped, 42 todo (pre-existing); no repository residue.
+
+**Commit**: `sprint(sprint-72-5vrcoa): add the external MCP import handler to tool-orchestrator`.
