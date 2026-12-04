@@ -187,7 +187,7 @@ items:
   - id: BL-004
     title: Import policy module (transport, network, server name, credentials, per-tool validation, caps)
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "4-6"
@@ -202,8 +202,11 @@ items:
       - Credentials - auth.secretRef must match ^EXTERNAL_MCP_[A-Z0-9_]+$ and be present in the injected environment (else SECRET_NOT_FOUND); requests with env or headers rejected with INVALID_REQUEST; secret values never appear in results or logs (test asserts)
       - Tools - toolFilter applied first, unknown filter names reported skipped NOT_FOUND; names outside ^[A-Za-z0-9_.-]{1,64}$ skipped INVALID_NAME; schemas that are not type object, exceed 16 KB, or fail the serving normalization skipped INVALID_SCHEMA; descriptions cut at 1024 chars; zero remaining tools -> NO_TOOLS_MATCHED; more than MCP_IMPORT_MAX_TOOLS -> TOO_MANY_TOOLS
       - Table-driven tests cover every rule above, including at least one case per policy error code
-    evidence: []
-    updated_at: 2026-12-04T14:35:39Z
+    evidence:
+      - src/apps/tool-orchestrator-service/modules/import/import-policy.ts
+      - src/apps/tool-orchestrator-service/modules/import/__tests__/import-policy.test.ts (77 tests)
+      - request-log.md REQ-013
+    updated_at: 2026-12-04T15:04:04Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -220,6 +223,16 @@ items:
         to: todo
         reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
         turn_id: REQ-008
+      - at: 2026-12-04T15:00:23Z
+        from: todo
+        to: in-progress
+        reason: Started (working order after BL-021)
+        turn_id: REQ-010
+      - at: 2026-12-04T15:04:04Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified (77 table-driven tests, one or more per policy error code; eslint and tsc clean)
+        turn_id: REQ-010
 
   - id: BL-005
     title: Fixture external MCP server for integration tests and staging

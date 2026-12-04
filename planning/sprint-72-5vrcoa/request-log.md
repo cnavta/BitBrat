@@ -320,3 +320,28 @@ Also still open from REQ-002: P1/P2 scope, the `internal.mcp.registration.v1` de
 **Validation**: `tsc --noEmit` clean; `npm run build` OK; `brat config validate` OK; eslint clean on changed TS; `jest src/apps/tool-orchestrator-service src/common src/types src/services/message-bus`: 106 suites passed (5 skipped), 1601 tests passed, 40 skipped (pre-existing skips).
 
 **Commit**: the BL-021 files above plus backlog and log. Subject `sprint(sprint-72-5vrcoa): move tool lifecycle events to InternalEventV2 v2 topics`.
+
+## REQ-013 – BL-004 import policy module
+**Timestamp**: 2026-12-04T15:00:23Z – 2026-12-04T15:04:04Z
+**Context**: LLM progress within REQ-010. BL-004 `todo → in-progress → done`.
+
+**Change**: new `src/apps/tool-orchestrator-service/modules/import/import-policy.ts`. It is pure; the only I/O is the injected `lookup`. Every rejection is a D1 code plus a message.
+- `evaluateImportRequest(payload, ctx)` returns an `ImportPlan` or `{code, message}`. Order: payload shape (BL-002 guard, so env/headers/command/args → `INVALID_REQUEST`) → action → transport → name → credentials → network. No DNS lookup happens for a request rejected by the earlier checks (test).
+- **D2**: `streamable-http` and `sse` map to the client's `sse` (Streamable HTTP); `stdio` → `UNSUPPORTED_TRANSPORT`.
+- **D3**: `checkConnectTarget(url, {allowedHosts, deniedHosts, lookup, deniedAddresses?})`, exported so BL-006 can run it on every connect. Order: valid URL → http/https only → no userinfo → always-denied names (`localhost`, caller-supplied hosts including `*.domain` patterns such as `*.bitbrat.local`) → literal address → allowlist (exact, `*.domain` subdomains only, `host:port` with default 80/443) → DNS, checking every resolved address.
+  - Always denied, even when allowlisted: loopback (127/8, ::1), unspecified (0/8, ::), link-local and metadata (169.254/16, fe80::/10), and the IPv4-mapped and IPv4-compatible forms of those, both literal and after resolution.
+  - Private ranges are allowed, because an allowlisted server on the platform network has a private address.
+  - An optional `deniedAddresses` set also catches an allowlisted name that resolves to a Bit's IP.
+  - The WHATWG URL parser normalizes decimal and hex IPv4 forms (tested with `2130706433`).
+- **D4**: `checkServerName` returns `NAME_CONFLICT` for tool-orchestrator's own name and for names held by non-external records (so `llm-bot` and `Tavily` report the conflict); any other name failing `^ext-[a-z0-9][a-z0-9-]{0,40}$` → `INVALID_REQUEST`. An existing external record means `reimport: true` (D9).
+- **D7**: `checkCredentials` requires `secretRef` to match `^EXTERNAL_MCP_[A-Z0-9_]+$`, otherwise `INVALID_REQUEST`. This is a precision of the AC's "else SECRET_NOT_FOUND": a non-matching name such as `DATABASE_URL` is rejected without checking whether it exists, so other secrets can't be probed. The secretRef must also be set and non-empty in the environment, otherwise `SECRET_NOT_FOUND`. The plan carries only `{secretRef, env: {Authorization: 'Bearer ${<secretRef>}'}}`. A test asserts that no plan or error contains a secret value.
+- **D5/D6**: `selectTools` and `externalToolIdentity`.
+  - Identity: id `mcp:<server>/<tool>`, canonical `<server>.<tool>`, exposed `external.<server>.<tool>` (≤ 128 at the limits), namespaces `['external']`. The exposed name matches tool-orchestrator's serving rule `namespaces.join('.') + '.' + canonicalName`.
+  - The filter is applied first: other tools are skipped with `FILTERED`, unknown filter names with `NOT_FOUND`.
+  - Per-tool checks: name `^[A-Za-z0-9_.-]{1,64}$` (else `INVALID_NAME`); schema must be an object with root `type: 'object'`, ≤ 16 KB and pass `advertisedJsonSchema` without fallback (else `INVALID_SCHEMA`); the stored schema is the normalized one; descriptions are cut at 1024 characters; duplicate names keep the first.
+  - Caps after validation: none left → `NO_TOOLS_MATCHED`; more than `maxTools` → `TOO_MANY_TOOLS`. Skip reasons are reported as `<CODE>: <detail>`.
+- Tests: `modules/import/__tests__/import-policy.test.ts`, 77 table-driven tests. They cover every rule and every policy error code (`INVALID_REQUEST`, `UNSUPPORTED_TRANSPORT`, `NAME_CONFLICT`, `SECRET_NOT_FOUND`, `URL_NOT_ALLOWED`, `CONNECTION_FAILED`, `NO_TOOLS_MATCHED`, `TOO_MANY_TOOLS`), DNS rebinding on a later call, and the address classifier.
+
+**Validation**: jest 77/77; eslint and `tsc --noEmit` clean.
+
+**Commit**: `sprint(sprint-72-5vrcoa): add the external MCP import policy`.
