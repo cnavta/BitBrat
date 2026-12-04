@@ -625,3 +625,31 @@ Also still open from REQ-002: P1/P2 scope, the `internal.mcp.registration.v1` de
 **Validation**: `npm run build` OK; `brat tool import --help` lists the command (oclif discovery from dist); eslint and tsc clean; jest 29/29.
 
 **Commit**: `sprint(sprint-72-5vrcoa): add brat tool import over api-gateway`.
+
+## REQ-022 – BL-012 dev MCP mcp.import; dev MCP gateway URL resolution
+**Timestamp**: 2026-12-04T15:46:57Z – 2026-12-04T15:49:24Z
+**Context**: LLM progress within REQ-010. BL-012 `todo → in-progress → done` (P0 since REQ-008).
+
+**Changes**:
+- **`tools/brat/src/dev-mcp/tools/messaging.ts`**:
+  - `resolveGatewayUrl(contextName)`: agent-dev contexts keep `ws://localhost:3008` (unchanged); every other context resolves through `ContextResolver(findRepoRoot()).resolve(name).runtime.gateway.url`, as `brat chat` does.
+  - `local` falls back to `ws://localhost:3008` if resolution fails; other contexts get a clear error that includes the cause.
+  - `getOrCreateClient` uses it, so **staging no longer throws "Gateway URL not configured"** (REQ-004 issue 5). There's a test seam, `setGatewayUrlResolver`.
+  - The `brat-dev-mcp:chat` comment now says the id is display/routing only (D15).
+- **`tools/brat/src/dev-mcp/tools/mcp-import.ts`** (new): the Zod `ToolDefinition` `mcp.import`.
+  - Arguments: `context`, `serverName`, `url`, `transport`, `toolFilter`, `requiredRoles`, `secretRef`, `action`, `waitForCompletion` (default true), `timeoutMs`.
+  - It uses the BL-011 helper with `client.source: 'dev-mcp-tool'`, the context gateway URL, the D11 token order without a flag, and a dedicated connection id `brat-dev-mcp:mcp-import` (display/routing only).
+  - It returns the formatted summary plus JSON, or `isError` with the failure code and message, the timeout hint or the rejection; with `waitForCompletion: false` it returns the correlationId.
+  - Logs go to **stderr only**, because stdout carries the dev MCP stdio protocol.
+  - Test seam: `setMcpImportClientFactory`.
+- **`server.ts`**: registers `mcpImportTools`; the registration log counts `mcpImport` in the total.
+
+**Tests**:
+- `__tests__/tools/mcp-import.test.ts` (9):
+  - URL resolution: staging via the resolver, agent-dev unchanged with no resolver call, local fallback and a clear error elsewhere;
+  - the tool: argument schema and coercion, the payload/context URL/connection id/summary, a failure → `isError` with the code, no-wait → correlationId and a removal with only `serverName`, an invalid request with no connection, and a timeout hint.
+- `request-handler.test.ts` +1: `mcp.import` appears in the dev MCP tool list next to `message.send` and `event.send`.
+
+**Validation**: jest `tools/brat/src/dev-mcp` + `tools/brat/src/business` (excluding `agent-dev|environment-validation`): 32 suites passed (2 skipped), 616 tests passed, 21 skipped, including the existing `message.send` and `event.send` tests. No repository residue. eslint and tsc clean.
+
+**Commit**: `sprint(sprint-72-5vrcoa): add the dev MCP mcp.import tool and context gateway URLs`.

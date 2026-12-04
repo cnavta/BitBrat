@@ -10,6 +10,7 @@ import { persistenceTools } from './tools/persistence.js';
 import { fleetTools } from './tools/fleet.js';
 import { agentDevTools } from './tools/agent-dev.js';
 import { messagingTools } from './tools/messaging.js';
+import { mcpImportTools } from './tools/mcp-import.js';
 import { existsSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -141,13 +142,20 @@ export class DevMcpServer {
       this.toolRouter.registerTool(tool);
     }
 
-    const totalTools = configTools.length + persistenceTools.length + fleetTools.length + agentDevTools.length + messagingTools.length;
+    // Register external MCP import tool (Sprint 72)
+    for (const tool of mcpImportTools) {
+      this.toolRouter.registerTool(tool);
+    }
+
+    const totalTools = configTools.length + persistenceTools.length + fleetTools.length + agentDevTools.length +
+      messagingTools.length + mcpImportTools.length;
     this.logger.info({
       config: configTools.length,
       persistence: persistenceTools.length,
       fleet: fleetTools.length,
       agentDev: agentDevTools.length,
       messaging: messagingTools.length,
+      mcpImport: mcpImportTools.length,
       total: totalTools,
     }, 'Registered dev tools');
   }

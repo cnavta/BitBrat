@@ -581,7 +581,7 @@ items:
   - id: BL-012
     title: dev MCP `mcp.import` tool; dev MCP gateway URL resolution through ContextResolver
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "3-4"
@@ -593,8 +593,12 @@ items:
       - Uses the BL-011 helper with client.source dev-mcp-tool; returns the completion summary, the failure code and message, or the correlationId when not waiting
       - Dev MCP getOrCreateClient resolves the gateway URL through ContextResolver for non-agent-dev contexts (staging no longer throws "Gateway URL not configured"); agent-dev behavior unchanged; message.send and event.send tests still pass
       - Tests cover argument validation, payload, wait outcomes with an injected client, and staging-context URL resolution; the tool appears in the dev MCP tool list test
-    evidence: []
-    updated_at: 2026-12-04T14:35:39Z
+    evidence:
+      - tools/brat/src/dev-mcp/tools/mcp-import.ts; tools/brat/src/dev-mcp/server.ts (registered, count)
+      - tools/brat/src/dev-mcp/tools/messaging.ts (resolveGatewayUrl through ContextResolver)
+      - tools/brat/src/dev-mcp/__tests__/tools/mcp-import.test.ts (9); request-handler.test.ts (+1 tool list)
+      - request-log.md REQ-022
+    updated_at: 2026-12-04T15:49:24Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -616,6 +620,16 @@ items:
         to: todo
         reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
         turn_id: REQ-008
+      - at: 2026-12-04T15:46:57Z
+        from: todo
+        to: in-progress
+        reason: Started (working order after BL-011)
+        turn_id: REQ-010
+      - at: 2026-12-04T15:49:24Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified (mcp.import 6 + URL resolution 3 + tool list; dev MCP and business suites 616 passed)
+        turn_id: REQ-010
 
   - id: BL-013
     title: llm-bot refreshes its tool list on tool lifecycle events v2 (no restart needed for imports)

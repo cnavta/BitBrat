@@ -22,6 +22,9 @@
 import { z } from 'zod';
 import { randomBytes } from 'crypto';
 import { ApiGatewayClient } from '../api-gateway-client.js';
+import { existsSync } from 'fs';
+import * as path from 'path';
+import { ContextResolver } from '../../context/context-resolver';
 import type { InternalEventV2, ConnectorType } from '../../../../../src/types/events.js';
 import { ToolDefinition } from '../types.js';
 
@@ -222,6 +225,59 @@ export async function acquireAuthToken(
   );
 }
 
+/** Repository root: the nearest directory above cwd that holds architecture.yaml (else cwd). */
+export function findRepoRoot(start: string = process.cwd()): string {
+  let current = start;
+  for (let i = 0; i < 15; i++) {
+    if (existsSync(path.join(current, 'architecture.yaml'))) return current;
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return start;
+}
+
+/** Resolves an execution context's api-gateway WebSocket URL (Sprint 72, BL-012). Injectable for tests. */
+export type GatewayUrlResolver = (contextName: string) => Promise<string | undefined>;
+
+const contextGatewayUrl: GatewayUrlResolver = async (contextName) => {
+  const resolved = await new ContextResolver(findRepoRoot()).resolve(contextName);
+  return resolved.runtime?.gateway?.url;
+};
+
+let gatewayUrlResolver: GatewayUrlResolver = contextGatewayUrl;
+
+/** Test seam: replace (or with no argument, restore) the context gateway URL resolver. */
+export function setGatewayUrlResolver(resolver?: GatewayUrlResolver): void {
+  gatewayUrlResolver = resolver ?? contextGatewayUrl;
+}
+
+const DEFAULT_LOCAL_GATEWAY_URL = 'ws://localhost:3008';
+
+/**
+ * api-gateway URL for a context (Sprint 72, BL-012):
+ * - agent-dev contexts: ws://localhost:3008 (unchanged);
+ * - every other context: the ContextResolver gateway URL, as `brat chat` and `brat tool import` use;
+ *   'local' falls back to ws://localhost:3008 when resolution fails; other contexts fail with a clear error.
+ * Previously every context except local/agent-dev threw "Gateway URL not configured" (REQ-004 issue 5).
+ */
+export async function resolveGatewayUrl(contextName: string): Promise<string> {
+  if (contextName.startsWith('agent-dev-')) return DEFAULT_LOCAL_GATEWAY_URL;
+  let url: string | undefined;
+  let failure: string | undefined;
+  try {
+    url = await gatewayUrlResolver(contextName);
+  } catch (err) {
+    failure = err instanceof Error ? err.message : String(err);
+  }
+  if (url) return url;
+  if (contextName === 'local') return DEFAULT_LOCAL_GATEWAY_URL;
+  throw new Error(
+    `Gateway URL not configured for context "${contextName}"${failure ? ` (${failure})` : ''}. ` +
+    'Set runtime.gateway in the execution context (brat context show).'
+  );
+}
+
 /**
  * Get or create ApiGatewayClient for connection
  *
@@ -254,20 +310,8 @@ async function getOrCreateClient(
     // Use cached/configured URL
     gatewayUrl = connection.gateway.url;
   } else {
-    // Default URL discovery based on context
-    if (contextName.startsWith('agent-dev-')) {
-      // Agent-dev contexts default to localhost:3008
-      gatewayUrl = 'ws://localhost:3008';
-    } else if (contextName === 'local') {
-      // Local context defaults to localhost:3008
-      gatewayUrl = 'ws://localhost:3008';
-    } else {
-      // For other contexts, require explicit gateway URL
-      throw new Error(
-        `Gateway URL not configured for context "${contextName}". ` +
-        `Set gateway.url in connection or use agent-dev/local context.`
-      );
-    }
+    // Sprint 72 (BL-012): agent-dev unchanged; other contexts through ContextResolver.
+    gatewayUrl = await resolveGatewayUrl(contextName);
 
     // Cache discovered URL
     if (!connection.gateway) {
@@ -281,12 +325,13 @@ async function getOrCreateClient(
 
   // Step 4: Create client with userId 'brat-dev-mcp:chat'
   // This ensures WebSocket connection is registered under the same userId
-  // that will be used in message identities (see buildPlatformPreset line 69)
-  // Pattern matches auth.ts:285 auto-grant for event:inject permission
+  // that will be used in message identities (see buildPlatformPreset line 69).
+  // Sprint 72 (D15): this id is display/routing only. event:inject comes from the token's own
+  // permissions, or locally from API_GATEWAY_DEV_AUTO_GRANT (brat-dev-mcp: ids), never from the id.
   const client = new ApiGatewayClient({
     gatewayUrl,
     authToken,
-    userId: 'brat-dev-mcp:chat', // Sprint 39: Pattern triggers event:inject auto-grant
+    userId: 'brat-dev-mcp:chat',
     logger,
   });
 
