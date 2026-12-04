@@ -503,6 +503,27 @@ messaging:
         - tool-orchestrator
       consumers: []
       schema: documentation/schemas/tool-lifecycle-event.v1.json
+    # Sprint 72: external MCP server import (InternalEventV2). Clients send type mcp.import.requested.v1 as a
+    # plain api-gateway frame (internal.ingress.v1); event-router rule mcp-import-request routes it to this
+    # routing-slip step topic. Handled under tool.external.import.enabled (default false).
+    internal.mcp.import.requested.v1:
+      producers:
+        - event-router
+      consumers:
+        - tool-orchestrator
+      schema: documentation/schemas/mcp-import-event.v1.json
+    # Sprint 72: import outcome notifications. The same event also returns to the requester through the
+    # routing slip's egress (next()).
+    internal.mcp.import.completed.v1:
+      producers:
+        - tool-orchestrator
+      consumers: []
+      schema: documentation/schemas/mcp-import-event.v1.json
+    internal.mcp.import.failed.v1:
+      producers:
+        - tool-orchestrator
+      consumers: []
+      schema: documentation/schemas/mcp-import-event.v1.json
 conventions:
   intent: >
     Configuration follows hierarchical resolution (env var > .secure/.env > yaml > defaults) with strict separation
@@ -1121,6 +1142,21 @@ services:
     kind: pipeline-service
     entry: src/apps/tool-orchestrator-service.ts
     port: 3000
+    # Sprint 72: documents the bus contract (consumed for documentation and generated compose dependencies).
+    topics:
+      consumes:
+        - internal.mcp.registration.v1
+        - internal.bit.started.v1
+        - internal.bit.stopped.v1
+        - internal.bit.heartbeat.v1
+        - internal.mcp.import.requested.v1
+      produces:
+        - internal.tool.registered.v1
+        - internal.tool.updated.v1
+        - internal.tool.deprecated.v1
+        - internal.tool.removed.v1
+        - internal.mcp.import.completed.v1
+        - internal.mcp.import.failed.v1
     env:
       - LOKI_URL
       - LOKI_TIMEOUT_MS

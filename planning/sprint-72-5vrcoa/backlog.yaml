@@ -37,7 +37,7 @@ items:
   - id: BL-001
     title: Staging read-only baseline; worktree overlay and secure-file copy
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "1-2"
@@ -53,8 +53,9 @@ items:
       - JetStream consumers whose filter subjects match internal.tool.> listed read-only (expected none), for the D18 v1 -> v2 switch
       - Last successful llm_bot.processed timestamp from Loki recorded (Sprint 70 LEARN-008 pre-existing-failure check)
       - Main checkout's git-excluded env/staging/ and git-ignored .secure.staging/ files copied into the worktree with cp -p and verified with cmp (contents never read); git status confirms neither is tracked
-    evidence: []
-    updated_at: 2026-12-04T14:35:39Z
+    evidence:
+      - planning/sprint-72-5vrcoa/request-log.md REQ-009 (staging baseline, routing rule audit, token summary, consumers, overlay copy)
+    updated_at: 2026-12-04T14:43:24Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -71,11 +72,21 @@ items:
         to: todo
         reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
         turn_id: REQ-008
+      - at: 2026-12-04T14:41:27Z
+        from: todo
+        to: in-progress
+        reason: Started after plan approval (REQ-008)
+        turn_id: REQ-008
+      - at: 2026-12-04T14:43:24Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified read-only; baseline recorded in request-log.md REQ-009
+        turn_id: REQ-008
 
   - id: BL-002
     title: Import contracts as InternalEventV2 (types, payloads, guards), topics, schema, catalog
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "2-3"
@@ -89,8 +100,14 @@ items:
       - documentation/schemas/mcp-import-event.v1.json created (InternalEventV2 envelope with the three payload variants) and valid; a test validates sample events against it
       - architecture.yaml messaging.topics lists the three import topics (internal.mcp.import.requested.v1 is the D19 routing-slip step topic; completed/failed are notifications), and tool-orchestrator gains a topics block; `brat config validate` passes
       - documentation/reference/topic-catalog.md has Quick Reference rows and an External MCP Import section describing the gateway -> event-router -> tool-orchestrator -> egress flow
-    evidence: []
-    updated_at: 2026-12-04T14:35:39Z
+    evidence:
+      - src/types/events.ts (Sprint 72 import section)
+      - src/types/__tests__/mcp-import-events.test.ts (77 tests)
+      - documentation/schemas/mcp-import-event.v1.json
+      - architecture.yaml (messaging.topics; tool-orchestrator topics block)
+      - documentation/reference/topic-catalog.md (External MCP Import Topics)
+      - request-log.md REQ-011
+    updated_at: 2026-12-04T14:49:52Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -107,11 +124,21 @@ items:
         to: todo
         reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
         turn_id: REQ-008
+      - at: 2026-12-04T14:44:51Z
+        from: todo
+        to: in-progress
+        reason: Started (working order after BL-001)
+        turn_id: REQ-010
+      - at: 2026-12-04T14:49:52Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified (tsc, build, eslint, brat config validate, jest src/types 131/131)
+        turn_id: REQ-010
 
   - id: BL-003
     title: Feature flag and import settings
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "1"
@@ -123,8 +150,13 @@ items:
       - MCP_IMPORT_TIMEOUT_MS (30000), MCP_IMPORT_MAX_TOOLS (25), MCP_IMPORT_REQUEST_MAX_AGE_MS (300000), EXTERNAL_MCP_PROBE_INTERVAL_MS (60000, 0 disables), EXTERNAL_MCP_PROBE_FAILURES (3) are read through tool-lifecycle-config.ts NumericSettingSpec (invalid values fall back to the default with a warn); EXTERNAL_MCP_ALLOWED_HOSTS parsed into a normalized list (empty = deny all)
       - env/local/global.yaml documents the flag (commented, default false)
       - A source-guard test asserts that none of the Sprint 72 env names (including API_GATEWAY_DEV_AUTO_GRANT) appears under any architecture.yaml env list, and that the flag defaults to false
-    evidence: []
-    updated_at: 2026-12-04T14:35:39Z
+    evidence:
+      - src/common/feature-flags.manifest.json, src/common/feature-flags.ts (FF_EXTERNAL_MCP_IMPORT)
+      - src/common/tool-lifecycle-config.ts (SPRINT_72_NUMERIC_SETTINGS, readAllowedHosts)
+      - env/local/global.yaml (ENABLE_EXTERNAL_MCP_IMPORT false, settings documented)
+      - src/common/__tests__/feature-flags-sprint72.test.ts (27 tests)
+      - request-log.md REQ-011
+    updated_at: 2026-12-04T14:52:16Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -141,6 +173,16 @@ items:
         to: todo
         reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
         turn_id: REQ-008
+      - at: 2026-12-04T14:49:52Z
+        from: todo
+        to: in-progress
+        reason: Started (working order after BL-002)
+        turn_id: REQ-010
+      - at: 2026-12-04T14:52:16Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified (flag test, source guard, numeric settings and allowlist parser tests 27/27; eslint clean)
+        turn_id: REQ-010
 
   - id: BL-004
     title: Import policy module (transport, network, server name, credentials, per-tool validation, caps)

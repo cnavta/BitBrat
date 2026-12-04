@@ -131,6 +131,8 @@ export const FF_TOOL_HEARTBEAT_MONITOR = 'tool.heartbeat.monitor.enabled';
 export const FF_TOOL_STATUS_ENFORCEMENT = 'tool.status.enforcement.enabled';
 export const FF_TOOL_LIFECYCLE_EVENTS = 'tool.lifecycle.events.enabled';
 export const FF_TOOL_EXECUTION_METRICS = 'tool.execution.metrics.enabled';
+// Sprint 72: external MCP server import (planning/sprint-72-5vrcoa/execution-plan.md D12)
+export const FF_EXTERNAL_MCP_IMPORT = 'tool.external.import.enabled';
 
 // Singleton default gate for convenience
 export const features = new FeatureGate();

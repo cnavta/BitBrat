@@ -25,6 +25,9 @@ Complete reference for all internal message bus topics in the BitBrat platform. 
 | `internal.tool.updated.v1` | Tool status transition | tool-orchestrator | (none yet) | Tool Lifecycle |
 | `internal.tool.deprecated.v1` | Tool deprecated (source Bit stopped) | tool-orchestrator | (none yet) | Tool Lifecycle |
 | `internal.tool.removed.v1` | Tool row deleted | tool-orchestrator | (none yet) | Tool Lifecycle |
+| `internal.mcp.import.requested.v1` | Import/remove an external MCP server (routing-slip step) | event-router (from api-gateway ingress) | tool-orchestrator | External MCP Import |
+| `internal.mcp.import.completed.v1` | Import/removal finished (notification) | tool-orchestrator | (none yet) | External MCP Import |
+| `internal.mcp.import.failed.v1` | Import/removal rejected or failed (notification) | tool-orchestrator | (none yet) | External MCP Import |
 
 ## Topic Naming Conventions
 
@@ -744,6 +747,33 @@ Tool lifecycle events report every tool registry state transition (Sprint 71). T
 | `internal.tool.removed.v1` | Registry row deleted (admin delete, duplicate cleanup) | `reason`, `removedAt`, `removedBy` |
 
 A heartbeat timeout publishes `internal.tool.updated.v1` (status `degraded`), **not** `internal.tool.deprecated.v1`: the tool is still served and still executes.
+
+---
+
+## External MCP Import Topics
+
+Import tools from a third-party MCP server into the tool-orchestrator registry through the normal event flow (Sprint 72). All three events are **InternalEventV2** envelopes that share the request's `correlationId`. Schema: `documentation/schemas/mcp-import-event.v1.json`; TypeScript: `McpImport*` types and guards in `src/types/events.ts`.
+
+| Feature flag (manifest key) | Env var | Default | Effect |
+|---|---|---|---|
+| `tool.external.import.enabled` | `ENABLE_EXTERNAL_MCP_IMPORT` | `false` | tool-orchestrator handles `internal.mcp.import.requested.v1` |
+
+**Flow**:
+1. A client (`brat tool import`, dev MCP `mcp.import`) sends a **plain api-gateway frame** `{type: 'mcp.import.requested.v1', payload, metadata.id: <correlationId>}` over `/ws/v1`. Never `event.inject.v2`: injected requests are rejected.
+2. api-gateway publishes the InternalEventV2 to `internal.ingress.v1` and stamps the authenticated principal on `ingress`.
+3. event-router rule `mcp-import-request` (priority 5; `type == mcp.import.requested.v1` and `routing.stage == initial`) sets stage `reaction` and a one-step slip to tool-orchestrator on `internal.mcp.import.requested.v1`.
+4. tool-orchestrator checks expiry, authorization (`mcp:import` on the gateway principal), dedupe and the import policy, connects, registers the tools, and builds the outcome event (`mcp.import.completed.v1` or `mcp.import.failed.v1`, annotation `mcp.import.result`).
+5. The outcome returns to the requesting WebSocket through the slip's egress (`next()`), correlated by `metadata.id`, and is also published as a notification.
+
+| Topic | Event `type` | Payload |
+|-------|--------------|---------|
+| `internal.mcp.import.requested.v1` | `mcp.import.requested.v1` | `action` (`import` default \| `remove`), `serverName` (`ext-…`), `transport` (`streamable-http` \| `sse` alias; `stdio` rejected), `url`, `auth?{type:'bearer', secretRef}`, `options?{toolFilter?, requiredRoles?}`, `client?{source, version?}`. `command`, `args`, `env`, `headers`, `requestedBy`, `autoUpdate: true` and unknown fields are rejected |
+| `internal.mcp.import.completed.v1` | `mcp.import.completed.v1` | `action`, `serverName`, `tools[{name, exposedName?, status: registered\|updated\|skipped\|removed, reason?}]`, `summary{registered, updated, skipped, removed}`, `requestedBy{principal, connectionUserId, clientSource?}` |
+| `internal.mcp.import.failed.v1` | `mcp.import.failed.v1` | `action`, `serverName`, `error{code, message}`, `requestedBy` |
+
+**Error codes**: `INVALID_REQUEST`, `FORBIDDEN`, `EXPIRED`, `UNSUPPORTED_TRANSPORT`, `URL_NOT_ALLOWED`, `NAME_CONFLICT`, `SECRET_NOT_FOUND`, `CONNECTION_FAILED`, `TIMEOUT`, `NO_TOOLS_MATCHED`, `TOO_MANY_TOOLS`, `NOT_FOUND`, `NOT_EXTERNAL`, `INTERNAL_ERROR`.
+
+Requests never carry secret values: `auth.secretRef` names an `EXTERNAL_MCP_*` env var in tool-orchestrator. `requestedBy` is derived from the gateway-stamped principal, never declared by the client.
 
 ---
 

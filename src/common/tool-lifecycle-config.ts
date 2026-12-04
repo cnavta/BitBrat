@@ -101,3 +101,98 @@ export const HEARTBEAT_MESSAGE_TTL_FLOOR_MS = 300_000;
 export function heartbeatMessageTtlSeconds(heartbeatIntervalMs: number): number {
   return Math.ceil(Math.max(HEARTBEAT_MESSAGE_TTL_FLOOR_MS, 3 * heartbeatIntervalMs) / 1000);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Sprint 72: external MCP server import settings (planning/sprint-72-5vrcoa/execution-plan.md D12).
+// Optional tool-orchestrator env vars with code defaults, never listed under architecture.yaml `env:`.
+// ---------------------------------------------------------------------------------------------
+
+/** Upper bound for one import's connect-and-discover step (D8). */
+export const MCP_IMPORT_TIMEOUT_MS: NumericSettingSpec = {
+  name: 'MCP_IMPORT_TIMEOUT_MS', defaultValue: 30_000, min: 1_000,
+};
+/** Most tools one external server may contribute after filtering (D6); more fails with TOO_MANY_TOOLS. */
+export const MCP_IMPORT_MAX_TOOLS: NumericSettingSpec = {
+  name: 'MCP_IMPORT_MAX_TOOLS', defaultValue: 25, min: 1,
+};
+/** Import requests older than this (by ingress.ingressAt) are rejected as EXPIRED (D17). */
+export const MCP_IMPORT_REQUEST_MAX_AGE_MS: NumericSettingSpec = {
+  name: 'MCP_IMPORT_REQUEST_MAX_AGE_MS', defaultValue: 300_000, min: 1_000,
+};
+/** Liveness probe period for imported servers (D10). `0` disables the probe. */
+export const EXTERNAL_MCP_PROBE_INTERVAL_MS: NumericSettingSpec = {
+  name: 'EXTERNAL_MCP_PROBE_INTERVAL_MS', defaultValue: 60_000, min: 1_000, allowZero: true,
+};
+/** Consecutive failed probes before a server's tools are degraded (D10). */
+export const EXTERNAL_MCP_PROBE_FAILURES: NumericSettingSpec = {
+  name: 'EXTERNAL_MCP_PROBE_FAILURES', defaultValue: 3, min: 1,
+};
+
+/** Every Sprint 72 numeric setting (used by the architecture.yaml source guard and docs). */
+export const SPRINT_72_NUMERIC_SETTINGS: readonly NumericSettingSpec[] = [
+  MCP_IMPORT_TIMEOUT_MS,
+  MCP_IMPORT_MAX_TOOLS,
+  MCP_IMPORT_REQUEST_MAX_AGE_MS,
+  EXTERNAL_MCP_PROBE_INTERVAL_MS,
+  EXTERNAL_MCP_PROBE_FAILURES,
+];
+
+/** Env var holding the external MCP host allowlist (D3). */
+export const EXTERNAL_MCP_ALLOWED_HOSTS = 'EXTERNAL_MCP_ALLOWED_HOSTS';
+
+/** One parsed allowlist entry. */
+export interface AllowedHostEntry {
+  /** Normalized entry as written (lowercase, no trailing dot), e.g. '*.example.com' or 'mcp.example.com:8443'. */
+  pattern: string;
+  /** Host part without the '*.' prefix and port; IPv6 literals keep their brackets. */
+  host: string;
+  /** True for '*.domain': matches any subdomain of `host`, not `host` itself. */
+  wildcard: boolean;
+  /** When set, only this port matches; otherwise any port. */
+  port?: number;
+}
+
+const HOSTNAME_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
+const IPV6_LITERAL_RE = /^\[[0-9a-f:.]+\]$/;
+
+function parseAllowedHostEntry(raw: string): AllowedHostEntry | null {
+  let rest = raw.trim().toLowerCase();
+  if (!rest) return null;
+  let port: number | undefined;
+  const portMatch = rest.match(/^(.*\]|[^:]*):(\d{1,5})$/);
+  if (portMatch) {
+    port = Number(portMatch[2]);
+    if (port < 1 || port > 65535) return null;
+    rest = portMatch[1];
+  }
+  const wildcard = rest.startsWith('*.');
+  let host = wildcard ? rest.slice(2) : rest;
+  if (host.endsWith('.')) host = host.slice(0, -1);
+  const validHost = IPV6_LITERAL_RE.test(host) ? !wildcard : HOSTNAME_RE.test(host);
+  // A wildcard needs at least two labels below it ('*.com' would allow a whole TLD).
+  if (!validHost || (wildcard && !host.includes('.'))) return null;
+  const pattern = `${wildcard ? '*.' : ''}${host}${port !== undefined ? `:${port}` : ''}`;
+  return { pattern, host, wildcard, ...(port !== undefined && { port }) };
+}
+
+/**
+ * Parses EXTERNAL_MCP_ALLOWED_HOSTS: a comma list of exact hosts, '*.domain' or 'host:port'. Unset or
+ * empty means an empty list (every import is rejected, deny by default). Invalid entries, including a
+ * bare '*', a '*.tld' wildcard, URLs and paths, are dropped with one warn log each. Duplicates are removed.
+ * Always-denied targets (loopback, link-local, Bit hosts) are the import policy's job, not this parser's.
+ */
+export function readAllowedHosts(env: EnvSource = process.env, logger?: WarnLogger): AllowedHostEntry[] {
+  const raw = env[EXTERNAL_MCP_ALLOWED_HOSTS];
+  if (raw === undefined || raw.trim() === '') return [];
+  const out: AllowedHostEntry[] = [];
+  for (const part of raw.split(',')) {
+    if (part.trim() === '') continue;
+    const entry = parseAllowedHostEntry(part);
+    if (!entry) {
+      logger?.warn('config.allowed_hosts.invalid_entry', { setting: EXTERNAL_MCP_ALLOWED_HOSTS, entry: part.trim() });
+      continue;
+    }
+    if (!out.some((e) => e.pattern === entry.pattern)) out.push(entry);
+  }
+  return out;
+}

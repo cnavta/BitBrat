@@ -712,3 +712,344 @@ export function isToolLifecycleEventV1(value: unknown): value is AnyToolLifecycl
       return false;
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Sprint 72: External MCP server import (InternalEventV2)
+// Plan/decisions: planning/sprint-72-5vrcoa/execution-plan.md (D1, D2, D7, D8, D16, D17, D19)
+//
+// A client (brat `tool import`, dev MCP `mcp.import`) sends an InternalEventV2 of type
+// `mcp.import.requested.v1` as a plain api-gateway frame. event-router's `mcp-import-request` rule
+// routes it to tool-orchestrator on INTERNAL_MCP_IMPORT_REQUESTED_V1 (a routing-slip step topic).
+// tool-orchestrator answers with `mcp.import.completed.v1` or `mcp.import.failed.v1`: same
+// correlationId, ingress, identity and egress, returned to the requester with next() and also
+// published as a notification on INTERNAL_MCP_IMPORT_COMPLETED_V1 / INTERNAL_MCP_IMPORT_FAILED_V1.
+// Requests never carry secret values: credentials are referenced by name (auth.secretRef, D7).
+// Schema: documentation/schemas/mcp-import-event.v1.json.
+// ---------------------------------------------------------------------------------------------
+
+/** Routing-slip step topic: event-router delivers import requests to tool-orchestrator here (D19). */
+export const INTERNAL_MCP_IMPORT_REQUESTED_V1 = 'internal.mcp.import.requested.v1';
+/** Notification: an import or removal finished (also returned to the requester through egress). */
+export const INTERNAL_MCP_IMPORT_COMPLETED_V1 = 'internal.mcp.import.completed.v1';
+/** Notification: an import or removal was rejected or failed (also returned to the requester). */
+export const INTERNAL_MCP_IMPORT_FAILED_V1 = 'internal.mcp.import.failed.v1';
+
+/** InternalEventV2 `type` values of the three import events. */
+export const MCP_IMPORT_REQUESTED_TYPE = 'mcp.import.requested.v1';
+export const MCP_IMPORT_COMPLETED_TYPE = 'mcp.import.completed.v1';
+export const MCP_IMPORT_FAILED_TYPE = 'mcp.import.failed.v1';
+
+/** Annotation kind tool-orchestrator adds to the outcome event (D8). */
+export const MCP_IMPORT_RESULT_ANNOTATION_KIND = 'mcp.import.result';
+
+export type McpImportAction = 'import' | 'remove';
+/**
+ * `streamable-http` is the supported transport; `sse` is accepted as an alias for the same client
+ * (the Bits' label). `stdio` is part of the contract but always rejected with UNSUPPORTED_TRANSPORT (D2).
+ */
+export type McpImportTransport = 'streamable-http' | 'sse' | 'stdio';
+export type McpImportClientSource = 'brat-cli' | 'dev-mcp-tool';
+
+/** Payload of `mcp.import.requested.v1` (D1). Unknown fields are rejected by the guard. */
+export interface McpImportRequestPayloadV1 {
+  /** Default 'import'. 'remove' needs only `serverName` (D9). */
+  action?: McpImportAction;
+  /** External server name; tool-orchestrator enforces `^ext-[a-z0-9][a-z0-9-]{0,40}$` (D4). */
+  serverName: string;
+  /** Required for 'import'. */
+  transport?: McpImportTransport;
+  /** Required for 'import': the server's MCP endpoint (http/https; network policy D3). */
+  url?: string;
+  /** Bearer credential by reference only: `secretRef` names an EXTERNAL_MCP_* env var (D7). */
+  auth?: { type: 'bearer'; secretRef: string };
+  options?: {
+    /** Only these tool names are imported; others are reported as `skipped`. */
+    toolFilter?: string[];
+    /** Roles a user needs to use the imported tools (rbac.userRoles.required). */
+    requiredRoles?: string[];
+    /** Not supported: only `false` is accepted. */
+    autoUpdate?: false;
+  };
+  /** Informational client hint; never used for authorization (D16). */
+  client?: { source: McpImportClientSource; version?: string };
+}
+
+/**
+ * Who asked, derived by tool-orchestrator from the gateway-stamped `ingress.principal` (D15/D16) and
+ * the connection identity. Never taken from the request payload.
+ */
+export interface McpImportRequestedBy {
+  /** Token owner from ingress.principal.uid; 'anonymous' when the connection had no valid token. */
+  principal: string;
+  /** The connection's routing/display id (identity.external.id), e.g. 'brat-dev-mcp:chat'. */
+  connectionUserId: string;
+  clientSource?: McpImportClientSource;
+}
+
+export type McpImportToolStatus = 'registered' | 'updated' | 'skipped' | 'removed';
+
+export interface McpImportToolResult {
+  /** Tool name as the external server reports it. */
+  name: string;
+  /** Name the tool is exposed under (`external.<server>.<tool>`, D5); absent for skipped tools. */
+  exposedName?: string;
+  status: McpImportToolStatus;
+  /** Why a tool was skipped or removed (e.g. 'not in toolFilter', 'invalid inputSchema'). */
+  reason?: string;
+}
+
+/** Payload of `mcp.import.completed.v1` (D1). */
+export interface McpImportCompletedPayloadV1 {
+  action: McpImportAction;
+  serverName: string;
+  tools: McpImportToolResult[];
+  summary: { registered: number; updated: number; skipped: number; removed: number };
+  requestedBy: McpImportRequestedBy;
+}
+
+export const MCP_IMPORT_ERROR_CODES = [
+  'INVALID_REQUEST',
+  'FORBIDDEN',
+  'EXPIRED',
+  'UNSUPPORTED_TRANSPORT',
+  'URL_NOT_ALLOWED',
+  'NAME_CONFLICT',
+  'SECRET_NOT_FOUND',
+  'CONNECTION_FAILED',
+  'TIMEOUT',
+  'NO_TOOLS_MATCHED',
+  'TOO_MANY_TOOLS',
+  'NOT_FOUND',
+  'NOT_EXTERNAL',
+  'INTERNAL_ERROR',
+] as const;
+
+export type McpImportErrorCode = (typeof MCP_IMPORT_ERROR_CODES)[number];
+
+/** Payload of `mcp.import.failed.v1` (D1). */
+export interface McpImportFailedPayloadV1 {
+  action: McpImportAction;
+  /** Empty when the request carried no usable server name (INVALID_REQUEST). */
+  serverName: string;
+  error: { code: McpImportErrorCode; message: string };
+  requestedBy: McpImportRequestedBy;
+}
+
+export type McpImportRequestedEvent = InternalEventV2 & {
+  type: typeof MCP_IMPORT_REQUESTED_TYPE;
+  payload: McpImportRequestPayloadV1;
+};
+export type McpImportCompletedEvent = InternalEventV2 & {
+  type: typeof MCP_IMPORT_COMPLETED_TYPE;
+  payload: McpImportCompletedPayloadV1;
+};
+export type McpImportFailedEvent = InternalEventV2 & {
+  type: typeof MCP_IMPORT_FAILED_TYPE;
+  payload: McpImportFailedPayloadV1;
+};
+
+/** Size caps the request guard enforces (also stated in the JSON schema). */
+export const MCP_IMPORT_LIMITS = {
+  serverNameMaxLength: 64,
+  urlMaxLength: 2048,
+  listMaxItems: 256,
+  listItemMaxLength: 256,
+  secretRefMaxLength: 128,
+  versionMaxLength: 64,
+} as const;
+
+export type McpImportValidation<T> = { ok: true; value: T } | { ok: false; reason: string };
+
+const MCP_IMPORT_ACTIONS: readonly McpImportAction[] = ['import', 'remove'];
+const MCP_IMPORT_TRANSPORTS: readonly McpImportTransport[] = ['streamable-http', 'sse', 'stdio'];
+const MCP_IMPORT_CLIENT_SOURCES: readonly McpImportClientSource[] = ['brat-cli', 'dev-mcp-tool'];
+const MCP_IMPORT_TOOL_STATUSES: readonly McpImportToolStatus[] = ['registered', 'updated', 'skipped', 'removed'];
+
+/** Fields that would let a request run commands or inject credentials or headers (D2, D7). */
+const MCP_IMPORT_FORBIDDEN_FIELDS = ['command', 'args', 'env', 'headers', 'connectionConfig'] as const;
+const MCP_IMPORT_REQUEST_FIELDS = ['action', 'serverName', 'transport', 'url', 'auth', 'options', 'client'];
+
+function isPlainObject(x: unknown): x is Record<string, unknown> {
+  return !!x && typeof x === 'object' && !Array.isArray(x);
+}
+
+function nonEmptyString(x: unknown, maxLength = Infinity): x is string {
+  return typeof x === 'string' && x.trim().length > 0 && x.length <= maxLength;
+}
+
+function unknownKeys(obj: Record<string, unknown>, allowed: readonly string[]): string[] {
+  return Object.keys(obj).filter((k) => !allowed.includes(k));
+}
+
+function checkStringList(x: unknown, field: string): string | null {
+  if (x === undefined) return null;
+  if (!Array.isArray(x)) return `${field} must be an array of strings`;
+  if (x.length > MCP_IMPORT_LIMITS.listMaxItems) return `${field} has more than ${MCP_IMPORT_LIMITS.listMaxItems} entries`;
+  if (!x.every((s) => nonEmptyString(s, MCP_IMPORT_LIMITS.listItemMaxLength))) {
+    return `${field} entries must be non-empty strings of at most ${MCP_IMPORT_LIMITS.listItemMaxLength} characters`;
+  }
+  return null;
+}
+
+/**
+ * Validates the payload of `mcp.import.requested.v1` (shape only; naming, network and secret policy
+ * are tool-orchestrator's, D3–D7). Rejects forbidden fields (command, args, env, headers,
+ * connectionConfig), `autoUpdate: true`, a client-declared `requestedBy`, and any other unknown field.
+ * On success returns the payload with `action` defaulted to 'import'.
+ */
+export function validateMcpImportRequestPayload(value: unknown): McpImportValidation<McpImportRequestPayloadV1> {
+  if (!isPlainObject(value)) return { ok: false, reason: 'payload must be an object' };
+  const p = value;
+
+  for (const field of MCP_IMPORT_FORBIDDEN_FIELDS) {
+    if (field in p) return { ok: false, reason: `field '${field}' is not allowed (remote HTTP servers only; credentials by secretRef)` };
+  }
+  if ('requestedBy' in p) return { ok: false, reason: "field 'requestedBy' is not allowed (derived from the gateway principal)" };
+  if ('autoUpdate' in p) return { ok: false, reason: "field 'autoUpdate' is not supported" };
+  const extra = unknownKeys(p, MCP_IMPORT_REQUEST_FIELDS);
+  if (extra.length > 0) return { ok: false, reason: `unknown field(s): ${extra.join(', ')}` };
+
+  const action = (p.action ?? 'import') as McpImportAction;
+  if (!MCP_IMPORT_ACTIONS.includes(action)) return { ok: false, reason: "action must be 'import' or 'remove'" };
+  if (!nonEmptyString(p.serverName, MCP_IMPORT_LIMITS.serverNameMaxLength)) {
+    return { ok: false, reason: `serverName must be a non-empty string of at most ${MCP_IMPORT_LIMITS.serverNameMaxLength} characters` };
+  }
+
+  if (p.transport !== undefined && !MCP_IMPORT_TRANSPORTS.includes(p.transport as McpImportTransport)) {
+    return { ok: false, reason: "transport must be 'streamable-http', 'sse' or 'stdio'" };
+  }
+  if (p.url !== undefined && !nonEmptyString(p.url, MCP_IMPORT_LIMITS.urlMaxLength)) {
+    return { ok: false, reason: `url must be a non-empty string of at most ${MCP_IMPORT_LIMITS.urlMaxLength} characters` };
+  }
+  if (action === 'import') {
+    if (p.transport === undefined) return { ok: false, reason: 'transport is required for import' };
+    if (p.url === undefined) return { ok: false, reason: 'url is required for import' };
+  }
+
+  if (p.auth !== undefined) {
+    if (!isPlainObject(p.auth)) return { ok: false, reason: 'auth must be an object' };
+    const authExtra = unknownKeys(p.auth, ['type', 'secretRef']);
+    if (authExtra.length > 0) return { ok: false, reason: `auth only accepts type and secretRef (got ${authExtra.join(', ')}); secret values are never sent` };
+    if (p.auth.type !== 'bearer') return { ok: false, reason: "auth.type must be 'bearer'" };
+    if (!nonEmptyString(p.auth.secretRef, MCP_IMPORT_LIMITS.secretRefMaxLength)) {
+      return { ok: false, reason: 'auth.secretRef must be a non-empty string' };
+    }
+  }
+
+  if (p.options !== undefined) {
+    if (!isPlainObject(p.options)) return { ok: false, reason: 'options must be an object' };
+    const o = p.options;
+    for (const field of MCP_IMPORT_FORBIDDEN_FIELDS) {
+      if (field in o) return { ok: false, reason: `options.${field} is not allowed` };
+    }
+    const optExtra = unknownKeys(o, ['toolFilter', 'requiredRoles', 'autoUpdate']);
+    if (optExtra.length > 0) return { ok: false, reason: `unknown option(s): ${optExtra.join(', ')}` };
+    if (o.autoUpdate !== undefined && o.autoUpdate !== false) return { ok: false, reason: 'options.autoUpdate: true is not supported' };
+    const listError = checkStringList(o.toolFilter, 'options.toolFilter') ?? checkStringList(o.requiredRoles, 'options.requiredRoles');
+    if (listError) return { ok: false, reason: listError };
+  }
+
+  if (p.client !== undefined) {
+    if (!isPlainObject(p.client)) return { ok: false, reason: 'client must be an object' };
+    const clientExtra = unknownKeys(p.client, ['source', 'version']);
+    if (clientExtra.length > 0) return { ok: false, reason: `unknown client field(s): ${clientExtra.join(', ')}` };
+    if (!MCP_IMPORT_CLIENT_SOURCES.includes(p.client.source as McpImportClientSource)) {
+      return { ok: false, reason: "client.source must be 'brat-cli' or 'dev-mcp-tool'" };
+    }
+    if (p.client.version !== undefined && !nonEmptyString(p.client.version, MCP_IMPORT_LIMITS.versionMaxLength)) {
+      return { ok: false, reason: 'client.version must be a short non-empty string' };
+    }
+  }
+
+  return { ok: true, value: { ...(p as unknown as McpImportRequestPayloadV1), action } };
+}
+
+export function isMcpImportRequestPayloadV1(value: unknown): value is McpImportRequestPayloadV1 {
+  return validateMcpImportRequestPayload(value).ok;
+}
+
+/**
+ * Structural check of the InternalEventV2 envelope fields the import flow relies on: v '2',
+ * correlationId, type, ingress, identity.external, egress and routing. Unknown extra fields are allowed.
+ */
+export function isInternalEventV2Envelope(value: unknown): value is InternalEventV2 {
+  if (!isPlainObject(value)) return false;
+  const e = value;
+  const ingress = e.ingress;
+  const identity = e.identity;
+  const egress = e.egress;
+  const routing = e.routing;
+  return (
+    e.v === '2' &&
+    nonEmptyString(e.correlationId) &&
+    nonEmptyString(e.type) &&
+    isPlainObject(ingress) && nonEmptyString(ingress.ingressAt) && nonEmptyString(ingress.source) && nonEmptyString(ingress.connector) &&
+    isPlainObject(identity) && isPlainObject(identity.external) &&
+    nonEmptyString(identity.external.id) && nonEmptyString(identity.external.platform) &&
+    isPlainObject(egress) && typeof egress.destination === 'string' && nonEmptyString(egress.connector) &&
+    isPlainObject(routing) && nonEmptyString(routing.stage) && Array.isArray(routing.slip) && Array.isArray(routing.history)
+  );
+}
+
+function isRequestedBy(x: unknown): x is McpImportRequestedBy {
+  return (
+    isPlainObject(x) &&
+    nonEmptyString(x.principal) &&
+    nonEmptyString(x.connectionUserId) &&
+    (x.clientSource === undefined || MCP_IMPORT_CLIENT_SOURCES.includes(x.clientSource as McpImportClientSource))
+  );
+}
+
+function isCount(x: unknown): boolean {
+  return typeof x === 'number' && Number.isInteger(x) && x >= 0;
+}
+
+/** Validates the payload of `mcp.import.completed.v1`. */
+export function isMcpImportCompletedPayloadV1(value: unknown): value is McpImportCompletedPayloadV1 {
+  if (!isPlainObject(value)) return false;
+  const p = value;
+  const s = p.summary;
+  return (
+    MCP_IMPORT_ACTIONS.includes(p.action as McpImportAction) &&
+    nonEmptyString(p.serverName) &&
+    Array.isArray(p.tools) &&
+    p.tools.every((t) =>
+      isPlainObject(t) &&
+      nonEmptyString(t.name) &&
+      (t.exposedName === undefined || nonEmptyString(t.exposedName)) &&
+      MCP_IMPORT_TOOL_STATUSES.includes(t.status as McpImportToolStatus) &&
+      (t.reason === undefined || typeof t.reason === 'string')) &&
+    isPlainObject(s) && isCount(s.registered) && isCount(s.updated) && isCount(s.skipped) && isCount(s.removed) &&
+    isRequestedBy(p.requestedBy)
+  );
+}
+
+/** Validates the payload of `mcp.import.failed.v1`. */
+export function isMcpImportFailedPayloadV1(value: unknown): value is McpImportFailedPayloadV1 {
+  if (!isPlainObject(value)) return false;
+  const p = value;
+  const err = p.error;
+  return (
+    MCP_IMPORT_ACTIONS.includes(p.action as McpImportAction) &&
+    typeof p.serverName === 'string' &&
+    isPlainObject(err) &&
+    MCP_IMPORT_ERROR_CODES.includes(err.code as McpImportErrorCode) &&
+    nonEmptyString(err.message) &&
+    isRequestedBy(p.requestedBy)
+  );
+}
+
+/** InternalEventV2 envelope carrying a valid `mcp.import.requested.v1` payload. */
+export function isMcpImportRequestedEvent(value: unknown): value is McpImportRequestedEvent {
+  return isInternalEventV2Envelope(value) && value.type === MCP_IMPORT_REQUESTED_TYPE && isMcpImportRequestPayloadV1(value.payload);
+}
+
+/** InternalEventV2 envelope carrying a valid `mcp.import.completed.v1` payload. */
+export function isMcpImportCompletedEvent(value: unknown): value is McpImportCompletedEvent {
+  return isInternalEventV2Envelope(value) && value.type === MCP_IMPORT_COMPLETED_TYPE && isMcpImportCompletedPayloadV1(value.payload);
+}
+
+/** InternalEventV2 envelope carrying a valid `mcp.import.failed.v1` payload. */
+export function isMcpImportFailedEvent(value: unknown): value is McpImportFailedEvent {
+  return isInternalEventV2Envelope(value) && value.type === MCP_IMPORT_FAILED_TYPE && isMcpImportFailedPayloadV1(value.payload);
+}

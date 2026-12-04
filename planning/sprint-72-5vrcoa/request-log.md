@@ -209,3 +209,77 @@ Also still open from REQ-002: P1/P2 scope, the `internal.mcp.registration.v1` de
 **Next**: commit the planning artifacts as the first sprint commit, then start BL-001 (staging read-only baseline; worktree overlay and secure-file copy).
 
 **Commit** (first sprint commit): staged only `planning/sprint-72-5vrcoa/` (`backlog.yaml`, `execution-plan.md`, `request-log.md`, `sprint-manifest.yaml`). Validation: `backlog.yaml` and the manifest parse with js-yaml; status and approval values, blocked reasons, dependencies (none cancelled, none out of working order) and history order checked; estimate totals 61–95 h; no code changes. Command: `git commit` with subject `sprint(sprint-72-5vrcoa): record approved execution plan and backlog`.
+
+---
+
+## REQ-009 – BL-001 staging read-only baseline
+**Timestamp**: 2026-12-04T14:41:27Z – 2026-12-04T14:43:24Z
+**Context**: LLM progress within REQ-008, first approved backlog item. No staging writes. psql ran with `PGOPTIONS='-c default_transaction_read_only=on'` (verified `on`). NATS (`/jsz` monitoring endpoint, `nats consumer ls`), Loki (`query_range`) and `docker ps`/`printenv` of two non-secret settings were read-only. One ssh connection attempt failed transiently (`connect … port 22`) and succeeded on retry.
+
+**Staging baseline (2026-12-04 ~14:42Z)**. Counts and names only:
+
+| Check | Result |
+|-------|--------|
+| Storage layout | `platform_tool_registry`, `service_registry`, `routing_rules`, `bit_registry` and `api_tokens` are `id` + `data jsonb` tables (`api_tokens` also has a `permissions jsonb` column). Tool origin is `data.sourceMetadata.mcpServer.name`. No CHECK constraint on tool status |
+| `platform_tool_registry` | **259 rows**: 258 `mcp` + 1 `composition`, all `active`. **0 rows with origin `tool-orchestrator`**. Newest `importedAt` 2026-12-03T17:16:33.882Z (Sprint 71 deploy 3). Origins: 18 Bits (11–25 tools each), `Tavily Web Search` (2), composition `grockle` (no origin) |
+| `service_registry` | 22 records, all `active`, none with a `kind` field. 18 Bits (`internal.bit.started.v1`, `sse`); `tool-orchestrator` (`internal.mcp.registration.v1`); `tool-gateway` (`auto-registration`); **two manual non-Bit records**: `Tavily` (`stdio`, its tools carry origin `Tavily Web Search`) and `obs-mcp` (`sse`, 0 tool rows). None uses the `ext-` prefix |
+| `bit_registry` | 18 docs, all `active` |
+| llm-bot served tools | `llm_bot.tools_prepared` `totalTools: 293` (all with schema), latest 2026-12-03T17:33:16Z. `MCP_MAX_TOOLS_LIST` = 1000 |
+| Last successful llm-bot run | `llm_bot.processed` `status: OK` at **2026-12-03T17:35:37Z** (Twitch). No chat traffic since; not a failure signal on its own |
+| Containers | llm-bot and api-gateway up 21 h, healthy (Sprint 71 deploy 3) |
+| `routing_rules` | 11 rules. Lowest priority in use is **10** (`contextualization-reaction-bot`, stage `contextualization` only). Only two rules can match an event at stage `initial`: `progress-to-llm-bot` (95, `type == chat.progress.v1` only) and `initial-contextualization` (100, any initial event). Every other rule requires stage `contextualization`. **D19 priority 5 is below every rule; no adjustment needed** |
+| `api_tokens` | 4 tokens; **0 with non-empty `permissions`**, so no permission names in use. All 4 store the owner under `data.userId`, none under `uid`, which confirms REQ-004: the gateway's `data->>'uid'` lookup never matches. No staging token holds `event:inject` today |
+| api-gateway | Host port **3003**; `GET http://staging.bitbrat.lan:3003/health` → 200 from the workstation. `API_GATEWAY_ALLOW_ANONYMOUS_WS` = `true` |
+| JetStream | Stream `BITBRAT`, `max_age` 604800 s (7 days). 103 consumers, all with filter subjects. **None filters on `internal.tool.*` or uses a wildcard**, so the D18 v1 → v2 switch breaks no consumer |
+
+**Implications for later items**:
+- D9/BL-008: the manual `Tavily` and `obs-mcp` records have no `kind: 'external'`, so `remove` on them must fail with `NOT_EXTERNAL`. D4's `ext-` prefix keeps imports from colliding with them.
+- D15/BL-019: staging's dev MCP `message.send` (anonymous plain frames) keeps working after hardening. `event.send` on staging already lacks a token with `event:inject`, so hardening removes only the prefix-based escalation.
+- BL-017 S12: the cleanup target is 259 registry rows, 22 `service_registry` records and 293 llm-bot tools (plus whatever BL-013 adds in the meantime).
+
+**Worktree overlay and secure files** (local only): copied the main checkout's `env/staging/` (23 files) and `.secure.staging/.env` and `gcp-credentials.json` into the worktree with `cp -p`. All 26 files, including the existing `.secure.staging/.gitignore`, are identical by `cmp`; contents not read. `git status --ignored` lists them as ignored (`!!`), not tracked: `env/staging/` via `.git/info/exclude`, the secure files via `.secure.staging/.gitignore`.
+
+**Backlog**: BL-001 `todo → in-progress → done` (evidence: this entry). No code change; nothing to commit for BL-001 beyond the log and backlog (included in the next commit).
+
+---
+
+## REQ-010 – Implementation begins
+**Timestamp**: 2026-12-04T14:44:42Z
+**Human intent**: "Approved, begin implementation, and be sure to keep the backlog up to date as task status changes"
+
+**LLM interpretation**: The human confirms the BL-001 result and directs implementation of the approved plan (rev. 2, D1–D19, REQ-008 scope) in the declared working order (`meta.working_order`), starting with BL-002. As in Sprint 71, `backlog.yaml` is updated at every transition (start, block, done, material revision) per AGENTS.md §2.3.1, not only at closeout. WIP limit 1: one item `in-progress` at a time. Commits follow the planned commit units (plan §6). No staging writes until the BL-017 deploy plan is confirmed. No push until closeout (§2.8).
+
+## REQ-011 – BL-002 import contracts; BL-003 flag and settings
+**Timestamp**: 2026-12-04T14:44:51Z – 2026-12-04T14:52:16Z
+**Context**: LLM progress within REQ-010.
+
+**BL-002** (`todo → in-progress → done`):
+- `src/types/events.ts`, Sprint 72 section:
+  - three topic constants `INTERNAL_MCP_IMPORT_{REQUESTED,COMPLETED,FAILED}_V1`, three type constants `MCP_IMPORT_{REQUESTED,COMPLETED,FAILED}_TYPE`, and `MCP_IMPORT_RESULT_ANNOTATION_KIND` (`mcp.import.result`);
+  - payload types `McpImportRequestPayloadV1`, `McpImportCompletedPayloadV1`, `McpImportFailedPayloadV1`, `McpImportRequestedBy`, the fixed `MCP_IMPORT_ERROR_CODES` (14 codes) and event aliases `McpImport{Requested,Completed,Failed}Event` (InternalEventV2 intersections);
+  - `validateMcpImportRequestPayload` (returns a reason for INVALID_REQUEST messages), the payload guards, an exported `isInternalEventV2Envelope`, and three event guards.
+- **Contract precisions within D1** (no change to approved behavior):
+  - `transport` and `url` are optional in the type and required by the guard for `action: 'import'`. A removal needs only `serverName`.
+  - The request guard is a strict whitelist. It rejects the D1 forbidden fields (`command`, `args`, `env`, `headers`), plus `connectionConfig` (the TA shape), a client-declared `requestedBy` (D16: derived from the principal), top-level `autoUpdate`, `options.autoUpdate: true`, any key in `auth` other than `type`/`secretRef` (so a literal token can't be sent, D7), and any unknown field.
+  - Size caps: `serverName` ≤ 64, `url` ≤ 2048, lists ≤ 256 entries of ≤ 256 characters, `secretRef` ≤ 128, `client.version` ≤ 64.
+  - A failed event may carry an empty `serverName` when the request had none.
+- `documentation/schemas/mcp-import-event.v1.json`: the InternalEventV2 envelope with the three payload variants (`allOf`/`if`). A test keeps the schema's error-code enum equal to the TypeScript list.
+- `src/types/__tests__/mcp-import-events.test.ts`: 77 table-driven tests. Every accept and reject case is checked against both the guard and the JSON schema.
+- `architecture.yaml`:
+  - three `messaging.topics` entries: `requested` (producer event-router, consumer tool-orchestrator), and `completed`/`failed` (notifications, no consumer yet);
+  - a new tool-orchestrator `topics` block listing what it consumes (`mcp.registration`, `bit.started`/`stopped`/`heartbeat`, `mcp.import.requested`) and produces (tool v1 topics until BL-021, import outcomes).
+  - Side effect, reviewed: `tools/brat/src/context/parse-dependencies.ts:95` makes services with `topics.consumes` depend on event-router in compose files generated by `brat context create`. That is accurate for tool-orchestrator now. The staging deploy does not use this generator.
+- `documentation/reference/topic-catalog.md`: three Quick Reference rows and an "External MCP Import Topics" section (flag, the five-step gateway → event-router → tool-orchestrator → egress flow, payloads, error codes, no-secrets rule).
+
+**BL-003** (`todo → in-progress → done`):
+- Manifest flag `tool.external.import.enabled` (`ENABLE_EXTERNAL_MCP_IMPORT`, default false) and `FF_EXTERNAL_MCP_IMPORT`.
+- `tool-lifecycle-config.ts`:
+  - five `NumericSettingSpec`s with the D12 defaults. Only the probe interval accepts `0`. Minimums: 1000 ms for times, 1 for counts.
+  - `SPRINT_72_NUMERIC_SETTINGS`.
+  - `readAllowedHosts()`, which normalizes entries (lowercase, trailing dot removed, deduplicated) into `{pattern, host, wildcard, port?}`. Unset or empty means `[]`, i.e. deny all. Invalid entries are dropped with a warn: bare `*`, `*.tld`, URLs, paths, bad ports, unbracketed IPv6 and underscores. Always-denied targets are left to the BL-004 policy.
+- `env/local/global.yaml`: `ENABLE_EXTERNAL_MCP_IMPORT: false`, with the optional settings and defaults documented in comments (Sprint 71 style).
+- `src/common/__tests__/feature-flags-sprint72.test.ts`: 27 tests. They cover the flag, the manifest default, the local default, and a source guard: none of the 8 Sprint 72 env names (flag, allowlist, `API_GATEWAY_DEV_AUTO_GRANT`, five numeric settings) appears under any `architecture.yaml` `env:` list or in `computeRequiredKeysFromArchitecture` for any service. They also cover settings defaults and invalid values, and allowlist parsing.
+
+**Validation**: `tsc --noEmit` clean; `npm run build` OK; `brat config validate` OK; eslint clean on changed TS; `jest src/common/__tests__ src/types` 18 suites, 246 passed, 2 skipped (pre-existing).
+
+**Commit**: staged the BL-002/BL-003 files above plus `planning/sprint-72-5vrcoa/{backlog.yaml,request-log.md}` (BL-001 to BL-003 transitions, REQ-009 to REQ-011). Subject `sprint(sprint-72-5vrcoa): add MCP import contracts and the import flag and settings`.
