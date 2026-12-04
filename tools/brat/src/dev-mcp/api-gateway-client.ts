@@ -323,6 +323,14 @@ export class ApiGatewayClient extends EventEmitter {
 
     // Check if this is a response to a pending request
     const pending = this.pendingResponses.get(correlationId);
+    if (pending && event.type === 'chat.error') {
+      // Sprint 72 (BL-019, D15e): api-gateway echoes the frame id on errors (e.g. a denied
+      // event.inject.v2), so the request fails at once with the gateway's message.
+      clearTimeout(pending.timeout);
+      this.pendingResponses.delete(correlationId);
+      pending.reject(new Error(`api-gateway rejected the frame: ${event.payload?.message ?? 'unknown error'}`));
+      return;
+    }
     if (pending) {
       // Clear timeout
       clearTimeout(pending.timeout);

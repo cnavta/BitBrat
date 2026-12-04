@@ -424,3 +424,46 @@ Also still open from REQ-002: P1/P2 scope, the `internal.mcp.registration.v1` de
 **Validation**: `tsc --noEmit` clean; eslint clean on changed files; jest `src/common src/apps/tool-orchestrator-service src/apps/__tests__ src/services/llm-bot src/types tools/fixtures`: 135 suites passed (15 skipped), 1758 tests passed, 141 skipped (pre-existing skips).
 
 **Commit**: `sprint(sprint-72-5vrcoa): support external MCP servers in the client and registry adapter`.
+
+## REQ-016 – BL-019 api-gateway hardening
+**Timestamp**: 2026-12-04T15:17:23Z – 2026-12-04T15:22:55Z
+**Context**: LLM progress within REQ-010. BL-019 `todo → in-progress → done`.
+
+**Changes** (D15):
+- `src/types/events.ts`: `IngressPrincipal {uid, authenticated, permissions, injected}` and an optional `Ingress.principal` (additive).
+- `src/services/api-gateway/auth.ts`:
+  - `AuthService.authenticate(token)` returns `{uid, permissions}` with the token row's own `permissions` (cached together, the cache timer is `unref`'d). An unknown, expired or **ownerless** token is rejected. `validateToken` now delegates to it.
+  - `getUserPermissions` is **removed**, taking with it both the `data->>'uid'` lookup and the `brat-dev-mcp:`/`dev-tools:` prefix auto-grant.
+  - `devAutoGrantPermissions(connectionUserId)` returns only `event:inject`, only for those prefixes.
+- **Pre-existing bug fixed (found while hardening)**: the token stores read the owner from `uid || user_id`, but `brat seed` (`postgres-seed-writer.ts:292`) writes `userId`, which is what all four staging tokens have (BL-001). Those tokens therefore never validated: with anonymous WS on, they silently became `anonymous`; with it off, they got 401. The read now also accepts `userId`, in all three places.
+  - **Staging effect** (to confirm in the BL-017 deploy plan): connections with a seeded token become authenticated as their seeded owner, still with no permissions. Display ids and reply routing don't change, because `?userId=` still sets the connection id.
+- `src/services/api-gateway/principal.ts` (new): `resolveConnection()` separates the **principal** (token owner and the token's permissions; anonymous gets none) from the **connection id**.
+  - `?userId=brat-chat:*|brat-dev-mcp:*` sets only the connection id.
+  - With `API_GATEWAY_DEV_AUTO_GRANT`, the dev ids get `event:inject` added; never `mcp:import`.
+  - It returns null (→ 401) when there's no valid token and anonymous connections are off.
+  - Also: `framePrincipal` and `ANONYMOUS_PRINCIPAL`.
+- `src/apps/api-gateway.ts`:
+  - the upgrade uses `resolveConnection` and passes the principal to the connection; the log is `api_gateway.auth.connection_resolved`;
+  - `devAutoGrant` is read from `API_GATEWAY_DEV_AUTO_GRANT` with a default of false (not an `architecture.yaml` key; the BL-003 source guard re-run passes);
+  - error frames come from `buildErrorFrame()` (new `error-frame.ts`) and **echo `metadata.id`** when the frame parsed.
+- `src/services/api-gateway/ingress.ts`: `handleMessage(userId, data, principal)` (defaults to anonymous).
+  - Plain frames stamp `ingress.principal` with `injected: false`; anything in the client payload is ignored for authorization.
+  - `event.inject.v2` requires `event:inject` from the principal and `principal.authenticated` (instead of the `'anonymous'` string), waived only when `IngressManager` is constructed with `devAutoGrant`.
+  - The injected ingress always carries the gateway principal with `injected: true`; a client-supplied `ingress.principal` is dropped. The audit log includes the principal.
+- `env/local/api-gateway.yaml`: `API_GATEWAY_DEV_AUTO_GRANT: true` with a local-only note. The worktree's staging overlay doesn't set it (checked).
+- `tools/brat/src/dev-mcp/api-gateway-client.ts`: a correlated `chat.error` frame rejects the matching pending request with the gateway's message, instead of resolving it as a response.
+
+**Tests**:
+- `gateway-hardening.test.ts` (24):
+  - `authenticate`: seeded `userId`, the token's own permissions, `user_id`; unknown, ownerless, expired and empty tokens rejected; `getUserPermissions` gone; dev grant never yields `mcp:import`.
+  - The REQ-004 sequences: anonymous + `?userId=brat-dev-mcp:x` → no permissions; token + override → the token owner and the token's permissions; prefix rules; 401 without anonymous; dev grant only for dev ids.
+  - Ingress stamping: a payload principal is ignored; anonymous is the default; REQ-004 end to end (resolve → inject rejected, nothing published); an unauthenticated principal with `event:inject` is denied without the dev grant; token inject → `injected: true` with a client principal ignored; the dev grant allows inject locally.
+  - Error-frame echo.
+- `ingress-security.test.ts`: 18 calls ported from permission arrays to principals; unchanged expectations still pass.
+- `api-gateway-client.test.ts`: +1 for a correlated error-frame rejection.
+
+**Validation**: `tsc --noEmit` clean; eslint clean on changed files; jest `src/apps/__tests__ src/services/api-gateway tools/brat/src/dev-mcp` (excluding `agent-dev-e2e`, which provisions real contexts): 35 suites passed (13 skipped), 457 tests passed, 127 skipped. The BL-003 env-key guard passes 27/27.
+
+**Commit**: `sprint(sprint-72-5vrcoa): harden api-gateway permissions and stamp the principal`.
+
+**Test residue (cleaned)**: the dev-mcp run provisioned an agent-dev context entry. The likely sources are `agent-dev-context-manager.test.ts` and `environment-validation.test.ts`; `--testPathIgnorePatterns agent-dev-e2e` doesn't exclude them. It left three things: `.brat/ephemeral-contexts.yaml` modified, and the git-ignored `env/agent-dev-1796397706958-7168fbbd/` and `infrastructure/docker-compose/docker-compose.agent-dev-1796397706958-7168fbbd.yaml`. No containers were created (`docker ps -a` shows none). I restored the tracked file with `git checkout --` and removed the two ignored paths after inspecting them. Later dev-mcp runs exclude `agent-dev|environment-validation` (Sprint 70 FOLLOW-006 pattern).

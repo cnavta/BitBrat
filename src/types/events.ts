@@ -66,11 +66,29 @@ export interface Egress {
   };
 }
 
+/**
+ * Sprint 72 (D15): who sent an api-gateway event, stamped by the gateway on every event it publishes.
+ * Client input can never set it. Authorization decisions (e.g. mcp:import, D16) read this, never the
+ * connection's display id or the event's identity.
+ */
+export interface IngressPrincipal {
+  /** Token owner; 'anonymous' when the connection has no valid token. */
+  uid: string;
+  /** True only when a valid bearer token was presented. */
+  authenticated: boolean;
+  /** The token's api_tokens.permissions (plus event:inject from the local-only dev auto-grant). */
+  permissions: string[];
+  /** True when the event came from an event.inject.v2 frame (client-built identity). */
+  injected: boolean;
+}
+
 export interface Ingress {
   ingressAt: string; // ISO8601
   source: string;    // e.g., "ingress.twitch", "api-gateway"
   connector: ConnectorType;
   channel?: string;  // #channel or room ID
+  /** Sprint 72 (D15): set by api-gateway only. */
+  principal?: IngressPrincipal;
 }
 
 export interface Identity {

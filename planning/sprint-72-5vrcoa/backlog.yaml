@@ -781,7 +781,7 @@ items:
   - id: BL-019
     title: api-gateway hardening (token-derived permissions, display-only userId override, gateway-stamped principal, correlated error frames)
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "4-6"
@@ -796,8 +796,13 @@ items:
       - Error frames echo the inbound frame's metadata.id when the frame parsed, and ApiGatewayClient rejects the matching pending request with the gateway's message
       - API_GATEWAY_DEV_AUTO_GRANT (default false; read with a default, not listed in architecture.yaml env) restores brat-dev-mcp:/dev-tools: -> event:inject only and never grants mcp:import; env/local/api-gateway.yaml sets it true; staging leaves it unset
       - Regression tests reproduce the REQ-004 escalation sequences (anonymous + ?userId=brat-dev-mcp:x; valid token + override) and show no event:inject; existing api-gateway and dev MCP messaging tests updated where they relied on the prefix grant; brat chat and anonymous chat behavior unchanged
-    evidence: []
-    updated_at: 2026-12-04T14:35:39Z
+    evidence:
+      - src/services/api-gateway/{auth,principal,error-frame,ingress}.ts; src/apps/api-gateway.ts; src/types/events.ts (IngressPrincipal)
+      - env/local/api-gateway.yaml (API_GATEWAY_DEV_AUTO_GRANT true)
+      - tools/brat/src/dev-mcp/api-gateway-client.ts (correlated error frame rejects)
+      - tests - gateway-hardening (24), ingress-security (ported to principals), api-gateway-client (+1)
+      - request-log.md REQ-016
+    updated_at: 2026-12-04T15:22:54Z
     history:
       - at: 2026-12-03T23:44:59Z
         from: null
@@ -809,6 +814,16 @@ items:
         to: todo
         reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
         turn_id: REQ-008
+      - at: 2026-12-04T15:17:23Z
+        from: todo
+        to: in-progress
+        reason: Started (working order after BL-006)
+        turn_id: REQ-010
+      - at: 2026-12-04T15:22:54Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified (24 hardening tests incl. REQ-004 sequences; existing gateway and dev MCP tests updated and passing)
+        turn_id: REQ-010
 
   - id: BL-020
     title: Import routing rule in event-router (seeded; staging single-row upsert procedure)
