@@ -57,7 +57,11 @@ describe('re-import and removal (BL-008)', () => {
       { name: 'add', status: 'removed', reason: 'excluded by the new toolFilter or no longer valid' },
       { name: 'tool_1', status: 'removed', reason: 'excluded by the new toolFilter or no longer valid' },
     ]));
-    expect(reply.payload?.summary).toMatchObject({ registered: 0, updated: 1, removed: 2 });
+    expect(reply.payload?.summary).toEqual({ registered: 0, updated: 1, skipped: 1, removed: 2 });
+    // One entry per tool (a removed tool is not also listed as FILTERED; staging E2E S10)
+    const names = reply.payload!.tools.map((t: { name: string }) => t.name);
+    expect([...names].sort()).toEqual(['add', 'echo', 'fail', 'tool_1']);
+    expect(reply.payload?.tools).toContainEqual({ name: 'fail', status: 'skipped', reason: 'FILTERED: not in toolFilter' });
 
     // tool.removed.v2 via the registry observer (trigger import, the re-import's correlationId)
     expect(h.toolEvents.publishRemoved).toHaveBeenCalledTimes(2);

@@ -2,7 +2,7 @@
 
 **Sprint**: sprint-72-5vrcoa (Extensibility: External MCP Server Import)
 **Branch**: `feature/sprint-72-5vrcoa-sprint-72-extensibility-extern` (base `48028894`, Release 0.53.0)
-**Status**: implementation and local validation complete; staging end-to-end (BL-017) pending human confirmation of the deploy plan.
+**Status**: implementation and local validation complete; staging end-to-end (BL-017) passed (S1–S13, five defects found and fixed); closeout (BL-018) pending.
 
 ## Local validation (BL-016)
 
@@ -45,4 +45,39 @@ The first run (REQ-025) failed only its residue check: `tools/brat/src/dev-mcp/t
 
 ## Staging end-to-end (BL-017)
 
-Pending: the deploy plan is presented to the human first (AGENTS.md; Sprint 71 LEARN-006). Scenarios S1–S13 and results will be recorded here.
+Plan confirmed by the human (REQ-026). Deploys: REQ-027 (four attempts, a ~38-minute outage) and REQ-029 (the S1 fixes, `139b4ff6`, deployed with the same approved `--all` command, 17:33–17:38Z, services stopped for about 1–4 minutes each; the single-service path failed before touching staging because of a pre-existing brat bug). Staging ran `139b4ff6` for S2–S12; the S3 and S10 fixes are covered by unit tests only. Client: the compiled branch code in a throwaway container on `bitbrat-staging-network` (`staging-e2e.js`, REQ-028), because the workstation's `node` cannot reach LAN hosts. Every database check was read-only, except the temporary permission change on the E2E token (S5).
+
+| # | Scenario | Result | Evidence |
+|---|----------|--------|----------|
+| S1 | `brat tool import ext-fixture --filter echo,add,fail --secret-ref EXTERNAL_MCP_FIXTURE_TOKEN` | **PASS** (found 3 defects, fixed in `139b4ff6`) | completed: 3 registered, 1 skipped (`tool_1` filtered); rows `mcp:ext-fixture/{echo,add,fail}` active, namespaces `["external"]`; record kind `external`, env holds the `${EXTERNAL_MCP_FIXTURE_TOKEN}` reference only; `tool.registered.v2` +3, `mcp.import.{requested,completed}.v1` 1 each; v1 tool subjects unchanged; correlationId `76475829-…` |
+| S2 | Execute `mcp:ext-fixture/echo` and `/add` through tool-orchestrator `POST /v1/tools/:tool` | **PASS** | 200 `sprint72-s2` (184 ms) and `42` (131 ms); fixture `tools_call` with argKeys `[text]` and `[a,b]` (remote names, no `_meta`); `tool_execution_metrics` rows origin `ext-fixture`, outcome success, toolStatus active |
+| S3 | Dev MCP `mcp.import` handler, staging, `ext-fixture-2`, toolFilter `echo` | **PASS** | gateway URL from `resolveGatewayUrl('staging')` (ContextResolver) = `ws://staging.bitbrat.lan:3021/ws/v1` (= api-gateway's host port); 1 registered (`external.ext-fixture-2.echo`), 3 skipped `FILTERED`; requestedBy `dev-mcp-tool`, principal `sprint72-e2e`; correlationId `3c7c6993-…`. Found: the tool's stderr logger printed `[object Object]` (fixed) |
+| S4 | Policy rejections (server-side; client validation bypassed) | **PASS** | stdio → `UNSUPPORTED_TRANSPORT`; `https://example.com/mcp` → `URL_NOT_ALLOWED` (not in the allowlist); `http://llm-bot:3000/mcp` → `URL_NOT_ALLOWED` (platform service); name `llm-bot` → `NAME_CONFLICT` (existing non-external record, checked before the name pattern); literal `env` → `INVALID_REQUEST`; no `ext-s*` record or row written |
+| S5 | Authorization | **PASS** | anonymous import → `FORBIDDEN` (not authenticated, principal `anonymous`); token with permissions `[]` → `FORBIDDEN` (lacks `mcp:import`); the same token's `event.inject.v2` → rejected by api-gateway (needs `event:inject`); nothing written. The gateway's 5-minute token cache (documented) delayed the permission change: a first attempt inside the window still carried `mcp:import` and failed at the fixture's own auth (`CONNECTION_FAILED … Unauthorized`, no secretRef given) |
+| S6 | Anonymous `?userId=brat-dev-mcp:x` → `event.inject.v2`; chat still works | **PASS** | correlated rejection `Permission denied: event.inject.v2 requires "event:inject"`; `@BitBrat` round trip: llm-bot reply in 5.6 s |
+| S7 | Allowlisted host, unresponsive (fixture paused) | **PASS** | `TIMEOUT` after 30 s (`MCP_IMPORT_TIMEOUT_MS`); one connect attempt; no `ext-s7-dead` record; no reconnect loop |
+| S8 | Restart tool-orchestrator (the REQ-029 `--all` deploy restarted every Bit) | **PASS** | ext-fixture reconnected at boot with the stored filter (listed 4, selected 3); 0 tool events and 0 restarts for ext-fixture (the S1 defects stay fixed); 262 tools, 0 attributed to tool-orchestrator, no new rows; v1 tool subjects unchanged although every Bit restarted |
+| S9 | Fixture stopped, execute, started | **PASS** | stopped 17:45:07Z; probe failures 1/2/3 at 17:45:21, 17:46:21, 17:47:21Z (one reconnect per round, no loop); at the third all 4 fixture rows `degraded (external.unreachable)` with 4 `tool.updated.v2` (trigger `external.unreachable`); execution logged `tool_gateway.execute.degraded` and failed (`MCP client not found`) while the server was down; all 259 Bit tools stayed active; started 17:47:42Z → next round (17:48:21Z) `reachable_again` + `recovered`, rows active, markers cleared, 4 `tool.updated.v2` (trigger `external.recovered`), echo 200 again; llm-bot refreshed on each batch |
+| S10 | Narrower re-import; remove `ext-fixture-2`; remove `llm-bot` | **PASS** (found 1 defect, fixed after the run) | re-import `--filter echo,add`: echo/add `UNCHANGED` (the S1 key-order fix on real JSONB), `fail` removed; `remove ext-fixture-2`: row deleted, record `inactive` with `removedAt`; `remove llm-bot` → `NOT_EXTERNAL`; `tool.removed.v2` 2 (trigger import); llm-bot refresh total 290, removed 2. Found: `fail` was listed twice (`removed` and `skipped FILTERED`), so `skipped` read 4 instead of 3; fixed in the handler (one entry per tool), test tightened (failed before the fix); not redeployed |
+| S11 | Chat that needs the fixture's `echo` | **PASS** | llm-bot refreshed on the S3 import (`tool_refresh.completed` total 292, added 1, correlationId of the import); tools offered as `mcp_external_ext-fixture_{echo,add,fail}`; the model called `mcp_external_ext-fixture_echo` (74 ms), tool-orchestrator ran `mcp:ext-fixture/echo`, the fixture logged the call, the reply quoted `sprint72-chat-echo`; token use (`prompt_logs`, total tokens): the same plain-hello prompt cost 17,108 with the 4 imported tools (296 tools offered) and 17,117 after cleanup without them (292 offered), so the fixture's tools cost nothing measurable beyond response variance; the echo chat cost 17,220 (2 steps, 1 tool call) |
+| S12 | Cleanup | **PASS** | `ext-fixture` removed through the product path (2 rows deleted); the two inactive tombstone records deleted (scoped to kind external, status inactive); test token revoked; fixture container and the host runner files (incl. the 0600 token env file) removed; local token files deleted. Staging = baseline: 259 tools (0 tool-orchestrator, 0 external, all active), 22 records, 4 tokens (none with permissions), 18 active Bits, 26 containers up; rules 12 = 11 + `mcp-import-request` (kept, REQ-026). Worktree overlay: `ENABLE_EXTERNAL_MCP_IMPORT: true`, `EXTERNAL_MCP_ALLOWED_HOSTS: ""`, fixture token removed. The running tool-orchestrator keeps the test allowlist until the next deploy (overlays are resolved at deploy time); nothing it allows exists any more |
+| S13 | Flag off; `EXPIRED` | Covered by unit tests (`validate_deliverable.sh`); the flag stays on in staging (REQ-026) | |
+
+### Defects found by the staging E2E
+
+| # | Found in | Defect | Fix |
+|---|----------|--------|-----|
+| 1 | S1 (setup) | `brat tool import` crashed on an unhandled `ApiGatewayClient` `'error'` event when the gateway was unreachable | error listener; `rejected` with the gateway URL; `--gateway-url` flag (`139b4ff6`) |
+| 2 | S1 | External row refresh compared schemas with order-sensitive JSON; PostgreSQL JSONB reorders keys, so every reconnect published spurious `tool.updated.v2` and overwrote the import provenance | key-order-insensitive comparison (`139b4ff6`); verified live in S8 and S10 |
+| 3 | S1 | The import's live connect lacked the record's `status`, so the registry watcher restarted the new connection | `status: 'active'` on the live connect (`139b4ff6`); verified live in S10 (one restart for a changed filter, none from the watcher) |
+| 4 | S3 | dev MCP `mcp.import` stderr logger printed `[object Object]` | JSON formatting of object arguments; test |
+| 5 | S10 | Re-import outcome listed a removed tool twice (`removed` and `skipped FILTERED`) | one entry per tool; test tightened |
+
+### Follow-ups (not Sprint 72 code)
+
+- `brat bit deploy <service> --context staging` fails for remote contexts: the minimal compose file is written locally and its local path is handed to the remote compose (`docker-compose-strategy.ts:402-475`); the bulk path transfers the file and uses the remote path.
+- Most services exit 137 on `docker stop` (no shutdown within the 10 s grace), so a full staging redeploy stops containers one by one for 4–5 minutes.
+- tool-orchestrator reconnects `obs-mcp` and `tool-gateway` about every 15 s (15–16 connects in 4 minutes).
+- `ToolRegistry` and the health updater call the logger pino-style (`logger.debug(obj, msg)`), so their entries are serialized as character maps (`{"0":"t","1":"o",…}`).
+- Context discovery for staging falls back to port 3004 when SSH fails; `staging-e2e.js` retries, `brat` does not.
+- The workstation's `node` cannot reach LAN hosts (`EHOSTUNREACH`; probably macOS Local Network privacy); `curl` and `ssh` can.

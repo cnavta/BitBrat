@@ -10,6 +10,12 @@
  *        [--token-file f | --anonymous] [--user-id brat-dev-mcp:x] [--timeout 60000]
  *   node planning/sprint-72-5vrcoa/staging-e2e.js inject --token-file f | --anonymous [--user-id brat-dev-mcp:x]
  *   node planning/sprint-72-5vrcoa/staging-e2e.js chat --text '@BitBrat ...' [--timeout 120000]
+ *   node planning/sprint-72-5vrcoa/staging-e2e.js raw --payload '<McpImportRequestPayloadV1 JSON>'   (no client-side
+ *        validation, to test tool-orchestrator's own checks) [--token-file f | --anonymous]
+ *   node planning/sprint-72-5vrcoa/staging-e2e.js devmcp --server s --url u [--filter a,b] [--secret-ref X] [--remove]
+ *        (the dev MCP mcp.import handler; --gateway-url is handed to its resolver hook; token from BITBRAT_API_TOKEN)
+ *   node planning/sprint-72-5vrcoa/staging-e2e.js exec --tool mcp:ext-fixture/echo --args '{"text":"hi"}'
+ *        [--orchestrator-url http://tool-orchestrator:3000] [--model reflex] [--roles r]
  * Common: [--context staging] [--gateway-url ws://host:port/ws/v1]
  */
 'use strict';
@@ -96,6 +102,53 @@ function token() {
     return;
   }
 
+  if (command === 'raw') {
+    const result = await helper.sendMcpImportRequest({
+      gatewayUrl: url, authToken: token(), payload: JSON.parse(arg('--payload')), createClient,
+      timeoutMs: Number(arg('--timeout', '60000')),
+    });
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+
+  if (command === 'devmcp') {
+    const messaging = dist('dev-mcp/tools/messaging');
+    const { mcpImportTool } = dist('dev-mcp/tools/mcp-import');
+    // Only the address lookup is replaced (the container cannot run ContextResolver's SSH discovery);
+    // the URL itself comes from ContextResolver on the workstation (see the request log).
+    messaging.setGatewayUrlResolver(async () => url);
+    const result = await mcpImportTool.handler({
+      context: arg('--context', 'staging'),
+      action: has('--remove') ? 'remove' : 'import',
+      serverName: arg('--server'),
+      url: arg('--url'),
+      toolFilter: helper.splitList(arg('--filter')),
+      secretRef: arg('--secret-ref'),
+      timeoutMs: Number(arg('--timeout', '60000')),
+    }, undefined);
+    console.log(JSON.stringify({ isError: !!result.isError, text: result.content.map((c) => c.text) }, null, 2));
+    return;
+  }
+
+  if (command === 'exec') {
+    const tool = arg('--tool');
+    const base = arg('--orchestrator-url', 'http://tool-orchestrator:3000');
+    const started = Date.now();
+    const res = await fetch(`${base}/v1/tools/${encodeURIComponent(tool)}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer s72-e2e', // the endpoint checks the scheme only
+        'x-model-id': arg('--model', 'reflex'),
+        'x-user-id': 'sprint72-e2e',
+        ...(arg('--roles') && { 'x-roles': arg('--roles') }),
+      },
+      body: JSON.stringify({ arguments: JSON.parse(arg('--args', '{}')) }),
+    });
+    console.log(JSON.stringify({ tool, httpStatus: res.status, ms: Date.now() - started, body: await res.json().catch(() => null) }, null, 2));
+    return;
+  }
+
   if (command === 'chat') {
     const text = arg('--text', '');
     if (!text.includes('@BitBrat')) { console.error('--text must mention @BitBrat'); process.exit(2); }
@@ -117,6 +170,6 @@ function token() {
     return;
   }
 
-  console.error('command must be import, inject or chat');
+  console.error('command must be import, raw, devmcp, exec, inject or chat');
   process.exit(2);
 })().catch((err) => { console.error(err.message); process.exit(1); });

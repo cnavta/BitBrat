@@ -375,7 +375,10 @@ export class McpImportHandler {
       this.deps.logger.warn('mcp_import.live_connect_failed', { ...base, error: err instanceof Error ? err.message : String(err) });
     }
 
-    const tools = [...results, ...selection.value.skipped];
+    // One entry per tool: a row removed by this re-import is also in the selection's skipped list
+    // (FILTERED, invalid); the removal is the outcome (found in the Sprint 72 staging E2E, S10).
+    const reported = new Set(results.map((r) => r.name));
+    const tools = [...results, ...selection.value.skipped.filter((s) => !reported.has(s.name))];
     return {
       action: 'import',
       serverName: plan.serverName,

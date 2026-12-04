@@ -1,7 +1,7 @@
 /**
  * Dev MCP `mcp.import` tool and context gateway URL resolution (Sprint 72, BL-012).
  */
-import { mcpImportTool, setMcpImportClientFactory, MCP_IMPORT_CONNECTION_ID } from '../../tools/mcp-import';
+import { mcpImportTool, setMcpImportClientFactory, MCP_IMPORT_CONNECTION_ID, formatLogLine } from '../../tools/mcp-import';
 import { resolveGatewayUrl, setGatewayUrlResolver } from '../../tools/messaging';
 
 const completed = {
@@ -112,5 +112,13 @@ describe('mcp.import tool (BL-012)', () => {
     const result = await mcpImportTool.handler({ serverName: 'ext-fixture', url: 'https://a/mcp', timeoutMs: 50 }, { name: 'staging' } as any);
     expect(result.isError).toBe(true);
     expect((result.content[0] as any).text).toMatch(/timeout .*mcp-import-request/);
+  });
+});
+
+describe('dev MCP mcp.import stderr log lines', () => {
+  it('prints pino-style object arguments as JSON, not [object Object] (staging E2E finding)', () => {
+    expect(formatLogLine([{ type: 'connection.established' }, 'Received message without correlationId']))
+      .toBe('[mcp.import] {"type":"connection.established"} Received message without correlationId\n');
+    expect(formatLogLine([new Error('boom')])).toBe('[mcp.import] boom\n');
   });
 });

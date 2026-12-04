@@ -801,3 +801,49 @@ Results are recorded in the new `verification-report.md`; it gets re-run at the 
 **Defect 3 (BL-007)**: 4.5 s after the import, the registry watcher saw the new record and restarted the connection the handler had just opened (`mcp.client_manager.restarting`). Cause: the handler's live connect config lacked the record's `status: 'active'`, so the connection signatures differed. Fix: the live connect carries `status: 'active'`. A test replays the stored record as the watcher does and asserts the same client and no restart (it failed before the fix).
 
 **Next**: redeploy only tool-orchestrator from the branch (within REQ-026: this branch deployed for the E2E; S6 restarts tool-orchestrator anyway) so S2–S13 run on the fixed code, under a stall watchdog (REQ-027 lesson). The three S1 rows keep their current provenance; S3 (re-import) rewrites it.
+
+## REQ-029 – BL-017 redeploy of the S1 fixes, S2–S13, cleanup
+**Timestamp**: 2026-12-04T17:31:00Z – 2026-12-04T17:55:00Z
+**Context**: LLM progress within REQ-026 (approved plan, steps 3, 7 and 8).
+
+**Redeploy** (to run S2–S13 on the fixed code, `139b4ff6`):
+- `brat bit deploy tool-orchestrator --loki --context staging` failed before touching staging: for remote contexts the single-service path hands its local temp compose path to the remote compose. This is a pre-existing brat bug, recorded as a follow-up.
+- I then re-ran the approved `bit deploy --all --loki --context staging` (same branch, same purpose; non-multiplexed SSH; a watchdog alerting after 120 s without output). Result: 19 succeeded, 0 failed. Containers were stopped one by one from 17:34:50Z (most hit the 10 s grace, exit 137) and were all up by 17:38:25Z. api-gateway `/health` 200.
+
+**Results**: S1–S13 pass; see `verification-report.md` (BL-017 table) for each scenario's evidence. Summary:
+- S2 execution with arguments (metrics origin `ext-fixture`);
+- S3 dev MCP `mcp.import` through the ContextResolver URL;
+- S4 five server-side rejections;
+- S5 anonymous / no-permission / inject, all denied;
+- S6 inject denial plus chat;
+- S7 `TIMEOUT` in 30 s;
+- S8 restart: reconnect, with no spurious events;
+- S9 degrade at the third probe failure and recovery on the next probe;
+- S10 narrower re-import, removals and `NOT_EXTERNAL`;
+- S11 the model called the fixture's `echo`;
+- S12 cleanup to baseline;
+- S13 unit tests.
+
+**Staging writes in this turn**, all within the plan:
+- the redeploy;
+- the E2E token's permissions set to `[]` for S5 and restored;
+- `docker pause`/`unpause`/`stop`/`start` of the fixture;
+- S12 cleanup:
+  - product-path removals;
+  - the two inactive `ext-fixture*` tombstone records deleted (scoped to kind external, status inactive);
+  - the token row deleted;
+  - the fixture container removed;
+  - the host runner files removed.
+- For the token before/after check, a temporary runner (no token) was recreated and removed again.
+
+**Defects found and fixed after `139b4ff6`** (unit tests; not redeployed, as the reply-format and logging fixes don't justify another full restart):
+- S3 (BL-012): the dev MCP `mcp.import` stderr logger printed `[object Object]` for the pino-style calls of `ApiGatewayClient`. It now prints JSON.
+- S10 (BL-008): the re-import outcome listed a removed tool twice (`removed` and `skipped FILTERED`), so `summary.skipped` was 1 too high. Now one entry per tool; the narrower re-import test asserts it and failed before the fix.
+
+**Note on S4**: the five rejection requests were sent twice. The first run's output was lost because the host-side parse step needed `node`, which the staging host doesn't have. This explains bus counts of 19 requested and 15 failed.
+
+**End state** (REQ-026):
+- the rule `mcp-import-request` is kept;
+- the worktree overlay `env/staging/tool-orchestrator.yaml` has `ENABLE_EXTERNAL_MCP_IMPORT: true` and `EXTERNAL_MCP_ALLOWED_HOSTS: ""`, and the fixture token is removed;
+- the running tool-orchestrator keeps the test allowlist until the next deploy (overlays are resolved at deploy time), and nothing it allows exists any more;
+- local token files are deleted.

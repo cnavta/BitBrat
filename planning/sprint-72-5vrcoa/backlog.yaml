@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-72-5vrcoa-backlog
-  updated_at: 2026-12-04T17:30:48Z
+  updated_at: 2026-12-04T17:53:16Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -421,7 +421,7 @@ items:
       - modules/registry/{interfaces,tool-registry}.ts (removal trigger import + correlationId)
       - modules/import/__tests__/mcp-import-refresh-remove.test.ts (9)
       - request-log.md REQ-019
-    updated_at: 2026-12-04T15:39:07Z
+    updated_at: 2026-12-04T17:53:16Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -453,6 +453,11 @@ items:
         to: done
         reason: All acceptance criteria verified (9 refresh/removal tests with Bit-row equality after each; tool-orchestrator suites 676 passed)
         turn_id: REQ-010
+      - at: 2026-12-04T17:53:16Z
+        from: done
+        to: done
+        reason: Defect fix found by the staging E2E (S10) - the re-import outcome lists each tool once (a removed tool is no longer also reported as skipped FILTERED)
+        turn_id: REQ-029
 
   - id: BL-009
     title: External server liveness probe (degraded on unreachable, exact recovery)
@@ -613,7 +618,7 @@ items:
       - tools/brat/src/dev-mcp/tools/messaging.ts (resolveGatewayUrl through ContextResolver)
       - tools/brat/src/dev-mcp/__tests__/tools/mcp-import.test.ts (9); request-handler.test.ts (+1 tool list)
       - request-log.md REQ-022
-    updated_at: 2026-12-04T15:49:24Z
+    updated_at: 2026-12-04T17:53:16Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -645,6 +650,11 @@ items:
         to: done
         reason: All acceptance criteria verified (mcp.import 6 + URL resolution 3 + tool list; dev MCP and business suites 616 passed)
         turn_id: REQ-010
+      - at: 2026-12-04T17:53:16Z
+        from: done
+        to: done
+        reason: Defect fix found by the staging E2E (S3) - the mcp.import stderr logger prints object arguments as JSON instead of [object Object]
+        turn_id: REQ-029
 
   - id: BL-013
     title: llm-bot refreshes its tool list on tool lifecycle events v2 (no restart needed for imports)
@@ -848,7 +858,7 @@ items:
   - id: BL-017
     title: Staging end-to-end validation (S1-S13)
     priority: P0
-    status: in-progress
+    status: done
     approval: approved
     owner: partnership
     estimate_hours: "7-11"
@@ -862,8 +872,12 @@ items:
       - Chat round trip gets a reply, and a prompt needing an imported tool's argument reaches the fixture (S11), with llm-bot token usage before and after the import recorded
       - Cleanup verified - all ext-* servers removed, fixture container removed, E2E token revoked, registry tool count equal to the BL-001 baseline; routing rule and flags left as the human directs
       - Results recorded in verification-report.md
-    evidence: []
-    updated_at: 2026-12-04T16:07:56Z
+    evidence:
+      - planning/sprint-72-5vrcoa/verification-report.md (Staging end-to-end (BL-017))
+      - planning/sprint-72-5vrcoa/request-log.md REQ-026..REQ-029
+      - planning/sprint-72-5vrcoa/staging-e2e.js
+      - commit 139b4ff6 (S1 defect fixes)
+    updated_at: 2026-12-04T17:53:16Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -890,6 +904,11 @@ items:
         to: in-progress
         reason: Started - staging deploy plan prepared; awaiting human confirmation before any staging change
         turn_id: REQ-010
+      - at: 2026-12-04T17:53:16Z
+        from: in-progress
+        to: done
+        reason: Complete - S1-S12 pass on staging with evidence, S13 by unit tests; five defects found and fixed; cleanup back to the baseline; rule and flag kept with an empty allowlist (REQ-026)
+        turn_id: REQ-029
 
   - id: BL-018
     title: Closeout artifacts and completion handoff

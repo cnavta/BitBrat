@@ -25,11 +25,25 @@ import {
 /** Connection id for import requests (display/routing only, D15). */
 export const MCP_IMPORT_CONNECTION_ID = 'brat-dev-mcp:mcp-import';
 
+/** One stderr line from logger arguments; ApiGatewayClient logs pino-style (object, message). */
+export function formatLogLine(args: unknown[]): string {
+  const parts = args.map((a) => {
+    if (typeof a === 'string') return a;
+    if (a instanceof Error) return a.message;
+    try {
+      return JSON.stringify(a);
+    } catch {
+      return String(a);
+    }
+  });
+  return `[mcp.import] ${parts.join(' ')}\n`;
+}
+
 const stderrLogger: any = {
   debug: () => undefined,
   info: () => undefined,
-  warn: (...a: unknown[]) => process.stderr.write(`[mcp.import] ${a.map(String).join(' ')}\n`),
-  error: (...a: unknown[]) => process.stderr.write(`[mcp.import] ${a.map(String).join(' ')}\n`),
+  warn: (...a: unknown[]) => process.stderr.write(formatLogLine(a)),
+  error: (...a: unknown[]) => process.stderr.write(formatLogLine(a)),
 };
 
 type ClientFactory = (options: ImportClientOptions) => ImportGatewayClient;
