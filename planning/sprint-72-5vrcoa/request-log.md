@@ -679,3 +679,35 @@ Also still open from REQ-002: P1/P2 scope, the `internal.mcp.registration.v1` de
 - That failure is environmental and unrelated to Sprint 72 (no agent-dev code changed); agent-dev has been unreliable since Sprint 70. The test cleaned up after itself: no `.brat/ephemeral-contexts.yaml` change, no `env/agent-dev-*`, no compose file, no container. Later regression runs exclude `agent-dev`.
 
 **Commit**: `sprint(sprint-72-5vrcoa): refresh llm-bot's tool list on tool lifecycle events v2`.
+
+## REQ-024 – BL-014 documentation; BL-015 migration guide
+**Timestamp**: 2026-12-04T15:54:48Z – 2026-12-04T16:01:50Z
+**Context**: LLM progress within REQ-010. BL-014 and BL-015 `todo → in-progress → done` (planned commit unit BL-014+BL-015).
+
+**BL-014 changes**:
+- **`documentation/guides/external-mcp-import.md`** (new): what, how and why in the first paragraph; the flow diagram and per-step failures; enabling (flag, allowlist, settings, single-row routing-rule upsert via `mcpImportRuleUpsertSql()`, never a full seed); granting `mcp:import` by SQL (insert, add and revoke; the SHA-256 id; the 5-minute cache); importing via brat and dev MCP; names and exposed names; filters, roles and credentials by reference (no `_meta` to third parties); re-import and removal; liveness and statuses; every error code with a remedy; building a compatible server (Streamable HTTP, no redirects, name and schema rules, 16 KB, descriptions, the fixture as reference); rollback SQL; known limitations (no stdio, bus unauthenticated, the llm-bot refresh needs tool events, no auto-update).
+- **`documentation/services/api-gateway.md`** (new): the D15 permission model (principal vs connection id, token-only permissions, owner keys, cache, client can't set the principal), frame types, error-frame ids, the `event:inject`/`mcp:import` table, and the local-only `API_GATEWAY_DEV_AUTO_GRANT`, including how to get `event:inject` for dev MCP `event.send` on staging.
+- **`dev-mcp-messaging.md`**: the auto-grant statements are replaced (`event.send` security, "Where Permissions Come From", permission-error remedies, anonymous users, security model, audit log with principal).
+- **`mcp-dev-tools-reference.md`**: "Read-only" replaced by an accurate "What Can Change State"; a new "Messaging and External MCP Import" section (per-context URL resolution and the staging fix, the `event.send` token requirement, `mcp.import` parameters, token, returns, examples); tool summary rows.
+- **`tool-orchestrator.md`**: TOC; tool lifecycle events now v2 with import, external and field-change rows; a Sprint 71 limitation note about the llm-bot refresh; a new "External MCP Import (Sprint 72)" section (components, execution, restart, log keys); related docs.
+- **`documentation/tools/brat.md`**: a `brat tool import` section.
+- **`CLAUDE.md`**: dev MCP section mentions `mcp.import` and staging URL resolution, with an example and links; the security note now matches D15.
+- `topic-catalog.md` was already updated in BL-021.
+- **`planning/sprint-72-5vrcoa/README.md`** (new): deliverables, flags and settings, D1–D19, refinements recorded during implementation, testing, deployment effects, rollback.
+- **`planning/sprint-72-5vrcoa/check-doc-links.js`**: a copy of Sprint 71's checker with Sprint 72 wording.
+- **Editing incident (fixed before commit)**: a `String.replace` replacement containing `$` followed by a backtick (from the `…{0,40}$` regex inside backticks) inserted a second copy of `brat.md`'s head. I restored the file and redid the edit with a function replacer. I then audited every file changed this sprint (`git diff --numstat 48028894`, plus section-count checks on the catalog and `architecture.yaml`); nothing else was affected.
+
+**BL-015**: **`documentation/guides/tool-lifecycle-migration.md`** (new) covers:
+- enabling `ENABLE_BIT_LIFECYCLE_EVENTS`, `ENABLE_LIFECYCLE_TOOL_DISCOVERY` and heartbeat settings;
+- `start()`/`close()` override rules (Sprint 70 LEARN-001, the `publishLifecycleStarted()` pattern, the existing source guard);
+- local and staging test checks, with log keys checked against the code;
+- the Sprint 71 flags;
+- consuming tool events v2 (a v1 → v2 field map, new triggers, dedupe on `eventId`, the ack pattern, the reference consumer);
+- moving off `internal.mcp.registration.v1`;
+- the **deprecation timeline exactly as decided in REQ-008**: IP Phase 3 conditions, removal no earlier than 90 days after Sprint 72 merges, no date invented.
+- It's linked from the tool-orchestrator guide, the import guide and the sprint README.
+- Backlog note: BL-015 was marked `in-progress` at 15:58:49Z while BL-014 was still open, so WIP 1 was exceeded for about 1.5 min with only fact-gathering done. A later no-op entry from a failed revert (a YAML-unsafe reason; the helper now quotes such reasons) was removed, and the history entry says this.
+
+**Validation**: `check-doc-links.js` over the 10 changed or new docs: **104 links checked, 0 broken**. Ten links in older sections were already broken at `48028894` (verified with `git show`) and are allowed: `dev-mcp-messaging.md` ×4, `tool-orchestrator.md` ×4, `topic-catalog.md` ×1, `CLAUDE.md` ×1. No forward allowances after BL-015.
+
+**Commit**: `sprint(sprint-72-5vrcoa): document external MCP import, gateway permissions and the migration path`.

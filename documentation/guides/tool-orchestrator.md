@@ -13,13 +13,14 @@
 2. [Architecture](#architecture)
 3. [Tool Discovery & Bit Lifecycle](#tool-discovery--bit-lifecycle) (Sprint 70)
 4. [Tool Reliability: Heartbeats, Degradation, Status Enforcement, Events, Metrics](#tool-reliability-heartbeats-degradation-status-enforcement-events-metrics) (Sprint 71)
-5. [Execution Types](#execution-types)
-6. [Retry Logic](#retry-logic)
-7. [Graceful Degradation](#graceful-degradation)
-8. [RBAC Validation](#rbac-validation)
-9. [Performance](#performance)
-10. [API Reference](#api-reference)
-11. [Troubleshooting](#troubleshooting)
+5. [External MCP Import](#external-mcp-import-sprint-72) (Sprint 72)
+6. [Execution Types](#execution-types)
+7. [Retry Logic](#retry-logic)
+8. [Graceful Degradation](#graceful-degradation)
+9. [RBAC Validation](#rbac-validation)
+10. [Performance](#performance)
+11. [API Reference](#api-reference)
+12. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -334,18 +335,20 @@ Fail-fast makes **no MCP call**. MCP clients receive an `isError` result with th
 
 ### Tool Lifecycle Events
 
-Published by `ToolEventPublisher` **after** the registry write, one event per tool, fail-open, bounded by `BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS`. Topic details: [Topic Catalog → Tool Lifecycle Topics](../reference/topic-catalog.md#tool-lifecycle-topics). Schema: `documentation/schemas/tool-lifecycle-event.v1.json`.
+Published by `ToolEventPublisher` **after** the registry write, one event per tool, fail-open, bounded by `BIT_LIFECYCLE_PUBLISH_TIMEOUT_MS`. **Since Sprint 72 these are InternalEventV2 events on `internal.tool.*.v2`** (`type: tool.<eventType>.v2`, the Sprint 71 body in `payload`, `timestamp` → `ingress.ingressAt`, bus `idempotencyKey` = `payload.eventId`); the plain-JSON v1 topics are no longer published. Topic details: [Topic Catalog → Tool Lifecycle Topics](../reference/topic-catalog.md#tool-lifecycle-topics). Schema: `documentation/schemas/tool-lifecycle-event.v2.json`. Bit authors: [migration guide](tool-lifecycle-migration.md).
 
 | Transition | Topic | `trigger` | `correlationId` |
 |---|---|---|---|
-| Discovery creates a **new** row | `internal.tool.registered.v1` | `discovery` | `tool-registered-<eventId>` |
-| active → degraded | `internal.tool.updated.v1` (`changes: status`) | `heartbeat.timeout` | `heartbeat-timeout-<bit>-<instance>-<ms>` |
-| degraded → active | `internal.tool.updated.v1` | `bit.heartbeat` / `bit.started` | triggering Bit event |
-| deprecated → active | `internal.tool.updated.v1` | `bit.started` | `bit-<bit>-<instance>-started` |
-| active/degraded → deprecated | `internal.tool.deprecated.v1` | `bit.stopped` | `bit-<bit>-<instance>-stopped` |
-| Row deleted (admin, dedupe, legacy id migration) | `internal.tool.removed.v1` | `admin` / `dedupe` / `discovery` | `tool-removed-<eventId>` |
+| Discovery creates a **new** row | `internal.tool.registered.v2` | `discovery` | `tool-registered-<eventId>` |
+| Import creates a row (Sprint 72) | `internal.tool.registered.v2` | `import` | the import request |
+| active → degraded | `internal.tool.updated.v2` (`changes: status`) | `heartbeat.timeout` / `external.unreachable` | `heartbeat-timeout-…` / `external.unreachable-<server>-<ms>` |
+| degraded → active | `internal.tool.updated.v2` | `bit.heartbeat` / `bit.started` / `external.recovered` | triggering event |
+| deprecated → active | `internal.tool.updated.v2` | `bit.started` | `bit-<bit>-<instance>-started` |
+| External tool's description, schema or roles changed (Sprint 72) | `internal.tool.updated.v2` (`changes: description|inputSchema|rbac.userRoles.required`) | `import` / `discovery` | the import request |
+| active/degraded → deprecated | `internal.tool.deprecated.v2` | `bit.stopped` | `bit-<bit>-<instance>-stopped` |
+| Row deleted (admin, dedupe, legacy id migration, import refresh/removal) | `internal.tool.removed.v2` | `admin` / `dedupe` / `discovery` / `import` | `tool-removed-<eventId>` or the import request |
 
-Not emitted: re-discovery of an existing tool; composition re-registration at boot; schema or description changes (re-discovery doesn't persist them).
+Not emitted: re-discovery of an unchanged tool; composition re-registration at boot; Bit tools' schema or description changes (Bit re-discovery doesn't persist them).
 
 ### Execution Metrics
 
@@ -459,9 +462,30 @@ Migration 035's tables are inert when metrics are off. They can stay, or be drop
 - **Single replica**: per-Bit serialization (`runExclusive`) is per process, as in Sprint 70. The "strictly newer instance" rule assumes one live instance per Bit.
 - **Clock skew**: liveness uses each Bit's event time, clamped to the orchestrator's clock, so hosts must be NTP-synced. `lastHeartbeatReceivedAt` helps diagnose lag and skew.
 - **Stale ranking inputs**: `tool_metrics_aggregates.current` is only as fresh as the last recomputation. Idle tools keep their last window until read. `tool.metrics` refreshes the tools it returns.
-- **No consumers yet**: llm-bot consumes neither tool events nor `tools/list_changed`, so it sees degraded or deprecated tools until reconnect, and execution reports their state.
+- **No consumers yet** (Sprint 71): llm-bot consumed neither tool events nor `tools/list_changed`. **Sprint 72**: with tool lifecycle events on, llm-bot re-lists tools on `internal.tool.{registered,updated,removed}.v2` (debounced 5 s).
 - **No schema-change detection**: re-discovery doesn't persist schema or description changes, so no `updated` events are sent for them.
 - **Fixed limit (unchanged)**: domain tool ids (`mcp:<name>`) are not Bit-qualified. If two Bits expose the same name, the first registrant owns it.
+
+---
+
+## External MCP Import (Sprint 72)
+
+Third-party (non-Bit) MCP servers are imported through the event flow: a client (`brat tool import`, dev MCP `mcp.import`) sends `mcp.import.requested.v1` through api-gateway, event-router's `mcp-import-request` rule routes it to tool-orchestrator on `internal.mcp.import.requested.v1`, and the import handler answers with `mcp.import.completed.v1` / `.failed.v1`. User guide: [External MCP Server Import](external-mcp-import.md).
+
+| Component | File | Role |
+|-----------|------|------|
+| Import handler | `modules/import/mcp-import-handler.ts` | Guard, expiry, `mcp:import` authorization on `ingress.principal`, dedupe, per-server queue, policy, connect + discover, rows, record, outcome event (`next()` + notification), re-import refresh and removal |
+| Import policy | `modules/import/import-policy.ts` | Transport, `ext-` names, credentials by `EXTERNAL_MCP_*` reference, network (allowlist, always-denied addresses, DNS), per-tool validation and caps |
+| Connect guard | `modules/import/connect-guard.ts` | The network check before **every** connect to an external server, including platform hosts and their addresses |
+| External rows | `modules/import/external-tool-rows.ts` | D5 identity (`mcp:<server>/<tool>`, `<server>.<tool>`, namespace `external`), never another origin's rows |
+| Liveness probe | `modules/import/external-server-probe.ts` | MCP ping per interval; `degraded (external.unreachable)` after N failures; exact recovery |
+| Client support | `src/common/mcp/client-manager.ts` | `kind: 'external'`, no-redirect fetch, lenient `tools/list`, `connectAndDiscover` (one-shot, classified errors) |
+
+**Execution**: imported tools run through `ToolGateway.execute` like other MCP tools (status gate, metrics with origin `<server>`, retries). The call uses the tool's name on the external server and sends no internal `_meta` (user ids, roles, correlation and session ids stay inside the platform).
+
+**Restart**: `service_registry` records with `kind: 'external'` reconnect through the RegistryWatcher with the stored `toolFilter` (exactly the imported names) and pass the connect guard again.
+
+**Log keys**: `mcp_import.received`, `mcp_import.completed`, `mcp_import.failed`, `mcp_import.rolled_back`, `mcp_import.duplicate_ignored`, `mcp.client_manager.external_target_denied`, `mcp.client_manager.connect_and_discover_failed`, `external_probe.unreachable`, `external_probe.degraded`, `external_probe.recovered`.
 
 ---
 
@@ -1537,6 +1561,8 @@ docker logs tool-orchestrator-1 | grep "execute_parallel"
 
 ## Related Documentation
 
+- **[External MCP Server Import](./external-mcp-import.md)** - Importing third-party MCP servers (Sprint 72)
+- **[Tool Lifecycle Migration Guide](./tool-lifecycle-migration.md)** - Lifecycle events, heartbeats and tool events v2 for Bit authors
 - **[Tool Observability Guide](./tool-observability.md)** - Metrics, health tracking, Loki integration
 - **[Tool Registry Schema](../reference/tool-registry-schema.md)** - Tool metadata structure
 - **[Model Registry Schema](../reference/model-registry-schema.md)** - Model metadata structure

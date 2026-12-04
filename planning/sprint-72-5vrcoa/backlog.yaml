@@ -686,7 +686,7 @@ items:
   - id: BL-014
     title: Documentation - external MCP import guide, gateway permissions and reference updates
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "4-6"
@@ -699,8 +699,13 @@ items:
       - topic-catalog.md documents the tool lifecycle v2 topics and marks v1 deprecated; tool-orchestrator.md gains an External MCP Import section; mcp-dev-tools-reference.md documents mcp.import, the staging context resolution and the token requirement for event.send, and replaces the read-only guarantee with an accurate statement; documentation/tools/brat.md documents `tool import`; CLAUDE.md dev MCP tool list includes mcp.import and its event.inject security note matches D15
       - planning/sprint-72-5vrcoa/README.md summarizes decisions D1-D19, flags, testing, deployment effects and rollback
       - A link check over the changed documents passes (reusing the Sprint 71 check-doc-links approach)
-    evidence: []
-    updated_at: 2026-12-04T14:35:39Z
+    evidence:
+      - documentation/guides/external-mcp-import.md (new)
+      - documentation/services/api-gateway.md (new)
+      - documentation/guides/{dev-mcp-messaging,mcp-dev-tools-reference,tool-orchestrator}.md; documentation/tools/brat.md; documentation/reference/topic-catalog.md (BL-021); CLAUDE.md
+      - planning/sprint-72-5vrcoa/README.md; planning/sprint-72-5vrcoa/check-doc-links.js
+      - request-log.md REQ-024
+    updated_at: 2026-12-04T16:00:13Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -717,11 +722,21 @@ items:
         to: todo
         reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
         turn_id: REQ-008
+      - at: 2026-12-04T15:54:48Z
+        from: todo
+        to: in-progress
+        reason: Started (working order after BL-013)
+        turn_id: REQ-010
+      - at: 2026-12-04T16:00:13Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified; link check 94 links, 0 broken (10 pre-existing broken links allowed; 4 forward links to the BL-015 guide in the same commit, re-checked without allowance in BL-015)
+        turn_id: REQ-010
 
   - id: BL-015
     title: Bit-author migration guide (lifecycle events, heartbeats, tool events v2, mcp.registration.v1 deprecation timeline)
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: partnership
     estimate_hours: "2-3"
@@ -732,8 +747,11 @@ items:
       - documentation/guides/tool-lifecycle-migration.md covers enabling ENABLE_BIT_LIFECYCLE_EVENTS and heartbeats in existing Bits, start() override rules (Sprint 70 LEARN-001), testing lifecycle events locally and on staging, the Sprint 71 flags, consuming tool lifecycle events on the v2 topics, and moving off internal.mcp.registration.v1
       - The deprecation timeline section states exactly the human's decision recorded in request-log.md REQ-008 - IP Phase 3 conditions, earliest removal of internal.mcp.registration.v1 90 days after this sprint merges (no date invented by the LLM)
       - Linked from the tool-orchestrator guide, the external import guide and the sprint README; link check passes
-    evidence: []
-    updated_at: 2026-12-04T14:35:39Z
+    evidence:
+      - documentation/guides/tool-lifecycle-migration.md (new)
+      - linked from tool-orchestrator.md, external-mcp-import.md, planning/sprint-72-5vrcoa/README.md
+      - request-log.md REQ-024 (link check)
+    updated_at: 2026-12-04T16:01:50Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -755,6 +773,16 @@ items:
         to: todo
         reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
         turn_id: REQ-008
+      - at: 2026-12-04T15:58:49Z
+        from: todo
+        to: in-progress
+        reason: Set early while BL-014 was still in progress (WIP limit 1 briefly exceeded; only fact-gathering until BL-014 closed at 16:00:13Z, then the guide was written)
+        turn_id: REQ-010
+      - at: 2026-12-04T16:01:50Z
+        from: in-progress
+        to: done
+        reason: "All acceptance criteria verified; link check over all Sprint 72 docs: 104 links, 0 broken (10 pre-existing allowed, no forward allowance)"
+        turn_id: REQ-010
 
   - id: BL-016
     title: validate_deliverable.sh
