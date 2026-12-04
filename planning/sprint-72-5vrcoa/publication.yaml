@@ -1,8 +1,8 @@
 branch: feature/sprint-72-5vrcoa-sprint-72-extensibility-extern
 remote: origin
-headCommit: null # set after the handoff push (REQ-030)
-pushStatus: pending # pending | succeeded | failed | waived
-pushedAt: null
+headCommit: b21879789e8e53976c0e3d1795191bb03d0e461c # handoff push (REQ-030); the commit after it only records this entry and goes up with the completion push
+pushStatus: succeeded # pending | succeeded | failed | waived
+pushedAt: "2026-12-04T17:57:12Z"
 validation:
   script: planning/sprint-72-5vrcoa/validate_deliverable.sh
   result: "Passed 77, Failed 0, Warnings 1 (2026-12-04 ~17:55Z at 647825a4; the warning is the uncommitted BL-018 start entry)"
@@ -19,4 +19,7 @@ completion:
   declaredAt: null
   completedAt: null
   completionMode: null
-history: []
+history:
+  - pushedAt: "2026-12-04T17:57:12Z"
+    headCommit: b21879789e8e53976c0e3d1795191bb03d0e461c
+    note: handoff push (new branch on origin)

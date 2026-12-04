@@ -873,3 +873,5 @@ Results are recorded in the new `verification-report.md`; it gets re-run at the 
 **Local cleanup**:
 - deleted: the test token files in `/tmp/s72-e2e` (REQ-029);
 - removed after the push: the deploy wrappers and logs in `/tmp/s72-e2e`.
+
+**Push** (REQ-030): `git push -u origin feature/sprint-72-5vrcoa-sprint-72-extensibility-extern` succeeded at 2026-12-04T17:57:12Z. The new branch is on origin at `b2187978`, verified with `git ls-remote`. `publication.yaml` records it, and BL-018 is done. This record commit stays local until the completion push. Awaiting the human's completion declaration and PR.
