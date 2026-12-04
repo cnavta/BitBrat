@@ -711,3 +711,31 @@ Also still open from REQ-002: P1/P2 scope, the `internal.mcp.registration.v1` de
 **Validation**: `check-doc-links.js` over the 10 changed or new docs: **104 links checked, 0 broken**. Ten links in older sections were already broken at `48028894` (verified with `git show`) and are allowed: `dev-mcp-messaging.md` ×4, `tool-orchestrator.md` ×4, `topic-catalog.md` ×1, `CLAUDE.md` ×1. No forward allowances after BL-015.
 
 **Commit**: `sprint(sprint-72-5vrcoa): document external MCP import, gateway permissions and the migration path`.
+
+## REQ-025 – BL-016 validate_deliverable.sh
+**Timestamp**: 2026-12-04T16:01:57Z – 2026-12-04T16:07:44Z
+**Context**: LLM progress within REQ-010. BL-016 `todo → in-progress → done`.
+
+**Change**: new `planning/sprint-72-5vrcoa/validate_deliverable.sh` (`--quick`, `--install`; base `48028894`), adapted from Sprint 71. Steps:
+- dependencies; 24 artifacts;
+- contract checks: import and tool-v2 constants and guards, `Ingress.principal`, topics in `architecture.yaml` and the catalog, v1 marked deprecated, three schemas compile, the flag default, no Sprint 72 env key in `architecture.yaml`, the seeded rule, the local dev grant, no uid/prefix permission lookup, the `tool.import` stub gone, the flag-gated subscription, remote-name execution, the no-redirect transport, backlog validity;
+- docs checks and the link check;
+- `npm run build`, `brat config validate`, `brat tool import --help`, ESLint on the TS files changed since base;
+- targeted Sprint 72 suites (including the gateway hardening and chain tests);
+- full `npx jest`;
+- residue checks.
+- It reports pass/fail/warning counts and exits non-zero on any failure.
+
+**Runs**:
+1. 75 passed, **2 failed**: residue. `tools/brat/src/dev-mcp/tools/agent-dev.test.ts` ("provision returns JSON response") calls the real `agent_dev.provision` handler, which scaffolds an auto-named context (`.brat/ephemeral-contexts.yaml` entry, `env/agent-dev-1796400233701-5bec25c8/`, a compose file; no containers). This is the residue source noted in Sprint 70 FOLLOW-006, not Sprint 72 code. I restored the tracked file with `git checkout --`, removed the two ignored paths after inspecting them, and added the suite to the full-run exclusions, which are documented in the script header.
+2. **77 passed, 0 failed, 1 warning** (uncommitted `backlog.yaml`): full jest PASS, no residue.
+
+Results are recorded in the new `verification-report.md`; it gets re-run at the closeout head (BL-018).
+
+**Staging prep** (read-only, for BL-017):
+- The staging context gateway resolves through ContextResolver auto-discovery (`ssh … docker ps --filter label=…api-gateway` → port **3003**). An intermittent SSH connect failure (seen several times today) makes discovery fall back to `fallbackPort: 3004`, which is wrong. That's pre-existing; follow-up candidate: retry the discovery or drop the fixed fallback for remote contexts. BL-017 retries on connection errors.
+- `bitbrat-base:latest` on staging is a Node image (`CMD node`), so the fixture can run as `node /app/server.js` in it.
+- Staging network: `bitbrat-staging-network`.
+- `gcloud auth print-access-token` fails: the human must run `gcloud auth login` before any staging deploy (the pre-deploy hook needs it).
+
+**Commit**: `sprint(sprint-72-5vrcoa): add the Sprint 72 deliverable validation script`.

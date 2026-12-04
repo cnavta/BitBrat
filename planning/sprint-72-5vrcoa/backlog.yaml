@@ -787,7 +787,7 @@ items:
   - id: BL-016
     title: validate_deliverable.sh
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "1-2"
@@ -798,8 +798,11 @@ items:
       - planning/sprint-72-5vrcoa/validate_deliverable.sh runs artifact checks; contract checks (import constants, guards, schemas, tool v2 topics and schema, topic registry, catalog, seeded routing rule, flag default and source guards including no internal.tool.*.v1 publish); npm run build; brat config validate; ESLint on Sprint 72 files; the targeted Sprint 72 suites (including gateway hardening and the chain test); and the full npx jest. It reports pass/fail counts
       - Fails non-zero on any failed step; leaves no repository residue (git status check, agent-dev residue restored)
       - Passes at the closeout head; result recorded in verification-report.md
-    evidence: []
-    updated_at: 2026-12-04T14:35:39Z
+    evidence:
+      - planning/sprint-72-5vrcoa/validate_deliverable.sh
+      - planning/sprint-72-5vrcoa/verification-report.md (Local validation)
+      - request-log.md REQ-025
+    updated_at: 2026-12-04T16:07:44Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -816,6 +819,16 @@ items:
         to: todo
         reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
         turn_id: REQ-008
+      - at: 2026-12-04T16:01:57Z
+        from: todo
+        to: in-progress
+        reason: Started (working order after BL-015)
+        turn_id: REQ-010
+      - at: 2026-12-04T16:07:44Z
+        from: in-progress
+        to: done
+        reason: Script passes (77 passed, 0 failed); recorded in verification-report.md; re-run at the closeout head in BL-018
+        turn_id: REQ-010
 
   - id: BL-017
     title: Staging end-to-end validation (S1-S13)
