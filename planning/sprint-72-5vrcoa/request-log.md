@@ -345,3 +345,23 @@ Also still open from REQ-002: P1/P2 scope, the `internal.mcp.registration.v1` de
 **Validation**: jest 77/77; eslint and `tsc --noEmit` clean.
 
 **Commit**: `sprint(sprint-72-5vrcoa): add the external MCP import policy`.
+
+## REQ-014 – BL-005 fixture external MCP server
+**Timestamp**: 2026-12-04T15:04:26Z – 2026-12-04T15:10:30Z
+**Context**: LLM progress within REQ-010. BL-005 `todo → in-progress → done`.
+
+**Change**: new `tools/fixtures/external-mcp-server/server.ts`, a standalone non-Bit MCP server.
+- **Dependency-free by design**: it imports only Node built-ins (`http`, plus a type-only `net` import), so the compiled `dist/tools/fixtures/external-mcp-server/server.js` runs with plain `node` in any Node container for the staging E2E. A test asserts the import list.
+- **Protocol**: MCP over Streamable HTTP, stateless, with JSON responses. Supports `initialize` (echoes the client's protocol version), `ping`, `tools/list`, `tools/call`. Notifications get 202, GET on the MCP path gets 405, plus `/healthz` and a 1 MB body cap.
+- **Tools**: `echo(text)`, `add(a, b)` and `fail()` (always `isError`). Options add `invalid_schema` (root type `array`) and `tool_1..n`.
+- **Modes**: an optional bearer token (missing or wrong → 401, token never logged), and a redirect mode that answers every request with a 307 to a configurable location.
+- **Logging**: one JSON line per `tools/call` with the tool name and the sorted argument keys only (Sprint 71 LEARN-001 evidence). A test asserts that values never appear.
+- **Programmatic API**: `startFixtureServer(opts)` returns `{url, port, calls, requestCount, close}`, with port 0 in tests. `close()` also closes keep-alive connections. `optionsFromEnv` reads the `FIXTURE_*` variables, and the module starts itself when run directly, stopping on SIGTERM/SIGINT.
+- **Tests** (`__tests__/server.test.ts`, 9): they use the same `Client` + `StreamableHTTPClientTransport` as `McpClientManager`. Coverage: protocol and tool results, argument-key logging, optional tools, token checks, redirect mode, health/404/405, env options, and built-ins only. `--detectOpenHandles` reports none.
+- **Run check**: compiled alone with `tsc` to `/tmp` (only `require("http")`), started with `node`, `/healthz` → `ok`, `tools/call echo` → `hi`, and the call log line was written. SIGTERM stopped it cleanly; the temp directory was removed afterwards.
+
+**Finding for BL-006** (recorded, no plan change): `@modelcontextprotocol/client` 2.x validates `tools/list` results and **rejects the whole list** when any one tool's `inputSchema` root is not `type: "object"` (`SdkError: Invalid result for tools/list`; a test documents it). With the stock `client.listTools()`, one bad tool on an external server would fail the entire import instead of being skipped as D6 requires. BL-006's external discovery must list tools with a lenient result schema (raw `tools/list`) and leave per-tool validation to the BL-004 policy.
+
+**Validation**: jest 9/9 (no open handles); eslint and `tsc --noEmit` clean.
+
+**Commit**: `sprint(sprint-72-5vrcoa): add the fixture external MCP server`.

@@ -237,7 +237,7 @@ items:
   - id: BL-005
     title: Fixture external MCP server for integration tests and staging
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "2-3"
@@ -250,8 +250,11 @@ items:
       - Optional bearer check when a token is configured (wrong or missing token -> 401); optional redirect mode that answers every request with a 307 to a configurable location (for the D3 no-redirect test)
       - Logs one line per tools/call with the tool name and received argument keys (no values), used as the Sprint 71 LEARN-001 argument evidence
       - Starts and stops cleanly in Jest (no open handles); runnable as a single compiled file with node for the staging E2E
-    evidence: []
-    updated_at: 2026-12-04T14:35:39Z
+    evidence:
+      - tools/fixtures/external-mcp-server/server.ts
+      - tools/fixtures/external-mcp-server/__tests__/server.test.ts (9 tests)
+      - request-log.md REQ-014 (compiled-file run check)
+    updated_at: 2026-12-04T15:07:06Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -268,6 +271,16 @@ items:
         to: todo
         reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
         turn_id: REQ-008
+      - at: 2026-12-04T15:04:26Z
+        from: todo
+        to: in-progress
+        reason: Started (working order after BL-004)
+        turn_id: REQ-010
+      - at: 2026-12-04T15:07:06Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified (9 tests with the real MCP SDK client, no open handles; compiled single file runs with node)
+        turn_id: REQ-010
 
   - id: BL-006
     title: MCP client, bridge and registry adapter support for external servers
