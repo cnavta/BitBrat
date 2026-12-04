@@ -653,3 +653,29 @@ Also still open from REQ-002: P1/P2 scope, the `internal.mcp.registration.v1` de
 **Validation**: jest `tools/brat/src/dev-mcp` + `tools/brat/src/business` (excluding `agent-dev|environment-validation`): 32 suites passed (2 skipped), 616 tests passed, 21 skipped, including the existing `message.send` and `event.send` tests. No repository residue. eslint and tsc clean.
 
 **Commit**: `sprint(sprint-72-5vrcoa): add the dev MCP mcp.import tool and context gateway URLs`.
+
+## REQ-023 – BL-013 llm-bot refreshes its tool list on tool events v2
+**Timestamp**: 2026-12-04T15:49:52Z – 2026-12-04T15:54:18Z
+**Context**: LLM progress within REQ-010. BL-013 `todo → in-progress → done` (P1 since REQ-008).
+
+**Changes** (D14):
+- **`McpClientManager.refreshTools(server)`** (new; `discoverTools` is unchanged): it re-lists one connected server (lenient and filtered for external servers, strict `listTools` for Bits, as before) and registers every listed tool. It unregisters only the ids this server previously contributed that are no longer listed. Tools of other origins and the Bit's own internal tools are never touched.
+  - If listing fails, nothing changes; it logs a warn and returns `{ok:false, error}`. A single failed registration keeps the previously known id.
+  - It returns `{ok, total, added, removed}`.
+- **`McpClientProfile`**: the capability gains `refreshTools()` for the provider connected through the gateway-URL path (tool-orchestrator or tool-gateway).
+- **`src/common/mcp/tool-list-refresher.ts`** (new): `ToolListRefresher`, a trailing debounce (default 5 s) with at most one refresh per window. A notification during a refresh schedules exactly one more. A failure is logged at warn (`tool_refresh.failed_kept_previous`) and the previous list stays. `stop()` cancels.
+- **`src/services/llm-bot/tool-refresh.ts`** (new): `wireToolListRefresh`.
+  - Only with `tool.lifecycle.events.enabled`. It subscribes to `internal.tool.{registered,updated,removed}.v2` on the shared queue `llm-bot.tool-refresh` (one instance handles each event) with explicit ack in `finally`.
+  - Valid `isToolLifecycleEventV2` events notify the refresher; anything else is ignored and acked.
+  - `llm-bot-service.ts` wires it after the `internal.llmbot.v1` subscription, with `refresh = this.mcp.refreshTools()`, and stops it on shutdown.
+- **BL-021 dependency**: each event has its own `idempotencyKey` (eventId), so Redis idempotency doesn't drop events 2..N of a batch.
+
+**Tests**:
+- `tool-list-refresher.test.ts` (4, fake timers): a burst of 10 → exactly one refresh at 5 s; a notification during a refresh → one more; failures → warn and later refreshes still run; `stop()`.
+- `client-manager-refresh.test.ts` (4): BL-005 fixture over HTTP with llm-bot's `ToolRegistry` plus an internal tool. A new tool appears after refresh (available to the next request); a dropped tool is removed and only that one; a list failure keeps the previous list (warn); a not-connected server is reported.
+- `llm-bot/__tests__/tool-refresh.test.ts` (4): off → no subscription; on → 3 subscriptions with queue and explicit ack; a burst of 4 events across topics → every delivery acked and exactly one re-list; a non-v2 delivery is ignored and acked.
+
+**Validation**: eslint and tsc clean; the ack source guard passes. Jest `src tools/fixtures tools/brat/src/business` matched all of `tools/brat/src`: 429 suites passed (31 skipped), 5264 tests passed, 290 skipped, 42 todo, and **1 failure** in `tools/brat/src/dev-mcp/agent-dev-e2e.test.ts` ("stops agent-dev context": `docker compose … down` exited 1 against the local Docker setup).
+- That failure is environmental and unrelated to Sprint 72 (no agent-dev code changed); agent-dev has been unreliable since Sprint 70. The test cleaned up after itself: no `.brat/ephemeral-contexts.yaml` change, no `env/agent-dev-*`, no compose file, no container. Later regression runs exclude `agent-dev`.
+
+**Commit**: `sprint(sprint-72-5vrcoa): refresh llm-bot's tool list on tool lifecycle events v2`.

@@ -9,6 +9,8 @@ import { createGetCurrentTimeTool } from '../services/llm-bot/tools/basic-tools'
 import { createAdventureNarratorTool } from '../services/llm-bot/tools/adventure-tools';
 import { createPersonalityStore, type IPersonalityStore } from '../services/llm-bot/personality-store';
 import { randomUUID } from 'crypto';
+import { features, FF_TOOL_LIFECYCLE_EVENTS } from '../common/feature-flags';
+import { wireToolListRefresh } from '../services/llm-bot/tool-refresh';
 
 // ---- Minimal helper exports retained for backward compatibility with existing tests ----
 
@@ -280,6 +282,16 @@ class LlmBotServer extends Bit {
         ttlSeconds: 300,
       },
     });
+
+    // Sprint 72 (BL-013, D14): re-list tools when tool-orchestrator publishes tool lifecycle events v2,
+    // so imported or removed tools reach the LLM without a restart (debounced, keeps the list on failure).
+    const refresher = await wireToolListRefresh({
+      enabled: features.enabled(FF_TOOL_LIFECYCLE_EVENTS),
+      onMessage: (cfg, handler) => this.onMessage(cfg, handler as any),
+      refresh: () => this.mcp.refreshTools(),
+      logger: this.getLogger() as any,
+    });
+    if (refresher) this.onShutdown(async () => { refresher.stop(); });
   }
 }
 

@@ -18,6 +18,11 @@ export interface McpClientCapability {
   connect(): Promise<void>;
   /** Tear down the registry watcher and client manager. */
   shutdown(): Promise<void>;
+  /**
+   * Sprint 72 (BL-013): re-list the tool provider's tools (tool-orchestrator or tool-gateway) so tools
+   * imported or removed since connect become visible without a restart. Keeps the previous list on failure.
+   */
+  refreshTools(): Promise<{ ok: boolean; total?: number; added?: number; removed?: number; error?: string }>;
 }
 
 export interface McpClientProfileOptions {
@@ -53,6 +58,8 @@ export function McpClientProfile(opts: McpClientProfileOptions): BitProfile {
       const registry = opts.createRegistry();
       const manager = new McpClientManager(bit as any, registry);
       let watcher: RegistryWatcher | undefined;
+      // Sprint 72 (BL-013): the provider connected through the gateway URL path (for refreshTools).
+      let providerName: string | undefined;
 
       const connect = async (): Promise<void> => {
         // Sprint 61: Check ENABLE_TOOL_ORCHESTRATOR to determine which service to connect to
@@ -80,6 +87,7 @@ export function McpClientProfile(opts: McpClientProfileOptions): BitProfile {
         }
 
         if (gatewayUrl) {
+          providerName = toolProvider;
           bit.getLogger().info('bit.mcp_client.connecting_gateway', {
             url: gatewayUrl,
             provider: toolProvider,
@@ -158,7 +166,12 @@ export function McpClientProfile(opts: McpClientProfileOptions): BitProfile {
         await manager.shutdown();
       };
 
-      const capability: McpClientCapability = { registry, manager, connect, shutdown };
+      const refreshTools: McpClientCapability['refreshTools'] = async () => {
+        if (!providerName) return { ok: false, error: 'no tool provider connected through a gateway URL' };
+        return manager.refreshTools(providerName);
+      };
+
+      const capability: McpClientCapability = { registry, manager, connect, shutdown, refreshTools };
       anyBit.mcpClient = capability;
 
       bit.onStartup(async () => { await connect(); });

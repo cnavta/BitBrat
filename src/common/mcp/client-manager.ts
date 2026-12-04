@@ -704,6 +704,58 @@ export class McpClientManager {
     }
   }
 
+  /**
+   * Sprint 72 (BL-013): re-list one connected server's tools and bring the registry in line: register
+   * every listed tool, unregister tools this server no longer lists. On any listing failure nothing
+   * changes (the previous tool list stays) and the result says why. Tools of other servers and tools
+   * registered by the Bit itself are never touched.
+   */
+  async refreshTools(serverName: string): Promise<{ ok: boolean; total?: number; added?: number; removed?: number; error?: string }> {
+    const logger = (this.server as any).getLogger();
+    const client = this.clients.get(serverName);
+    const bridge = this.bridges.get(serverName);
+    if (!client || !bridge) return { ok: false, error: `${serverName} is not connected` };
+    const cfg = this.serverConfigs.get(serverName);
+    const external = cfg?.kind === 'external';
+    let listed: Array<{ name: string; description?: string; inputSchema?: any }>;
+    try {
+      if (external) {
+        const all = await listToolsLenient(client);
+        const wanted = cfg?.toolFilter ? new Set(cfg.toolFilter) : undefined;
+        listed = wanted ? all.filter((t) => wanted.has(t.name)) : all;
+      } else {
+        listed = (await client.listTools()).tools;
+      }
+    } catch (e: any) {
+      logger.warn('mcp.client_manager.refresh_failed', { server: serverName, error: e?.message ?? String(e) });
+      return { ok: false, error: e?.message ?? String(e) };
+    }
+    const previous = new Set(this.serverTools.get(serverName) ?? []);
+    const ids: string[] = [];
+    for (const tool of listed) {
+      try {
+        const translated = external
+          ? bridge.translateTool(tool as any, cfg?.requiredRoles, { lastImport: cfg?.lastImport })
+          : bridge.translateTool(tool as any);
+        await this.registry.registerTool(translated);
+        ids.push(translated.id);
+      } catch (e: any) {
+        logger.warn('mcp.client_manager.refresh_register_failed', { server: serverName, tool: tool.name, error: e?.message ?? String(e) });
+        // Keep a previously known tool rather than dropping it because one registration failed.
+        const id = bridge.qualifyToolId(tool.name);
+        if (previous.has(id)) ids.push(id);
+      }
+    }
+    const next = new Set(ids);
+    const removed = [...previous].filter((id) => !next.has(id));
+    for (const id of removed) this.registry.unregisterTool(id);
+    this.serverTools.set(serverName, ids);
+    this.stats.updateServerTools(serverName, ids);
+    const result = { ok: true, total: ids.length, added: ids.filter((id) => !previous.has(id)).length, removed: removed.length };
+    logger.info('mcp.client_manager.tools_refreshed', { server: serverName, ...result });
+    return result;
+  }
+
   async discoverResources(serverName: string, requiredRoles?: string[]): Promise<void> {
     const client = this.clients.get(serverName);
     const bridge = this.bridges.get(serverName);

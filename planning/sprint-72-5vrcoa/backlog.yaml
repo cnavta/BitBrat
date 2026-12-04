@@ -634,7 +634,7 @@ items:
   - id: BL-013
     title: llm-bot refreshes its tool list on tool lifecycle events v2 (no restart needed for imports)
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "3-5"
@@ -645,8 +645,12 @@ items:
       - When lifecycle events are on, llm-bot subscribes to internal.tool.registered/updated/removed.v2 (InternalEventV2; ack in finally) and re-lists tools from tool-orchestrator at most once per 5 s debounce window
       - A refresh failure keeps the previous tool list and logs a warn; no request in flight is affected
       - Tests show a registered event leads to exactly one re-list for a burst of events and that the new tool becomes available to the next request
-    evidence: []
-    updated_at: 2026-12-04T14:35:39Z
+    evidence:
+      - src/common/mcp/tool-list-refresher.ts; src/common/mcp/client-manager.ts (refreshTools); src/common/profiles/mcp-client-profile.ts (capability refreshTools)
+      - src/services/llm-bot/tool-refresh.ts; src/apps/llm-bot-service.ts (wired, stopped on shutdown)
+      - tests - tool-list-refresher (4), client-manager-refresh (4), llm-bot tool-refresh (4)
+      - request-log.md REQ-023
+    updated_at: 2026-12-04T15:54:18Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -668,6 +672,16 @@ items:
         to: todo
         reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
         turn_id: REQ-008
+      - at: 2026-12-04T15:49:52Z
+        from: todo
+        to: in-progress
+        reason: Started (working order after BL-012)
+        turn_id: REQ-010
+      - at: 2026-12-04T15:54:18Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified (refresher 4 with fake timers, refreshTools 4 over the fixture with llm-bot's registry, wiring 4; src regression 5264 passed)
+        turn_id: REQ-010
 
   - id: BL-014
     title: Documentation - external MCP import guide, gateway permissions and reference updates
