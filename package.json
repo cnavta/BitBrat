@@ -165,6 +165,9 @@
       },
       "config": {
         "description": "Configuration management"
+      },
+      "tool": {
+        "description": "Tool registry management (external MCP server import)"
       }
     }
   }

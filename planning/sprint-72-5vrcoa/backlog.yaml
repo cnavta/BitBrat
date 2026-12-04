@@ -526,7 +526,7 @@ items:
   - id: BL-011
     title: brat CLI `tool import` command and the shared gateway import-request helper
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     estimate_hours: "2-3"
@@ -540,8 +540,12 @@ items:
       - Builds a D1-valid payload (client.source brat-cli, new correlationId); with --wait prints the per-tool result table or the failure code and message; non-zero exit on failed or timeout; --json emits the outcome event payload as JSON
       - Uses this.logger and this.log only (no console.log)
       - Tests beside the helper and the command (payload, plain-frame type, flag validation, wait outcomes, correlated error frame, timeout hint, URL and token resolution) with an injected ApiGatewayClient
-    evidence: []
-    updated_at: 2026-12-04T14:35:39Z
+    evidence:
+      - tools/brat/src/business/mcp-import-request.ts (+ mcp-import-request.test.ts, 18)
+      - tools/brat/src/oclif-commands/tool/import.ts (+ business/tool-import-command.test.ts, 11)
+      - package.json oclif topic tool
+      - request-log.md REQ-021
+    updated_at: 2026-12-04T15:46:35Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -563,6 +567,16 @@ items:
         to: todo
         reason: Approved - plan rev. 2 (D1-D19) approved by the human (REQ-008)
         turn_id: REQ-008
+      - at: 2026-12-04T15:43:08Z
+        from: todo
+        to: in-progress
+        reason: Started (working order after BL-009)
+        turn_id: REQ-010
+      - at: 2026-12-04T15:46:35Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria verified (helper 18 incl. real ApiGatewayClient over WebSocket, command 11; oclif discovers brat tool import after build)
+        turn_id: REQ-010
 
   - id: BL-012
     title: dev MCP `mcp.import` tool; dev MCP gateway URL resolution through ContextResolver

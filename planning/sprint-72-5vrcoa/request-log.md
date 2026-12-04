@@ -596,3 +596,32 @@ Also still open from REQ-002: P1/P2 scope, the `internal.mcp.registration.v1` de
 **Validation**: jest tool-orchestrator suites + ack guard: 49 passed (2 skipped), 687 tests passed, 15 skipped; eslint and tsc clean.
 
 **Commit**: `sprint(sprint-72-5vrcoa): add the liveness probe for imported external servers`.
+
+## REQ-021 – BL-011 brat tool import and the shared gateway import-request helper
+**Timestamp**: 2026-12-04T15:43:08Z – 2026-12-04T15:46:35Z
+**Context**: LLM progress within REQ-010. BL-011 `todo → in-progress → done` (P0 since REQ-008).
+
+**Changes**:
+- **`tools/brat/src/business/mcp-import-request.ts`** (new, shared with BL-012):
+  - `buildImportPayload` builds and validates a D1 payload with the BL-002 validator, so an invalid request never leaves the client. A removal carries only `serverName`. `client.source` and `version` are set.
+  - `splitList`.
+  - `resolveImportToken`: `--token` > `BITBRAT_API_TOKEN` > `.bitbrat.json` (`apiToken|token`) > `DEV_MCP_AUTH_TOKEN` / `BITBRAT_AUTH_TOKEN`. It returns the source name; the value is never logged.
+  - `sendMcpImportRequest`: connects an injected client; sends a **plain frame** `{type:'mcp.import.requested.v1', payload, metadata:{id}}` (never `event.inject.v2`); waits (default 45 s) unless `wait: false`; parses the reply payload with the BL-002 guards after dropping api-gateway's added `channel` key; always disconnects.
+    - Results: `completed` / `failed` / `sent` / `timeout` (with the hint: flag off, routing rule missing, check `mcp_import.received`) / `rejected` (a correlated gateway error frame, BL-019, or an unexpected reply).
+  - `formatImportResult`: a summary line, a per-tool table and the correlationId.
+- **`tools/brat/src/oclif-commands/tool/import.ts`** (new): `brat tool import <serverName>`.
+  - Extends `BratCommand` with `...baseFlags`. Flags: `--url`, `--transport`, `--filter`, `--required-roles`, `--secret-ref`, `--remove`, `--wait`/`--no-wait`, `--timeout`, `--token`, `--json`.
+  - The gateway URL comes from the resolved execution context (`this.context.runtime.gateway.url`), via the same ContextResolver as `brat chat`, with no direct bus access.
+  - Exits 1 on failed, timeout or rejected. `--url` is required unless `--remove`; a bad request exits 2.
+  - Uses `this.log` and `this.logger` only, with a `createClient` test seam.
+  - `package.json` oclif topics gain `tool`.
+- **Test location**: `jest.config.js` ignores `/tools/brat/src/oclif-commands/`, so the command test lives in `tools/brat/src/business/tool-import-command.test.ts` to actually run.
+
+**Tests**:
+- `mcp-import-request.test.ts` (18): payload building and validation, list splitting, all 6 token-order cases (temp `.bitbrat.json`), plain frame and type, wait/no-wait, the timeout hint, a correlated error → rejected, an unexpected reply, disconnect always, result formatting.
+  - **End to end with the real `ApiGatewayClient`** against a local `ws` server: the reply is correlated by `metadata.id`, the bearer header is sent, and a `chat.error` with the same id → rejected.
+- `tool-import-command.test.ts` (11): `BratCommand` and flags, payload and context gateway URL and token, `BITBRAT_API_TOKEN` fallback, removal without `--url`, `--url` required, an invalid request rejected before connecting, exit 1 on failed and on timeout (hint shown), `--json`, `--no-wait`, no `console.log`.
+
+**Validation**: `npm run build` OK; `brat tool import --help` lists the command (oclif discovery from dist); eslint and tsc clean; jest 29/29.
+
+**Commit**: `sprint(sprint-72-5vrcoa): add brat tool import over api-gateway`.
