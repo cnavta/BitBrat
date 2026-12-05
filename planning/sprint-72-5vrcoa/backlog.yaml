@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-72-5vrcoa-backlog
-  updated_at: 2026-12-04T17:57:25Z
+  updated_at: 2026-12-05T17:33:26Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -30,7 +30,9 @@ sprint:
     lifecycle-event and metrics rules. The sprint also delivers user
     documentation and the Bit-author migration guide. The import is
     feature-flagged and validated end to end.
-  status: in-progress
+  status: complete
+  completion_mode: normal
+  completed_at: 2026-12-05T17:33:26Z
   wip_limit: 1
 
 items:

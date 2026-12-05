@@ -2,7 +2,8 @@
 
 **Sprint**: sprint-72-5vrcoa (Extensibility: External MCP Server Import)
 **Branch**: `feature/sprint-72-5vrcoa-sprint-72-extensibility-extern` (base `48028894`, Release 0.53.0)
-**Status**: implementation and local validation complete; staging end-to-end (BL-017) passed (S1–S13, five defects found and fixed); closeout (BL-018) pending.
+**Status**: implementation and local validation complete; staging end-to-end (BL-017) passed (S1–S13, five defects found and fixed); closeout (BL-018) done (handoff push `b2187978`).
+**Completion**: the human declared "Sprint complete" on 2026-12-05; status `complete`, `completionMode: normal`, completed 2026-12-05T17:33:26Z via the sprint MCP `complete-sprint` tool (REQ-031).
 
 ## Local validation (BL-016)
 
@@ -44,7 +45,7 @@ The first run (REQ-025) failed only its residue check: `tools/brat/src/dev-mcp/t
 | BL-014, BL-015 | Documentation; migration guide | REQ-024, `d6619de5` |
 | BL-016 | Validation script | REQ-025, `5e015abb` |
 | BL-017 | Staging end-to-end S1–S13 | REQ-026–REQ-029, `139b4ff6`, `647825a4`; section below |
-| BL-018 | Closeout (this report, retro, key learnings, publication, main-checkout overlay, push) | REQ-030; `publication.yaml` |
+| BL-018 | Closeout (this report, retro, key learnings, publication, main-checkout overlay, push) | REQ-030; handoff push `b2187978` (2026-12-04T17:57:12Z); completion push recorded in `publication.yaml` |
 | BL-010 | Cancelled (human direction, REQ-005/REQ-006) | — |
 
 Revisions after completion, all recorded in the item histories: BL-006 and BL-007 (S1 defects, REQ-028), BL-011 (`--gateway-url`, connect-error handling, REQ-028), BL-008 and BL-012 (S10 and S3 defects, REQ-029).
@@ -53,8 +54,8 @@ Revisions after completion, all recorded in the item histories: BL-006 and BL-00
 
 | Category | Items |
 |----------|-------|
-| Completed | BL-001–BL-009, BL-011–BL-017, BL-019–BL-021 (19 items), each with acceptance evidence in `backlog.yaml` |
-| In progress | BL-018 (closeout) |
+| Completed | BL-001–BL-009, BL-011–BL-021 (20 items), each with acceptance evidence in `backlog.yaml` |
+| In progress | none |
 | Partial | none |
 | Deferred | none |
 | Cancelled | BL-010 (direct NATS `BusClient`; human direction REQ-005/REQ-006) |

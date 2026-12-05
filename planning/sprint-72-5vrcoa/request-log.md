@@ -875,3 +875,14 @@ Results are recorded in the new `verification-report.md`; it gets re-run at the 
 - removed after the push: the deploy wrappers and logs in `/tmp/s72-e2e`.
 
 **Push** (REQ-030): `git push -u origin feature/sprint-72-5vrcoa-sprint-72-extensibility-extern` succeeded at 2026-12-04T17:57:12Z. The new branch is on origin at `b2187978`, verified with `git ls-remote`. `publication.yaml` records it, and BL-018 is done. This record commit stays local until the completion push. Awaiting the human's completion declaration and PR.
+
+## REQ-031 – Human declares "Sprint complete"
+**Timestamp**: 2026-12-05T17:33:00Z
+**Human**: "Sprint complete. Please ccomplete the sprint with the MCP tooling, finalize sprint artifacts, then commit and push all changes"
+
+**Interpretation**: completion declaration per AGENTS.md §2.9, `completionMode: normal`. Complete the sprint with the sprint MCP tool, finalize the artifacts (manifest, backlog sprint status, verification report, README, publication record), commit, and push (the completion push, which also carries the handoff record commit `c8f8e257`). Not included: worktree cleanup (after the PR is merged, per §2.9) and deploying the closeout head to staging (human decision; FOLLOW in `retro.md`).
+
+**Actions**:
+- `complete-sprint` (sprint MCP, `completionMode: normal`) at 2026-12-05T17:33:26.425Z: validated `verification-report.md`, `retro.md`, `key-learnings.md`; set `sprint-manifest.yaml` to `status: complete`, `completedAt`, `completionMode: normal`.
+- The tool also writes the sprint entry to `planning/sprint-index.yaml` in the main checkout's working tree. That checkout already has unrelated uncommitted changes (other sprints' manifests and index entries), so the index change stays there as the tool's state, as in Sprint 71; it is not part of this branch.
+- Backlog `sprint.status: complete` (`completion_mode: normal`); verification report (status, BL-018 evidence, reconciliation: 20 done, 1 cancelled), README status and publication record updated; committed and pushed to the sprint branch.

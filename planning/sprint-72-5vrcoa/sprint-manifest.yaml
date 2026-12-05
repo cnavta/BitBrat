@@ -14,7 +14,9 @@ goal: Enable importing tools from external (third-party) MCP servers into the
   validated end to end.
 owner: christophernavta
 createdAt: 2026-12-03T18:24:52.503Z
-status: in-progress
+status: complete
 links:
   branch: feature/sprint-72-5vrcoa-sprint-72-extensibility-extern
 notes: Sprint initialized via MCP start-sprint tool
+completedAt: 2026-12-05T17:33:26.425Z
+completionMode: normal

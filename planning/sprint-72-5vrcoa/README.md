@@ -2,6 +2,8 @@
 
 Import tools from third-party MCP servers into tool-orchestrator through the platform's event flow. Clients (`brat tool import`, dev MCP `mcp.import`) send `mcp.import.requested.v1` through api-gateway; event-router routes it to tool-orchestrator, which checks a deny-by-default policy, connects over Streamable HTTP, registers the selected tools as `external.<server>.<tool>`, and replies with `mcp.import.completed.v1` / `.failed.v1`. Every event the sprint publishes is InternalEventV2 (tool lifecycle events moved to `internal.tool.*.v2`), and api-gateway's permission model is hardened. Off by default.
 
+**Status**: **Complete** (human declaration 2026-12-05, `completionMode: normal`; REQ-031). Staging E2E S1–S13 passed with five defects found and fixed ([verification report](verification-report.md)).
+
 - Plan: [execution-plan.md](execution-plan.md) (rev. 2, approved REQ-008) · Backlog: [backlog.yaml](backlog.yaml) · Log: [request-log.md](request-log.md)
 - User guide: [External MCP Server Import](../../documentation/guides/external-mcp-import.md) · Bit authors: [Tool Lifecycle Migration Guide](../../documentation/guides/tool-lifecycle-migration.md) · [api-gateway permissions](../../documentation/services/api-gateway.md)
 
