@@ -9,6 +9,7 @@ import {
   generateIdempotencyKey,
   extractIdempotencyHints,
   mergeIdempotencyConfig,
+  resolveIdempotencyId,
   type IdempotencyConfig,
   type SubscriptionIdempotencyConfig,
 } from './idempotency-middleware';
@@ -453,5 +454,35 @@ describe('Idempotency Middleware', () => {
       // Logged errors
       expect(mockLogger.error).toHaveBeenCalledTimes(3);
     });
+  });
+});
+
+describe('resolveIdempotencyId (Sprint 72, BL-021)', () => {
+  it('uses an explicit idempotencyKey attribute first (same rule as message-bus dedupe)', () => {
+    expect(resolveIdempotencyId({ correlationId: 'cause-1' }, { idempotencyKey: 'event-1' })).toBe('event-1');
+    expect(resolveIdempotencyId({ correlationId: 'cause-1' }, { 'Idempotency-Key': 'event-2' })).toBe('event-2');
+  });
+
+  it('falls back to the message correlationId', () => {
+    expect(resolveIdempotencyId({ correlationId: 'cause-1' }, { type: 'x' })).toBe('cause-1');
+    expect(resolveIdempotencyId({ correlationId: 'cause-1' }, { idempotencyKey: '' })).toBe('cause-1');
+    expect(resolveIdempotencyId({ correlationId: 'cause-1' })).toBe('cause-1');
+  });
+
+  it('is unchanged for busAttrsFromEvent publishers (idempotencyKey = correlationId)', () => {
+    expect(resolveIdempotencyId({ correlationId: 'c' }, { idempotencyKey: 'c', correlationId: 'c' })).toBe('c');
+  });
+
+  it('returns undefined without any identifier (no Redis check)', () => {
+    expect(resolveIdempotencyId({}, {})).toBeUndefined();
+    expect(resolveIdempotencyId(null)).toBeUndefined();
+  });
+
+  it('gives a batch sharing one correlationId distinct Redis keys', () => {
+    const keys = ['e1', 'e2', 'e3'].map((eventId) => generateIdempotencyKey({
+      topic: 'internal.tool.updated.v2',
+      correlationId: resolveIdempotencyId({ correlationId: 'bit-utility-i1-stopped' }, { idempotencyKey: eventId })!,
+    }));
+    expect(new Set(keys).size).toBe(3);
   });
 });

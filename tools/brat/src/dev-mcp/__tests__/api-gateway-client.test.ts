@@ -310,6 +310,24 @@ describe('ApiGatewayClient', () => {
       expect(response?.message?.text).toBe('Response');
     });
 
+    it('rejects the matching request on a correlated gateway error frame (Sprint 72, D15e)', async () => {
+      const responsePromise = client.sendMessage({
+        type: 'event.inject.v2',
+        payload: { event: { type: 'chat.message.v1' } },
+        metadata: { id: 'corr-denied' },
+        waitForResponse: true,
+      });
+      setImmediate(() => {
+        mockWsInstance!.simulateMessage({
+          type: 'chat.error',
+          payload: { message: 'Permission denied: event.inject.v2 requires "event:inject" permission.' },
+          metadata: { timestamp: new Date().toISOString(), id: 'corr-denied' },
+        } as any);
+      });
+      await expect(responsePromise).rejects.toThrow(/api-gateway rejected the frame: Permission denied/);
+      expect((client as any).pendingResponses.size).toBe(0);
+    });
+
     it('should handle multiple concurrent requests', async () => {
       const promise1 = client.sendMessage({
         type: 'chat.message.v1',

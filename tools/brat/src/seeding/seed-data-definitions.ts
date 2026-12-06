@@ -27,11 +27,84 @@ export function generateSeedData(options: SeedingOptions = {}): SeedDataSet {
   };
 }
 
+/** Sprint 72 (D19): id of the routing rule that sends import requests to tool-orchestrator. */
+export const MCP_IMPORT_REQUEST_RULE_ID = 'mcp-import-request';
+
 /**
- * Get initial routing rules (4 rules from spec)
+ * Sprint 72 (D19): route `mcp.import.requested.v1` (a plain api-gateway frame, stage 'initial') straight
+ * to tool-orchestrator's import handler on the step topic internal.mcp.import.requested.v1.
+ * - priority 5: lower than every other rule (lowest in use on staging is 10, BL-001), so it wins
+ *   over initial-contextualization (100), which matches every initial event;
+ * - skips auth, reflex and query-analysis: no LLM call, no user record; authorization is
+ *   tool-orchestrator's (ingress.principal + mcp:import, D16);
+ * - maxAttempts 1: an import is not retried by the router; the client re-sends with a new correlationId.
+ * Existing environments get this rule as a single-row upsert (mcpImportRuleUpsertSql), never a full
+ * `brat seed`, which would overwrite every seeded rule.
+ */
+export function getMcpImportRequestRule() {
+  return {
+    id: MCP_IMPORT_REQUEST_RULE_ID,
+    enabled: true,
+    priority: 5,
+    description: 'Route external MCP import requests (mcp.import.requested.v1) to tool-orchestrator (Sprint 72)',
+    logic: JSON.stringify({
+      and: [
+        { '==': [{ var: 'type' }, 'mcp.import.requested.v1'] },
+        { '==': [{ var: 'routing.stage' }, 'initial'] },
+      ],
+    }),
+    routing: {
+      slip: [
+        {
+          v: '1',
+          id: 'tool-orchestrator',
+          nextTopic: 'internal.mcp.import.requested.v1',
+          attributes: { origin: 'event-router' },
+          maxAttempts: 1,
+        },
+      ],
+      stage: 'reaction',
+    },
+    enrichments: {
+      annotations: [],
+    },
+  };
+}
+
+/** The routing_rules.data JSON the seed writer stores for a rule (same shape as seedRoutingRules). */
+export function routingRuleRowData(rule: ReturnType<typeof getMcpImportRequestRule>) {
+  return {
+    enabled: rule.enabled,
+    priority: rule.priority,
+    description: rule.description,
+    logic: rule.logic,
+    routing: rule.routing,
+    enrichments: rule.enrichments || null,
+  };
+}
+
+/**
+ * SQL for an EXISTING environment (Sprint 72, D19): upsert only the import rule, or remove it. Never run
+ * a full `brat seed` there (it overwrites every seeded rule). Single quotes in the JSON are escaped.
+ */
+export function mcpImportRuleUpsertSql(): { upsert: string; remove: string } {
+  const json = JSON.stringify(routingRuleRowData(getMcpImportRequestRule())).replace(/'/g, "''");
+  return {
+    upsert:
+      `INSERT INTO routing_rules (id, data, created_at, updated_at) VALUES ('${MCP_IMPORT_REQUEST_RULE_ID}', '${json}'::jsonb, NOW(), NOW()) ` +
+      `ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW();`,
+    remove: `DELETE FROM routing_rules WHERE id = '${MCP_IMPORT_REQUEST_RULE_ID}';`,
+  };
+}
+
+/**
+ * Get initial routing rules (4 rules from spec, plus the Sprint 72 import rule)
  */
 function getInitialRoutingRules(botName: string) {
   return [
+    // 0. External MCP import requests (Sprint 72, D19)
+    getMcpImportRequestRule(),
+
     // 1. Initial Contextualization
     {
       id: 'initial-contextualization',

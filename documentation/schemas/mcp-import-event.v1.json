@@ -1,0 +1,185 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://bitbrat.dev/schemas/mcp-import-event.v1.json",
+  "title": "External MCP Import Event (InternalEventV2)",
+  "description": "InternalEventV2 envelopes of type mcp.import.requested.v1, mcp.import.completed.v1 and mcp.import.failed.v1 (Sprint 72). Requests arrive at tool-orchestrator on internal.mcp.import.requested.v1 (routing-slip step, event-router rule mcp-import-request); outcomes return to the requester through egress and are published on internal.mcp.import.completed.v1 / internal.mcp.import.failed.v1. Requests never carry secret values (auth.secretRef names an env var). TypeScript source of truth: McpImport* types and guards in src/types/events.ts; decisions D1, D2, D7 in planning/sprint-72-5vrcoa/execution-plan.md.",
+  "type": "object",
+  "required": ["v", "correlationId", "type", "ingress", "identity", "egress", "routing", "payload"],
+  "additionalProperties": true,
+  "properties": {
+    "v": { "const": "2" },
+    "correlationId": { "type": "string", "minLength": 1 },
+    "traceId": { "type": "string" },
+    "type": { "enum": ["mcp.import.requested.v1", "mcp.import.completed.v1", "mcp.import.failed.v1"] },
+    "ingress": {
+      "type": "object",
+      "required": ["ingressAt", "source", "connector"],
+      "properties": {
+        "ingressAt": { "type": "string", "format": "date-time" },
+        "source": { "type": "string", "minLength": 1 },
+        "connector": { "type": "string", "minLength": 1 },
+        "channel": { "type": "string" }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "required": ["external"],
+      "properties": {
+        "external": {
+          "type": "object",
+          "required": ["id", "platform"],
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "platform": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "egress": {
+      "type": "object",
+      "required": ["destination", "connector"],
+      "properties": {
+        "destination": { "type": "string" },
+        "connector": { "type": "string", "minLength": 1 }
+      }
+    },
+    "routing": {
+      "type": "object",
+      "required": ["stage", "slip", "history"],
+      "properties": {
+        "stage": { "type": "string", "minLength": 1 },
+        "slip": { "type": "array" },
+        "history": { "type": "array" }
+      }
+    },
+    "annotations": { "type": "array" },
+    "payload": { "type": "object" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "mcp.import.requested.v1" } }, "required": ["type"] },
+      "then": { "properties": { "payload": { "$ref": "#/definitions/requestPayload" } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "mcp.import.completed.v1" } }, "required": ["type"] },
+      "then": { "properties": { "payload": { "$ref": "#/definitions/completedPayload" } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "mcp.import.failed.v1" } }, "required": ["type"] },
+      "then": { "properties": { "payload": { "$ref": "#/definitions/failedPayload" } } }
+    }
+  ],
+  "definitions": {
+    "nonEmptyStringList": {
+      "type": "array",
+      "maxItems": 256,
+      "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+    },
+    "requestPayload": {
+      "type": "object",
+      "description": "McpImportRequestPayloadV1. Unknown fields are rejected; in particular command, args, env, headers, connectionConfig, requestedBy and autoUpdate.",
+      "required": ["serverName"],
+      "additionalProperties": false,
+      "properties": {
+        "action": { "enum": ["import", "remove"], "default": "import" },
+        "serverName": { "type": "string", "minLength": 1, "maxLength": 64, "description": "tool-orchestrator enforces ^ext-[a-z0-9][a-z0-9-]{0,40}$ (D4)." },
+        "transport": { "enum": ["streamable-http", "sse", "stdio"], "description": "sse is an alias of streamable-http; stdio is always rejected (UNSUPPORTED_TRANSPORT)." },
+        "url": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "auth": {
+          "type": "object",
+          "required": ["type", "secretRef"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "bearer" },
+            "secretRef": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Name of an EXTERNAL_MCP_* env var in tool-orchestrator (D7); never the secret value." }
+          }
+        },
+        "options": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "toolFilter": { "$ref": "#/definitions/nonEmptyStringList" },
+            "requiredRoles": { "$ref": "#/definitions/nonEmptyStringList" },
+            "autoUpdate": { "const": false }
+          }
+        },
+        "client": {
+          "type": "object",
+          "required": ["source"],
+          "additionalProperties": false,
+          "properties": {
+            "source": { "enum": ["brat-cli", "dev-mcp-tool"] },
+            "version": { "type": "string", "minLength": 1, "maxLength": 64 }
+          }
+        }
+      },
+      "if": { "properties": { "action": { "const": "remove" } }, "required": ["action"] },
+      "else": { "required": ["serverName", "transport", "url"] }
+    },
+    "requestedBy": {
+      "type": "object",
+      "required": ["principal", "connectionUserId"],
+      "description": "Derived by tool-orchestrator from ingress.principal and identity.external.id; never declared by the client.",
+      "properties": {
+        "principal": { "type": "string", "minLength": 1 },
+        "connectionUserId": { "type": "string", "minLength": 1 },
+        "clientSource": { "enum": ["brat-cli", "dev-mcp-tool"] }
+      }
+    },
+    "completedPayload": {
+      "type": "object",
+      "required": ["action", "serverName", "tools", "summary", "requestedBy"],
+      "properties": {
+        "action": { "enum": ["import", "remove"] },
+        "serverName": { "type": "string", "minLength": 1 },
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "status"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "exposedName": { "type": "string", "minLength": 1 },
+              "status": { "enum": ["registered", "updated", "skipped", "removed"] },
+              "reason": { "type": "string" }
+            }
+          }
+        },
+        "summary": {
+          "type": "object",
+          "required": ["registered", "updated", "skipped", "removed"],
+          "properties": {
+            "registered": { "type": "integer", "minimum": 0 },
+            "updated": { "type": "integer", "minimum": 0 },
+            "skipped": { "type": "integer", "minimum": 0 },
+            "removed": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "requestedBy": { "$ref": "#/definitions/requestedBy" }
+      }
+    },
+    "failedPayload": {
+      "type": "object",
+      "required": ["action", "serverName", "error", "requestedBy"],
+      "properties": {
+        "action": { "enum": ["import", "remove"] },
+        "serverName": { "type": "string", "description": "Empty when the request carried no usable server name." },
+        "error": {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": {
+            "code": {
+              "enum": [
+                "INVALID_REQUEST", "FORBIDDEN", "EXPIRED", "UNSUPPORTED_TRANSPORT", "URL_NOT_ALLOWED", "NAME_CONFLICT",
+                "SECRET_NOT_FOUND", "CONNECTION_FAILED", "TIMEOUT", "NO_TOOLS_MATCHED", "TOO_MANY_TOOLS", "NOT_FOUND",
+                "NOT_EXTERNAL", "INTERNAL_ERROR"
+              ]
+            },
+            "message": { "type": "string", "minLength": 1 }
+          }
+        },
+        "requestedBy": { "$ref": "#/definitions/requestedBy" }
+      }
+    }
+  }
+}

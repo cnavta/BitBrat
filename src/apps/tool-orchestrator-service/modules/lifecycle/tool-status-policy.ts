@@ -16,16 +16,22 @@ import type { ToolLifecycleInfo, ToolRegistryDocument, ToolStatus } from '../typ
 export const DEPRECATED_BY_BIT_STOPPED = 'bit.stopped' as const;
 /** Marker for tools degraded because their source Bit stopped heartbeating (Sprint 71). */
 export const DEGRADED_BY_HEARTBEAT_TIMEOUT = 'heartbeat.timeout' as const;
+/** Marker for tools degraded because the liveness probe could not reach their imported external server (Sprint 72, D10). */
+export const DEGRADED_BY_EXTERNAL_UNREACHABLE = 'external.unreachable' as const;
 
-/** What caused a lifecycle-driven transition (mirrors ToolLifecycleTrigger in src/types/events.ts). */
-export type StatusTransitionTrigger = 'bit.stopped' | 'bit.started' | 'bit.heartbeat' | 'heartbeat.timeout';
+export type DegradationMarker = typeof DEGRADED_BY_HEARTBEAT_TIMEOUT | typeof DEGRADED_BY_EXTERNAL_UNREACHABLE;
+
+/** What caused a lifecycle-driven transition (mirrors ToolLifecycleTriggerV2 in src/types/events.ts). */
+export type StatusTransitionTrigger =
+  | 'bit.stopped' | 'bit.started' | 'bit.heartbeat' | 'heartbeat.timeout'
+  | 'external.unreachable' | 'external.recovered';
 
 export interface StatusTransition {
   from: ToolStatus;
   to: ToolStatus;
   trigger: StatusTransitionTrigger;
   /** Lifecycle marker the tool must carry for the transition to apply (recovery undoes only its own work). */
-  requires?: { deprecatedBy?: typeof DEPRECATED_BY_BIT_STOPPED; degradedBy?: typeof DEGRADED_BY_HEARTBEAT_TIMEOUT };
+  requires?: { deprecatedBy?: typeof DEPRECATED_BY_BIT_STOPPED; degradedBy?: DegradationMarker };
 }
 
 /**
@@ -41,6 +47,10 @@ export const TRANSITIONS: readonly StatusTransition[] = [
   // A degraded Bit that then shuts down gracefully: its tools become temporarily unavailable.
   { from: 'degraded', to: 'deprecated', trigger: 'bit.stopped', requires: { degradedBy: DEGRADED_BY_HEARTBEAT_TIMEOUT } },
   { from: 'deprecated', to: 'active', trigger: 'bit.started', requires: { deprecatedBy: DEPRECATED_BY_BIT_STOPPED } },
+  // Sprint 72 (D10): an imported external server stopped answering probes / answered again. Recovery
+  // undoes only the probe's own degradation; deprecated and disabled tools never change.
+  { from: 'active', to: 'degraded', trigger: 'external.unreachable' },
+  { from: 'degraded', to: 'active', trigger: 'external.recovered', requires: { degradedBy: DEGRADED_BY_EXTERNAL_UNREACHABLE } },
 ];
 
 type StatusCarrier = Pick<ToolRegistryDocument, 'status'> & { lifecycle?: ToolLifecycleInfo };
@@ -114,7 +124,9 @@ export function executionPolicy(tool: PolicyInput): ExecutionDecision {
       return {
         action: 'execute-with-warning',
         reason: tool.lifecycle?.degradedReason
-          ?? `Source service${source ? ` '${source}'` : ''} missed its heartbeats`,
+          ?? (tool.lifecycle?.degradedBy === DEGRADED_BY_EXTERNAL_UNREACHABLE
+            ? `External MCP server${source ? ` '${source}'` : ''} did not answer its liveness probes`
+            : `Source service${source ? ` '${source}'` : ''} missed its heartbeats`),
       };
     case 'deprecated': {
       if (tool.lifecycle?.deprecatedBy === DEPRECATED_BY_BIT_STOPPED) {
@@ -197,21 +209,24 @@ export function lifecycleForReactivation(prev: ToolLifecycleInfo | undefined, ct
   };
 }
 
-/** active -> degraded because the source Bit stopped heartbeating. */
+/**
+ * active -> degraded because the source Bit stopped heartbeating, or (Sprint 72, `by`
+ * 'external.unreachable') because an imported external server stopped answering probes.
+ */
 export function lifecycleForDegradation(
   prev: ToolLifecycleInfo | undefined,
-  ctx: TransitionContext & { reason: string },
+  ctx: TransitionContext & { reason: string; by?: DegradationMarker },
 ): ToolLifecycleInfo {
   return {
     ...without(prev, [...DEPRECATION_KEYS, ...DEGRADATION_KEYS]),
-    degradedBy: DEGRADED_BY_HEARTBEAT_TIMEOUT,
+    degradedBy: ctx.by ?? DEGRADED_BY_HEARTBEAT_TIMEOUT,
     degradedAt: ctx.at,
     degradedReason: ctx.reason,
     ...(ctx.instanceId !== undefined && { instanceId: ctx.instanceId }),
   };
 }
 
-/** degraded(heartbeat.timeout) -> active because the Bit heartbeated again or restarted. */
+/** degraded -> active: the Bit heartbeated again or restarted, or (Sprint 72) a probe of the external server succeeded. */
 export function lifecycleForRecovery(prev: ToolLifecycleInfo | undefined, ctx: TransitionContext): ToolLifecycleInfo {
   return {
     ...without(prev, DEGRADATION_KEYS),

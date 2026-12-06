@@ -16,13 +16,16 @@ import {
 export interface ToolRemovalContext {
   reason?: string;
   removedBy?: string;
-  trigger?: 'admin' | 'dedupe' | 'discovery';
+  /** Sprint 72: 'import' for rows removed by an external server re-import or removal. */
+  trigger?: 'admin' | 'dedupe' | 'discovery' | 'import';
+  /** Sprint 72: the cause's correlationId (e.g. the import request), carried into tool.removed.v2. */
+  correlationId?: string;
 }
 
 /** Sprint 71: notified after a tool row was deleted (only when the row existed). */
 export type ToolRemovalObserver = (
   removed: { id: string; origin?: string },
-  ctx: Required<ToolRemovalContext>,
+  ctx: Required<Omit<ToolRemovalContext, 'correlationId'>> & Pick<ToolRemovalContext, 'correlationId'>,
 ) => void | Promise<void>;
 
 export interface McpToolDefinition {

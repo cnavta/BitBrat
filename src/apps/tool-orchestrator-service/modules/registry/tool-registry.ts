@@ -322,6 +322,7 @@ export class ToolRegistry implements IToolRegistry {
             reason: ctx?.reason ?? 'deleted',
             removedBy: ctx?.removedBy ?? 'tool-orchestrator',
             trigger: ctx?.trigger ?? 'admin',
+            ...(ctx?.correlationId && { correlationId: ctx.correlationId }),
           },
         );
       } catch (err) {

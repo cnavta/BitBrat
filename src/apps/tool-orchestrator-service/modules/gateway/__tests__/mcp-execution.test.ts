@@ -141,6 +141,29 @@ describe('ToolGateway - MCP Execution', () => {
     );
   });
 
+  describe('Imported external tools (Sprint 72, BL-006)', () => {
+    it('calls the external server by the remote tool name and sends no internal _meta', async () => {
+      const tool = createMcpTool({
+        id: 'mcp:ext-fixture/echo',
+        canonicalName: 'ext-fixture.echo',
+        namespaces: ['external'],
+        sourceMetadata: {
+          mcpServer: { name: 'ext-fixture' },
+          external: { remoteName: 'echo', importedVia: 'internal.mcp.import.requested.v1', importedAt: '2026-12-04T15:00:00.000Z' },
+        },
+      } as any);
+      mockToolRegistry.getTool.mockResolvedValue(tool);
+      mockModelRegistry.getModel.mockResolvedValue(createModel());
+      mockMcpClient.callTool.mockResolvedValue({ content: [{ type: 'text', text: 'hi' }], isError: false });
+
+      await toolGateway.execute(tool.id, { text: 'hi' }, createContext());
+
+      expect(mockMcpClientManager.getClient).toHaveBeenCalledWith('ext-fixture');
+      expect(mockMcpClient.callTool).toHaveBeenCalledWith({ name: 'echo', arguments: { text: 'hi' } });
+      expect(JSON.stringify(mockMcpClient.callTool.mock.calls[0])).not.toMatch(/test-user|test-session|test-correlation-id|_meta/);
+    });
+  });
+
   describe('MCP Tool Success', () => {
     it('should execute MCP tool successfully with text response', async () => {
       const tool = createMcpTool();

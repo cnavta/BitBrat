@@ -58,7 +58,7 @@ export class FirestoreApiTokenStore implements IApiTokenStore {
 
       return {
         token_hash: hash,
-        uid: data.uid || data.user_id,
+        uid: data.uid || data.user_id || data.userId,
         expires_at: data.expires_at ? data.expires_at.toDate() : null,
         created_at: data.created_at ? data.created_at.toDate() : new Date(),
         last_used_at: data.last_used_at ? data.last_used_at.toDate() : null,
@@ -118,7 +118,7 @@ export class DocumentStoreApiTokenStore implements IApiTokenStore {
 
         return {
           token_hash: hash,
-          uid: doc.uid || doc.user_id,
+          uid: doc.uid || doc.user_id || doc.userId,
           expires_at: doc.expires_at ? new Date(doc.expires_at) : null,
           created_at: doc.created_at ? new Date(doc.created_at) : new Date(),
           last_used_at: doc.last_used_at ? new Date(doc.last_used_at) : null,
@@ -135,7 +135,7 @@ export class DocumentStoreApiTokenStore implements IApiTokenStore {
 
       return {
         token_hash: hash,
-        uid: doc.uid || doc.user_id,
+        uid: doc.uid || doc.user_id || doc.userId,
         expires_at: doc.expires_at ? new Date(doc.expires_at) : null,
         created_at: doc.created_at ? new Date(doc.created_at) : new Date(),
         last_used_at: doc.last_used_at ? new Date(doc.last_used_at) : null,
@@ -192,35 +192,42 @@ export function createApiTokenStore(
   return new FirestoreApiTokenStore(getFirestore(), logger, collectionOrTable || 'gateways/api/tokens');
 }
 
+/** A validated bearer token: its owner and its own permissions (api_tokens.permissions). */
+export interface AuthenticatedToken {
+  uid: string;
+  permissions: string[];
+}
+
 export class AuthService {
-  private cache: Map<string, { uid: string; expires_at?: Date | null }> = new Map();
+  private cache: Map<string, { uid: string; permissions: string[]; expires_at?: Date | null }> = new Map();
   private readonly CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
-  private readonly tokenStore: IApiTokenStore;
-  private pool?: any; // pg.Pool for direct SQL queries
 
   constructor(
     dbOrStore: Firestore | IDocumentStore,
     private readonly logger: Logger,
-    pool?: any  // Optional: pg.Pool for getUserPermissions()
+    pool?: any  // Optional: pg.Pool so token lookups also read the permissions column
   ) {
     // Create token store based on backend type
     this.tokenStore = createApiTokenStore(dbOrStore, logger, undefined, pool);
-    this.pool = pool;
   }
 
+  private tokenStore: IApiTokenStore;
+
   /**
-   * Validates a bearer token.
+   * Validates a bearer token and returns its owner and permissions (Sprint 72, D15).
    * 1. Hashes the token using SHA-256.
-   * 2. Checks local cache.
-   * 3. If not in cache, queries storage (Firestore or PostgreSQL).
-   * 4. Updates cache and last_used_at.
+   * 2. Checks the local cache (owner and permissions are cached together).
+   * 3. Otherwise queries storage; an unknown, expired or ownerless token is rejected.
+   * 4. Updates the cache and last_used_at.
+   *
+   * Permissions come ONLY from the token row. There is no lookup by user id and no grant by
+   * user-id prefix (both let a client obtain permissions it was never given, REQ-004).
    */
-  public async validateToken(token: string): Promise<string | null> {
+  public async authenticate(token: string): Promise<AuthenticatedToken | null> {
     if (!token) return null;
 
     const hash = crypto.createHash('sha256').update(token).digest('hex');
 
-    // Check cache
     const cached = this.cache.get(hash);
     if (cached) {
       if (cached.expires_at && cached.expires_at.getTime() < Date.now()) {
@@ -228,10 +235,9 @@ export class AuthService {
         this.logger.warn('auth.token_expired.cache', { hash: hash.substring(0, 8) });
         return null;
       }
-      return cached.uid;
+      return { uid: cached.uid, permissions: [...cached.permissions] };
     }
 
-    // Query storage
     try {
       const tokenInfo = await this.tokenStore.getToken(hash);
 
@@ -241,95 +247,48 @@ export class AuthService {
       }
 
       const { uid, expires_at } = tokenInfo;
+      if (!uid) {
+        this.logger.warn('auth.token_missing_owner', { hash: hash.substring(0, 8) });
+        return null;
+      }
 
       if (expires_at && expires_at.getTime() < Date.now()) {
         this.logger.warn('auth.token_expired.db', { uid, hash: hash.substring(0, 8) });
         return null;
       }
 
-      // Update cache
-      this.cache.set(hash, { uid, expires_at });
-      setTimeout(() => this.cache.delete(hash), this.CACHE_TTL_MS);
+      const permissions = Array.isArray(tokenInfo.permissions)
+        ? tokenInfo.permissions.filter((p): p is string => typeof p === 'string' && p.length > 0)
+        : [];
+
+      this.cache.set(hash, { uid, permissions, expires_at });
+      setTimeout(() => this.cache.delete(hash), this.CACHE_TTL_MS).unref?.();
 
       // Async update last_used_at (fire-and-forget)
       this.tokenStore.updateLastUsed(hash).catch(err => {
         this.logger.error('auth.update_last_used_failed', { error: err.message, uid });
       });
 
-      return uid;
+      return { uid, permissions: [...permissions] };
     } catch (err: any) {
       this.logger.error('auth.validate_token_error', { error: err.message });
       return null;
     }
   }
 
-  /**
-   * Get permissions for a given userId.
-   *
-   * Sprint 39: Permission-gated access control for event.inject.v2 and other
-   * restricted features.
-   *
-   * Auto-grants:
-   * - brat-dev-mcp:* → ['event:inject'] (Dev MCP tools)
-   * - dev-tools:* → ['event:inject'] (Development tools)
-   *
-   * @param userId - User ID (e.g., 'brat-dev-mcp:staging', 'user-123')
-   * @returns Array of permission strings (e.g., ['event:inject', 'admin:read'])
-   */
-  public async getUserPermissions(userId: string): Promise<string[]> {
-    if (!userId) {
-      return [];
-    }
-
-    // Auto-grant event:inject for dev tokens (Sprint 39 security model)
-    const isDevToken = userId.startsWith('brat-dev-mcp:') || userId.startsWith('dev-tools:');
-    if (isDevToken) {
-      this.logger.debug('auth.auto_grant_permissions', {
-        userId,
-        permissions: ['event:inject'],
-        reason: 'dev_token_pattern',
-      });
-      return ['event:inject'];
-    }
-
-    // Query permissions from database
-    try {
-      // Use direct SQL if pool available (Sprint 39: permissions column)
-      if (this.pool) {
-        const result = await this.pool.query(
-          `SELECT permissions FROM api_tokens WHERE data->>'uid' = $1 LIMIT 1`,
-          [userId]
-        );
-
-        if (result.rows.length > 0) {
-          const permissions = result.rows[0].permissions || [];
-          return Array.isArray(permissions) ? permissions : [];
-        }
-
-        // Not found - return empty array
-        return [];
-      }
-
-      // Fallback: Query via IDocumentStore (permissions in data column)
-      // This is less efficient but works if pool not available
-      const allTokens = await this.tokenStore instanceof DocumentStoreApiTokenStore
-        ? [] // DocumentStore doesn't support efficient user lookup without pool
-        : [];
-
-      this.logger.warn('auth.get_permissions_no_pool', {
-        userId,
-        message: 'Pool not available, returning empty permissions (non-dev user)',
-      });
-
-      return [];
-    } catch (err: any) {
-      // Fail-safe: On error, return empty permissions (deny by default)
-      this.logger.error('auth.get_permissions_error', {
-        error: err.message,
-        userId,
-        stack: err.stack,
-      });
-      return [];
-    }
+  /** Validates a bearer token and returns its owner (see authenticate). */
+  public async validateToken(token: string): Promise<string | null> {
+    return (await this.authenticate(token))?.uid ?? null;
   }
+}
+
+/** Connection ids that the local-only dev auto-grant applies to (Sprint 39 prefixes). */
+export const DEV_AUTO_GRANT_PREFIXES = ['brat-dev-mcp:', 'dev-tools:'] as const;
+
+/**
+ * Sprint 72 (D15f): permissions the local-only API_GATEWAY_DEV_AUTO_GRANT adds for a connection id.
+ * Restores only the Sprint 39 dev grant (event:inject) and NEVER grants mcp:import.
+ */
+export function devAutoGrantPermissions(connectionUserId: string): string[] {
+  return DEV_AUTO_GRANT_PREFIXES.some((p) => connectionUserId.startsWith(p)) ? ['event:inject'] : [];
 }

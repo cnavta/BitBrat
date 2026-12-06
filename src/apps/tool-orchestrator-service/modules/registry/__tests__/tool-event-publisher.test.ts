@@ -1,6 +1,7 @@
 /**
- * ToolEventPublisher (Sprint 71, BL-009, D7): payloads, emission map, fail-open, flag gating, and
- * end-to-end emission from the lifecycle coordinator / heartbeat monitor (one event per tool, after write).
+ * ToolEventPublisher (Sprint 71, BL-009, D7; Sprint 72, BL-021, D18): InternalEventV2 events on the v2
+ * topics, emission map, fail-open, flag gating, and end-to-end emission from the lifecycle coordinator /
+ * heartbeat monitor (one event per tool, after write).
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -15,37 +16,53 @@ import {
 } from '../../lifecycle/bit-lifecycle-coordinator';
 import { FakeDocumentStore } from '../../lifecycle/__fixtures__/fake-document-store';
 import {
-  INTERNAL_TOOL_DEPRECATED_V1,
-  INTERNAL_TOOL_REGISTERED_V1,
-  INTERNAL_TOOL_REMOVED_V1,
-  INTERNAL_TOOL_UPDATED_V1,
-  isToolLifecycleEventV1,
+  INTERNAL_TOOL_DEPRECATED_V2,
+  INTERNAL_TOOL_REGISTERED_V2,
+  INTERNAL_TOOL_REMOVED_V2,
+  INTERNAL_TOOL_UPDATED_V2,
+  isToolLifecycleEventV2,
   type BitHeartbeatEventV1,
   type BitStoppedEventV1,
 } from '../../../../../types/events';
 import type { ToolRegistryDocument } from '../../types';
 
-const schema = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../../../documentation/schemas/tool-lifecycle-event.v1.json'), 'utf8'));
+const schema = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../../../documentation/schemas/tool-lifecycle-event.v2.json'), 'utf8'));
 const ajv = new Ajv({ allErrors: true, strict: false });
 addFormats(ajv);
 const validateSchema = ajv.compile(schema);
 
-type Sent = { topic: string; payload: any };
+/** payload = event.payload (the Sprint 71 body); event = the full InternalEventV2; attrs = bus attributes. */
+type Sent = { topic: string; payload: any; event: any; attrs: any };
 const NOW = new Date('2026-12-02T12:00:00.000Z');
 
-function makePublisher(opts: { enabled?: boolean; publish?: (t: string, p: any) => Promise<void>; timeoutMs?: number } = {}) {
+function makePublisher(opts: { enabled?: boolean; publish?: (t: string, e: any, a: any) => Promise<void>; timeoutMs?: number } = {}) {
   const sent: Sent[] = [];
   const logger = { info: jest.fn(), warn: jest.fn(), debug: jest.fn() };
-  const publish = jest.fn(opts.publish ?? (async (topic: string, payload: any) => { sent.push({ topic, payload }); }));
+  const publish = jest.fn(opts.publish ?? (async (topic: string, event: any, attrs: any) => { sent.push({ topic, payload: event.payload, event, attrs }); }));
   const publisher = new ToolEventPublisher({
     publish, enabled: () => opts.enabled ?? true, logger, timeoutMs: opts.timeoutMs ?? 3000, now: () => NOW,
   });
   return { publisher, publish, sent, logger };
 }
 
-const expectValid = (payload: any) => {
-  expect(isToolLifecycleEventV1(payload)).toBe(true);
-  expect(validateSchema(payload)).toBe(true);
+/** Validates the full InternalEventV2 (guard and v2 schema) plus the D18 envelope and bus attributes. */
+const expectValid = (s: Sent) => {
+  expect(isToolLifecycleEventV2(s.event)).toBe(true);
+  expect(validateSchema(s.event)).toBe(true);
+  expect(s.event).toMatchObject({
+    v: '2',
+    type: `tool.${s.payload.eventType}.v2`,
+    ingress: { source: 'tool-orchestrator', connector: 'system' },
+    identity: { external: { id: 'system', platform: 'bitbrat' } },
+    egress: { destination: 'internal', connector: 'system' },
+    routing: { stage: 'meta', slip: [], history: [] },
+  });
+  expect(s.payload).not.toHaveProperty('v');
+  expect(s.payload).not.toHaveProperty('correlationId');
+  expect(s.payload).not.toHaveProperty('timestamp');
+  expect(s.attrs).toMatchObject({
+    type: s.event.type, correlationId: s.event.correlationId, idempotencyKey: s.payload.eventId, source: 'tool-orchestrator',
+  });
 };
 
 const registryDoc = (over: Partial<ToolRegistryDocument> = {}): ToolRegistryDocument => ({
@@ -66,18 +83,29 @@ const batch = (over: Partial<ToolTransitionBatch>): ToolTransitionBatch => ({
 
 describe('ToolEventPublisher (BL-009)', () => {
   describe('payloads', () => {
-    it('registered: valid payload on internal.tool.registered.v1', async () => {
+    it('registered: InternalEventV2 tool.registered.v2 on internal.tool.registered.v2', async () => {
       const { publisher, sent } = makePublisher();
       expect(await publisher.publishRegistered(registryDoc())).toBe(true);
       expect(sent).toHaveLength(1);
-      expect(sent[0].topic).toBe(INTERNAL_TOOL_REGISTERED_V1);
+      expect(sent[0].topic).toBe(INTERNAL_TOOL_REGISTERED_V2);
       expect(sent[0].payload).toMatchObject({
-        v: '1', eventType: 'registered', toolId: 'mcp:get_current_time', origin: 'utility', trigger: 'discovery',
+        eventType: 'registered', toolId: 'mcp:get_current_time', origin: 'utility', trigger: 'discovery',
         canonicalName: 'get_current_time', namespaces: ['utility'], source: { type: 'mcp', name: 'utility' },
         status: 'active', registeredAt: NOW.toISOString(), registeredBy: 'tool-orchestrator',
-        correlationId: expect.stringMatching(/^tool-registered-/),
       });
-      expectValid(sent[0].payload);
+      expect(sent[0].event.correlationId).toBe(`tool-registered-${sent[0].payload.eventId}`);
+      expect(sent[0].event.ingress.ingressAt).toBe(NOW.toISOString()); // the Sprint 71 timestamp
+      expectValid(sent[0]);
+    });
+
+    it('registered: carries an import trigger and the request correlationId (Sprint 72)', async () => {
+      const { publisher, sent } = makePublisher();
+      await publisher.publishRegistered(registryDoc({ id: 'mcp:ext-fixture/echo', sourceMetadata: { mcpServer: { name: 'ext-fixture' } } }), {
+        trigger: 'import', correlationId: 'req-123',
+      });
+      expect(sent[0].event.correlationId).toBe('req-123');
+      expect(sent[0].payload).toMatchObject({ trigger: 'import', origin: 'ext-fixture' });
+      expectValid(sent[0]);
     });
 
     it('registered: tolerates missing namespaces/description/inputSchema and compositions without origin', async () => {
@@ -86,59 +114,74 @@ describe('ToolEventPublisher (BL-009)', () => {
         id: 'grockle', source: 'composition', sourceMetadata: {}, namespaces: undefined, description: undefined, inputSchema: undefined,
       }));
       expect(sent[0].payload).not.toHaveProperty('origin');
-      expectValid(sent[0].payload);
+      expectValid(sent[0]);
     });
 
-    it('heartbeat timeout publishes tool.updated.v1 (status active->degraded), NOT tool.deprecated.v1', async () => {
+    it('heartbeat timeout publishes tool.updated.v2 (status active->degraded), NOT tool.deprecated.v2', async () => {
       const { publisher, sent } = makePublisher();
       expect(await publisher.publishTransitionBatch(batch({}))).toBe(2);
-      expect(sent.map((s) => s.topic)).toEqual([INTERNAL_TOOL_UPDATED_V1, INTERNAL_TOOL_UPDATED_V1]);
-      expect(sent.some((s) => s.topic === INTERNAL_TOOL_DEPRECATED_V1)).toBe(false);
+      expect(sent.map((s) => s.topic)).toEqual([INTERNAL_TOOL_UPDATED_V2, INTERNAL_TOOL_UPDATED_V2]);
+      expect(sent.some((s) => s.topic === INTERNAL_TOOL_DEPRECATED_V2)).toBe(false);
+      expect(sent.map((s) => s.event.correlationId)).toEqual(['heartbeat-timeout-utility-i1-1', 'heartbeat-timeout-utility-i1-1']);
       expect(sent[0].payload).toMatchObject({
         eventType: 'updated', toolId: 'mcp:a', origin: 'utility', trigger: 'heartbeat.timeout',
-        correlationId: 'heartbeat-timeout-utility-i1-1',
         changes: [{ field: 'status', oldValue: 'active', newValue: 'degraded' }],
         reason: 'No heartbeat from utility for 95s (timeout 90s)', updatedAt: NOW.toISOString(), updatedBy: 'tool-orchestrator',
       });
-      sent.forEach((s) => expectValid(s.payload));
+      sent.forEach(expectValid);
       expect(new Set(sent.map((s) => s.payload.eventId)).size).toBe(2);
+      // Shared correlationId, distinct idempotency keys: consumer dedupe must not collapse the batch.
+      expect(new Set(sent.map((s) => s.attrs.idempotencyKey)).size).toBe(2);
     });
 
-    it('bit.stopped publishes one tool.deprecated.v1 per tool, correlated to the stopped event', async () => {
+    it('bit.stopped publishes one tool.deprecated.v2 per tool, correlated to the stopped event', async () => {
       const { publisher, sent } = makePublisher();
       await publisher.publishTransitionBatch(batch({
         trigger: 'bit.stopped', to: 'deprecated', correlationId: 'bit-utility-i1-stopped', reason: 'Source Bit stopped: signal:SIGTERM',
         tools: [{ id: 'mcp:a', from: 'active', origin: 'utility' }, { id: 'mcp:b', from: 'degraded', origin: 'utility' }],
       }));
-      expect(sent.map((s) => s.topic)).toEqual([INTERNAL_TOOL_DEPRECATED_V1, INTERNAL_TOOL_DEPRECATED_V1]);
+      expect(sent.map((s) => s.topic)).toEqual([INTERNAL_TOOL_DEPRECATED_V2, INTERNAL_TOOL_DEPRECATED_V2]);
+      expect(sent[1].event.correlationId).toBe('bit-utility-i1-stopped');
       expect(sent[1].payload).toMatchObject({
-        eventType: 'deprecated', toolId: 'mcp:b', trigger: 'bit.stopped', correlationId: 'bit-utility-i1-stopped',
+        eventType: 'deprecated', toolId: 'mcp:b', trigger: 'bit.stopped',
         reason: 'Source Bit stopped: signal:SIGTERM', deprecatedAt: NOW.toISOString(),
       });
-      sent.forEach((s) => expectValid(s.payload));
+      sent.forEach(expectValid);
     });
 
     it.each([
       ['restart reactivation', 'bit.started', 'deprecated'],
       ['heartbeat recovery', 'bit.heartbeat', 'degraded'],
       ['restart recovery', 'bit.started', 'degraded'],
-    ])('%s publishes tool.updated.v1 back to active', async (_l, trigger, from) => {
+    ])('%s publishes tool.updated.v2 back to active', async (_l, trigger, from) => {
       const { publisher, sent } = makePublisher();
       await publisher.publishTransitionBatch(batch({ trigger: trigger as any, to: 'active', tools: [{ id: 'mcp:a', from: from as any }] }));
       expect(sent).toHaveLength(1);
-      expect(sent[0].topic).toBe(INTERNAL_TOOL_UPDATED_V1);
+      expect(sent[0].topic).toBe(INTERNAL_TOOL_UPDATED_V2);
       expect(sent[0].payload.changes).toEqual([{ field: 'status', oldValue: from, newValue: 'active' }]);
       expect(sent[0].payload.origin).toBe('utility'); // falls back to the batch's Bit
-      expectValid(sent[0].payload);
+      expectValid(sent[0]);
     });
 
-    it('removed: valid payload on internal.tool.removed.v1', async () => {
+    it('removed: tool.removed.v2 on internal.tool.removed.v2', async () => {
       const { publisher, sent } = makePublisher();
       await publisher.publishRemoved({ id: 'grockle' }, { reason: 'composition deleted (version 1)', removedBy: 'admin', trigger: 'admin' });
-      expect(sent[0].topic).toBe(INTERNAL_TOOL_REMOVED_V1);
+      expect(sent[0].topic).toBe(INTERNAL_TOOL_REMOVED_V2);
       expect(sent[0].payload).toMatchObject({ eventType: 'removed', toolId: 'grockle', trigger: 'admin', removedBy: 'admin', removedAt: NOW.toISOString() });
       expect(sent[0].payload).not.toHaveProperty('origin');
-      expectValid(sent[0].payload);
+      expect(sent[0].event.correlationId).toBe(`tool-removed-${sent[0].payload.eventId}`);
+      expectValid(sent[0]);
+    });
+
+    it.each([
+      ['import', 'tool-orchestrator'],
+      ['external.unreachable', 'tool-orchestrator'],
+      ['external.recovered', 'tool-orchestrator'],
+    ])('accepts the Sprint 72 trigger %s', async (trigger, removedBy) => {
+      const { publisher, sent } = makePublisher();
+      await publisher.publishRemoved({ id: 'mcp:ext-a/x', origin: 'ext-a' }, { reason: 'r', removedBy, trigger: trigger as any, correlationId: 'req-9' });
+      expect(sent[0].payload.trigger).toBe(trigger);
+      expectValid(sent[0]);
     });
   });
 
@@ -195,7 +238,9 @@ describe('Tool events from lifecycle transitions (BL-009 emission map, end to en
     sent = [];
     const publisher = new ToolEventPublisher({
       // Record the registry state at publish time to prove the write happened first.
-      publish: async (topic, payload) => { sent.push({ topic, payload: { ...payload, _statusAtPublish: store.peek(TOOL_REGISTRY_COLLECTION, payload.toolId)?.status } }); },
+      publish: async (topic, event, attrs) => {
+        sent.push({ topic, event, attrs, payload: { ...event.payload, correlationId: event.correlationId, _statusAtPublish: store.peek(TOOL_REGISTRY_COLLECTION, event.payload.toolId)?.status } });
+      },
       enabled: () => true,
       logger: { info: jest.fn(), warn: jest.fn(), debug: jest.fn() },
     });
@@ -223,9 +268,9 @@ describe('Tool events from lifecycle transitions (BL-009 emission map, end to en
   it('degrade -> recover -> stop: exactly one event per affected tool per transition, each after its write', async () => {
     expect(await coordinator.degradeIfSilent('utility', { instanceId: 'i1', baseTimeoutMs: 90_000 })).toBe('degraded');
     expect(sent.map((s) => [s.topic, s.payload.toolId, s.payload._statusAtPublish])).toEqual([
-      [INTERNAL_TOOL_UPDATED_V1, 'mcp:a', 'degraded'],
-      [INTERNAL_TOOL_UPDATED_V1, 'mcp:b', 'degraded'],
-      [INTERNAL_TOOL_UPDATED_V1, 'mcp:c', 'degraded'],
+      [INTERNAL_TOOL_UPDATED_V2, 'mcp:a', 'degraded'],
+      [INTERNAL_TOOL_UPDATED_V2, 'mcp:b', 'degraded'],
+      [INTERNAL_TOOL_UPDATED_V2, 'mcp:c', 'degraded'],
     ]);
 
     sent.length = 0;
@@ -235,13 +280,13 @@ describe('Tool events from lifecycle transitions (BL-009 emission map, end to en
     } as BitHeartbeatEventV1;
     expect(await coordinator.handleHeartbeat(hb)).toBe('recovered');
     expect(sent).toHaveLength(3);
-    expect(sent.every((s) => s.topic === INTERNAL_TOOL_UPDATED_V1 && s.payload._statusAtPublish === 'active'
+    expect(sent.every((s) => s.topic === INTERNAL_TOOL_UPDATED_V2 && s.payload._statusAtPublish === 'active'
       && s.payload.correlationId === 'bit-utility-i1-heartbeat-9' && s.payload.trigger === 'bit.heartbeat')).toBe(true);
 
     sent.length = 0;
     expect(await coordinator.handleStopped(stopped)).toBe('stopped');
     expect(sent).toHaveLength(3); // disabled tool excluded
-    expect(sent.every((s) => s.topic === INTERNAL_TOOL_DEPRECATED_V1 && s.payload._statusAtPublish === 'deprecated'
+    expect(sent.every((s) => s.topic === INTERNAL_TOOL_DEPRECATED_V2 && s.payload._statusAtPublish === 'deprecated'
       && s.payload.correlationId === 'bit-utility-i1-stopped')).toBe(true);
   });
 

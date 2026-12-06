@@ -16,6 +16,12 @@
 import { IngressManager } from '../ingress';
 import { Logger } from '../../../common/logging';
 import { InternalEventV2 } from '../../../types/events';
+import type { IngressPrincipal } from '../../../types/events';
+
+/** Sprint 72 (D15): the gateway-owned principal a connection's frames carry. */
+const principal = (permissions: string[], authenticated = true, uid = 'token-owner'): IngressPrincipal => ({
+  uid: authenticated ? uid : 'anonymous', authenticated, permissions, injected: false,
+});
 
 describe('IngressManager Security (event.inject.v2)', () => {
   let mockPublisher: any;
@@ -52,7 +58,7 @@ describe('IngressManager Security (event.inject.v2)', () => {
       });
 
       await expect(
-        manager.handleMessage('anonymous', frame, ['event:inject'])
+        manager.handleMessage('anonymous', frame, principal(['event:inject'], false))
       ).rejects.toThrow('event.inject.v2 is not available for anonymous connections');
 
       // Verify audit log
@@ -79,7 +85,7 @@ describe('IngressManager Security (event.inject.v2)', () => {
       });
 
       await expect(
-        manager.handleMessage('regular-user', frame, ['user:read'])
+        manager.handleMessage('regular-user', frame, principal(['user:read']))
       ).rejects.toThrow('event.inject.v2 requires "event:inject" permission');
 
       // Verify audit log
@@ -108,7 +114,7 @@ describe('IngressManager Security (event.inject.v2)', () => {
       });
 
       await expect(
-        manager.handleMessage('user-no-perms', frame, [])
+        manager.handleMessage('user-no-perms', frame, principal([]))
       ).rejects.toThrow('event.inject.v2 requires "event:inject" permission');
 
       expect(mockLogger.warn).toHaveBeenCalledWith(
@@ -135,7 +141,7 @@ describe('IngressManager Security (event.inject.v2)', () => {
       });
 
       await expect(
-        manager.handleMessage('authorized-user', frame, ['event:inject'])
+        manager.handleMessage('authorized-user', frame, principal(['event:inject']))
       ).resolves.not.toThrow();
 
       // Verify event published
@@ -168,7 +174,7 @@ describe('IngressManager Security (event.inject.v2)', () => {
       });
 
       await expect(
-        manager.handleMessage('test-user', frame, ['event:inject'])
+        manager.handleMessage('test-user', frame, principal(['event:inject']))
       ).rejects.toThrow('Invalid connector: "malicious-connector"');
 
       // Verify audit log
@@ -200,7 +206,7 @@ describe('IngressManager Security (event.inject.v2)', () => {
         });
 
         await expect(
-          manager.handleMessage('test-user', frame, ['event:inject'])
+          manager.handleMessage('test-user', frame, principal(['event:inject']))
         ).resolves.not.toThrow();
       }
 
@@ -221,7 +227,7 @@ describe('IngressManager Security (event.inject.v2)', () => {
         }
       });
 
-      await manager.handleMessage('test-user', frame, ['event:inject']);
+      await manager.handleMessage('test-user', frame, principal(['event:inject']));
 
       expect(mockPublisher.publishJson).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -255,7 +261,7 @@ describe('IngressManager Security (event.inject.v2)', () => {
         }
       });
 
-      await manager.handleMessage('real-user', frame, ['event:inject']);
+      await manager.handleMessage('real-user', frame, principal(['event:inject']));
 
       // Verify audit log captures both identities
       expect(mockLogger.info).toHaveBeenCalledWith(
@@ -285,7 +291,7 @@ describe('IngressManager Security (event.inject.v2)', () => {
         metadata: { id: 'correlation-123' }
       });
 
-      await manager.handleMessage('test-user', frame, ['event:inject']);
+      await manager.handleMessage('test-user', frame, principal(['event:inject']));
 
       expect(mockLogger.info).toHaveBeenCalledWith(
         'ingress.event_inject.published',
@@ -319,7 +325,7 @@ describe('IngressManager Security (event.inject.v2)', () => {
         }
       });
 
-      await manager.handleMessage('test-user', frame, ['event:inject']);
+      await manager.handleMessage('test-user', frame, principal(['event:inject']));
 
       // Verify routing slip was overwritten with safe defaults
       expect(mockPublisher.publishJson).toHaveBeenCalledWith(
@@ -348,7 +354,7 @@ describe('IngressManager Security (event.inject.v2)', () => {
       });
 
       await expect(
-        manager.handleMessage('test-user', frame, ['event:inject'])
+        manager.handleMessage('test-user', frame, principal(['event:inject']))
       ).rejects.toThrow('payload.event is required');
     });
 
@@ -381,7 +387,7 @@ describe('IngressManager Security (event.inject.v2)', () => {
         payload: { event: customEvent }
       });
 
-      await manager.handleMessage('test-user', frame, ['event:inject']);
+      await manager.handleMessage('test-user', frame, principal(['event:inject']));
 
       expect(mockPublisher.publishJson).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -413,7 +419,7 @@ describe('IngressManager Security (event.inject.v2)', () => {
 
       // No permissions required for regular chat
       await expect(
-        manager.handleMessage('regular-user', frame, [])
+        manager.handleMessage('regular-user', frame, principal([]))
       ).resolves.not.toThrow();
 
       expect(mockPublisher.publishJson).toHaveBeenCalledWith(
@@ -442,7 +448,7 @@ describe('IngressManager Security (event.inject.v2)', () => {
       });
 
       await expect(
-        manager.handleMessage('regular-user', frame, [])
+        manager.handleMessage('regular-user', frame, principal([]))
       ).resolves.not.toThrow();
 
       expect(mockPublisher.publishJson).toHaveBeenCalledWith(
@@ -472,7 +478,7 @@ describe('IngressManager Security (event.inject.v2)', () => {
         }
       });
 
-      await manager.handleMessage('test-user', frame, ['event:inject']);
+      await manager.handleMessage('test-user', frame, principal(['event:inject']));
 
       const publishedEvent = mockPublisher.publishJson.mock.calls[0][0] as InternalEventV2;
 
@@ -520,7 +526,7 @@ describe('IngressManager Security (event.inject.v2)', () => {
         }
       });
 
-      await manager.handleMessage('test-user', frame, ['event:inject']);
+      await manager.handleMessage('test-user', frame, principal(['event:inject']));
 
       expect(mockPublisher.publishJson).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -545,7 +551,7 @@ describe('IngressManager Security (event.inject.v2)', () => {
         }
       });
 
-      await manager.handleMessage('test-user', frame, ['event:inject']);
+      await manager.handleMessage('test-user', frame, principal(['event:inject']));
 
       // Should publish twice: once for ingress, once for snapshot
       expect(mockPublisher.publishJson).toHaveBeenCalledTimes(2);
@@ -577,7 +583,7 @@ describe('IngressManager Security (event.inject.v2)', () => {
 
       // Should not throw despite snapshot failure
       await expect(
-        manager.handleMessage('test-user', frame, ['event:inject'])
+        manager.handleMessage('test-user', frame, principal(['event:inject']))
       ).resolves.not.toThrow();
 
       // Verify warning logged

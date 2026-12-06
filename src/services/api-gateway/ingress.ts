@@ -1,6 +1,7 @@
 import { Logger } from '../../common/logging';
 import { PublisherResource } from '../../common/resources/publisher-manager';
-import { InternalEventV2, INTERNAL_INGRESS_V1 } from '../../types/events';
+import { InternalEventV2, INTERNAL_INGRESS_V1, type IngressPrincipal } from '../../types/events';
+import { ANONYMOUS_PRINCIPAL, framePrincipal } from './principal';
 import { busAttrsFromEvent } from '../../common/events/attributes';
 import { publishPersistenceSnapshot } from '../../common/events/persistence-snapshots';
 import { v4 as uuidv4 } from 'uuid';
@@ -14,11 +15,20 @@ export interface InboundFrame {
   };
 }
 
+export interface IngressManagerOptions {
+  /**
+   * Sprint 72 (D15f): API_GATEWAY_DEV_AUTO_GRANT. When true, event.inject.v2 is allowed for an
+   * unauthenticated connection whose permissions carry the dev grant (Sprint 39 local behavior).
+   */
+  devAutoGrant?: boolean;
+}
+
 export class IngressManager {
   constructor(
     private readonly publishers: PublisherResource,
     private readonly logger: Logger,
-    private readonly egressDestinationTopic?: string
+    private readonly egressDestinationTopic?: string,
+    private readonly options: IngressManagerOptions = {},
   ) {}
 
   /**
@@ -28,12 +38,15 @@ export class IngressManager {
    * 3. Publishes to internal.ingress.v1.
    *
    * Sprint 39: Added permissions parameter for permission-gated features.
+   * Sprint 72 (D15): the gateway-owned principal replaces the bare permissions list. It is stamped on
+   * every published event as ingress.principal (injected: false for plain frames, true for
+   * event.inject.v2) and can never come from client input.
    *
-   * @param userId - User ID from authentication
+   * @param userId - Connection (routing/display) id
    * @param data - Raw JSON message data
-   * @param permissions - User permissions array (Sprint 39)
+   * @param principal - Token owner, authenticated flag and the token's permissions
    */
-  public async handleMessage(userId: string, data: string, permissions: string[] = []): Promise<void> {
+  public async handleMessage(userId: string, data: string, principal: IngressPrincipal = ANONYMOUS_PRINCIPAL): Promise<void> {
     try {
       const frame: InboundFrame = JSON.parse(data);
       if (!frame.type || !frame.payload) {
@@ -44,7 +57,7 @@ export class IngressManager {
 
       // Sprint 39: Route event.inject.v2 to specialized handler
       if (frame.type === 'event.inject.v2') {
-        return await this.handleEventInject(userId, frame, permissions);
+        return await this.handleEventInject(userId, frame, principal);
       }
 
       // Build InternalEventV2
@@ -63,6 +76,7 @@ export class IngressManager {
           source: 'api-gateway',
           connector: 'api',
           channel: frame.payload.channel || frame.payload.room,
+          principal: framePrincipal(principal, false),
         },
         identity: {
           external: {
@@ -138,15 +152,16 @@ export class IngressManager {
    *
    * @param userId - Authenticated user ID (NOT 'anonymous')
    * @param frame - InboundFrame with event.inject.v2 type
-   * @param permissions - User permissions array
+   * @param principal - Gateway-owned principal (Sprint 72, D15)
    * @throws Error if permission check fails or event invalid
    */
   private async handleEventInject(
     userId: string,
     frame: InboundFrame,
-    permissions: string[]
+    principal: IngressPrincipal
   ): Promise<void> {
-    // SECURITY: Check for event:inject permission
+    const permissions = principal.permissions;
+    // SECURITY: Check for event:inject permission (Sprint 72: from the token only, or the local dev grant)
     if (!permissions || !permissions.includes('event:inject')) {
       this.logger.warn('ingress.event_inject_denied', {
         userId,
@@ -161,10 +176,12 @@ export class IngressManager {
       );
     }
 
-    // SECURITY: Validate userId is not anonymous (must be authenticated)
-    if (userId === 'anonymous') {
+    // SECURITY: the principal must be authenticated (Sprint 72: checked on the principal, not on the
+    // display id, which ?userId= can set). Only the local-only dev auto-grant waives it (D15f).
+    if (!principal.authenticated && !this.options.devAutoGrant) {
       this.logger.warn('ingress.event_inject_denied', {
         userId,
+        principal: principal.uid,
         reason: 'anonymous_user',
       });
 
@@ -219,6 +236,8 @@ export class IngressManager {
         source: partialEvent.ingress?.source || 'api-gateway',
         connector: partialEvent.ingress?.connector || 'api',
         channel: partialEvent.ingress?.channel,
+        // SECURITY (Sprint 72, D15): always the gateway's principal; a client-supplied one is ignored.
+        principal: framePrincipal(principal, true),
       },
 
       // Identity: Use provided values or defaults
@@ -260,6 +279,7 @@ export class IngressManager {
     // Audit log: Capture both real identity (userId) and emulated identity
     this.logger.info('ingress.event_inject', {
       realUserId: userId,
+      principal: principal.uid,
       emulatedIdentity: event.identity?.external?.id,
       emulatedPlatform: event.identity?.external?.platform,
       emulatedConnector: event.ingress.connector,

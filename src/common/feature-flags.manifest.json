@@ -69,6 +69,12 @@
       "description": "Sprint 71: ToolGateway.execute records every outcome to tool_execution_metrics (migration 035) and maintains tool_metrics_aggregates. Deliver via env overlay; not an architecture.yaml env key.",
       "env": ["ENABLE_TOOL_EXECUTION_METRICS"],
       "default": false
+    },
+    {
+      "key": "tool.external.import.enabled",
+      "description": "Sprint 72: tool-orchestrator handles internal.mcp.import.requested.v1 (import/remove external MCP servers routed from api-gateway by event-router rule mcp-import-request) and probes imported servers. Deliver via env overlay; not an architecture.yaml env key.",
+      "env": ["ENABLE_EXTERNAL_MCP_IMPORT"],
+      "default": false
     }
   ]
 }

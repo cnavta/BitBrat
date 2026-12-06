@@ -4,7 +4,7 @@ description: >-
   Node/TypeScript, Twurple, Firestore, OpenAI. Deployed on Cloud Run.
 project:
   name: BitBrat Platform
-  version: 0.53.0
+  version: 0.54.0
   status: experimental
   description: >
     A cloud-native microservices suite that listens to Twitch, Kick and other events and provides tools to react to
@@ -481,28 +481,77 @@ messaging:
       consumers:
         - tool-orchestrator
       schema: documentation/schemas/bit-lifecycle-event.v1.json
-    # Sprint 71: tool lifecycle events, published by tool-orchestrator after each registry write.
-    # Plain JSON, not Envelope v1. Gated by tool.lifecycle.events.enabled. No platform consumer yet.
+    # Sprint 71: tool lifecycle events, plain JSON (not Envelope v1).
+    # DEPRECATED in Sprint 72 (D18): no longer published; replaced by internal.tool.*.v2 (InternalEventV2).
+    # Kept (never mutated) for reference and old consumers.
     internal.tool.registered.v1:
-      producers:
-        - tool-orchestrator
+      deprecated: true
+      replacedBy: internal.tool.registered.v2
+      producers: []
       consumers: []
       schema: documentation/schemas/tool-lifecycle-event.v1.json
     internal.tool.updated.v1:
-      producers:
-        - tool-orchestrator
+      deprecated: true
+      replacedBy: internal.tool.updated.v2
+      producers: []
       consumers: []
       schema: documentation/schemas/tool-lifecycle-event.v1.json
     internal.tool.deprecated.v1:
-      producers:
-        - tool-orchestrator
+      deprecated: true
+      replacedBy: internal.tool.deprecated.v2
+      producers: []
       consumers: []
       schema: documentation/schemas/tool-lifecycle-event.v1.json
     internal.tool.removed.v1:
+      deprecated: true
+      replacedBy: internal.tool.removed.v2
+      producers: []
+      consumers: []
+      schema: documentation/schemas/tool-lifecycle-event.v1.json
+    # Sprint 72 (D18): tool lifecycle events as InternalEventV2 (type tool.<eventType>.v2), published by
+    # tool-orchestrator after each registry write. Gated by tool.lifecycle.events.enabled. correlationId is the
+    # cause's; the bus idempotencyKey attribute is the payload's eventId.
+    internal.tool.registered.v2:
       producers:
         - tool-orchestrator
       consumers: []
-      schema: documentation/schemas/tool-lifecycle-event.v1.json
+      schema: documentation/schemas/tool-lifecycle-event.v2.json
+    internal.tool.updated.v2:
+      producers:
+        - tool-orchestrator
+      consumers: []
+      schema: documentation/schemas/tool-lifecycle-event.v2.json
+    internal.tool.deprecated.v2:
+      producers:
+        - tool-orchestrator
+      consumers: []
+      schema: documentation/schemas/tool-lifecycle-event.v2.json
+    internal.tool.removed.v2:
+      producers:
+        - tool-orchestrator
+      consumers: []
+      schema: documentation/schemas/tool-lifecycle-event.v2.json
+    # Sprint 72: external MCP server import (InternalEventV2). Clients send type mcp.import.requested.v1 as a
+    # plain api-gateway frame (internal.ingress.v1); event-router rule mcp-import-request routes it to this
+    # routing-slip step topic. Handled under tool.external.import.enabled (default false).
+    internal.mcp.import.requested.v1:
+      producers:
+        - event-router
+      consumers:
+        - tool-orchestrator
+      schema: documentation/schemas/mcp-import-event.v1.json
+    # Sprint 72: import outcome notifications. The same event also returns to the requester through the
+    # routing slip's egress (next()).
+    internal.mcp.import.completed.v1:
+      producers:
+        - tool-orchestrator
+      consumers: []
+      schema: documentation/schemas/mcp-import-event.v1.json
+    internal.mcp.import.failed.v1:
+      producers:
+        - tool-orchestrator
+      consumers: []
+      schema: documentation/schemas/mcp-import-event.v1.json
 conventions:
   intent: >
     Configuration follows hierarchical resolution (env var > .secure/.env > yaml > defaults) with strict separation
@@ -1121,6 +1170,21 @@ services:
     kind: pipeline-service
     entry: src/apps/tool-orchestrator-service.ts
     port: 3000
+    # Sprint 72: documents the bus contract (consumed for documentation and generated compose dependencies).
+    topics:
+      consumes:
+        - internal.mcp.registration.v1
+        - internal.bit.started.v1
+        - internal.bit.stopped.v1
+        - internal.bit.heartbeat.v1
+        - internal.mcp.import.requested.v1
+      produces:
+        - internal.tool.registered.v2
+        - internal.tool.updated.v2
+        - internal.tool.deprecated.v2
+        - internal.tool.removed.v2
+        - internal.mcp.import.completed.v1
+        - internal.mcp.import.failed.v1
     env:
       - LOKI_URL
       - LOKI_TIMEOUT_MS

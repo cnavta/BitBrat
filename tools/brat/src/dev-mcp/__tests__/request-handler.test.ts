@@ -117,6 +117,11 @@ describe('Request Handler - Runtime Context Switching', () => {
       expect(tools.length).toBeGreaterThan(0);
     });
 
+    it('lists the Sprint 72 mcp.import tool next to the messaging tools', () => {
+      const names = toolRouterSpy.listTools().map((t: any) => t.name);
+      expect(names).toEqual(expect.arrayContaining(['message.send', 'event.send', 'mcp.import']));
+    });
+
     it('should have config tools registered with context parameter', () => {
       const tools = toolRouterSpy.listTools();
       const configTools = tools.filter((t: any) => t.name.startsWith('config.'));

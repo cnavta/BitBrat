@@ -6,12 +6,14 @@ import { Firestore } from 'firebase-admin/firestore';
 import { AuthService } from '../services/api-gateway/auth';
 import type { IDocumentStore } from '../common/persistence/interfaces';
 import { IngressManager } from '../services/api-gateway/ingress';
+import { resolveConnection, ANONYMOUS_PRINCIPAL } from '../services/api-gateway/principal';
+import { buildErrorFrame } from '../services/api-gateway/error-frame';
 import { EgressManager, EgressResult } from '../services/api-gateway/egress';
 import { VariableResolver } from '../services/api-gateway/utils/variable-resolver';
 import { FormatterRegistry } from '../services/api-gateway/utils/formatters';
 import { WebhookManager } from '../services/api-gateway/webhook-manager';
 import { PublisherResource } from '../common/resources/publisher-manager';
-import { InternalEventV2, INTERNAL_EGRESS_V1, INTERNAL_DEADLETTER_V1 } from '../types/events';
+import { InternalEventV2, INTERNAL_EGRESS_V1, INTERNAL_DEADLETTER_V1, type IngressPrincipal } from '../types/events';
 import { buildDlqEvent } from '../services/routing/dlq';
 import { publishPersistenceSnapshot } from '../common/events/persistence-snapshots';
 
@@ -20,6 +22,15 @@ import { publishPersistenceSnapshot } from '../common/events/persistence-snapsho
  * WebSocket gateway for the BitBrat Platform.
  */
 export class ApiGatewayServer extends Bit {
+  /**
+   * Sprint 72 (BL-019, D15f): API_GATEWAY_DEV_AUTO_GRANT=true (set only in env/local/api-gateway.yaml)
+   * restores the Sprint 39 brat-dev-mcp:/dev-tools: -> event:inject grant for local and agent-dev.
+   * Read with a default; deliberately not an architecture.yaml env key. Never grants mcp:import.
+   */
+  private get devAutoGrant(): boolean {
+    return process.env.API_GATEWAY_DEV_AUTO_GRANT === 'true';
+  }
+
   private wss: WebSocketServer | undefined;
   private httpServer: http.Server | undefined;
   private authService: AuthService | undefined;
@@ -129,7 +140,7 @@ export class ApiGatewayServer extends Bit {
     const instanceId = process.env.K_REVISION || process.env.EGRESS_INSTANCE_ID || process.env.HOSTNAME || 'local';
     const egressTopic = `internal.api.egress.v1.${instanceId}`;
 
-    this.ingressManager = new IngressManager(publisher, this.getLogger(), egressTopic);
+    this.ingressManager = new IngressManager(publisher, this.getLogger(), egressTopic, { devAutoGrant: this.devAutoGrant });
     this.egressManager = new EgressManager(this.userConnections, this.getLogger(), webhookManager);
 
     this.httpServer = http.createServer(this.getApp());
@@ -180,62 +191,48 @@ export class ApiGatewayServer extends Bit {
           token = authHeader.substring(7);
         }
 
-        let userId: string | null | undefined;
-        if (token) {
-          userId = await this.authService?.validateToken(token);
-        }
-
-        if (!userId) {
-          const allowAnonymous = process.env.API_GATEWAY_ALLOW_ANONYMOUS_WS === 'true';
-          if (allowAnonymous) {
-            userId = 'anonymous';
-            this.getLogger().info('api_gateway.auth.anonymous_allowed', { remoteAddress: request.socket.remoteAddress });
-          } else {
-            this.getLogger().warn('api_gateway.auth.unauthorized', {
-              remoteAddress: request.socket.remoteAddress,
-              hasToken: !!token
-            });
-            socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
-            socket.destroy();
-            return;
-          }
-        }
-
-        // Allow brat-chat and brat-dev-mcp to specify a dynamic name if they have a valid token
+        // Sprint 72 (BL-019, D15): the principal (token owner + the token's own permissions) is separate
+        // from the connection's routing/display id. ?userId= sets only the latter.
         const url = new URL(request.url || '', `http://${request.headers.host}`);
-        const preferredUserId = url.searchParams.get('userId');
-        if (preferredUserId && (preferredUserId.startsWith('brat-chat:') || preferredUserId.startsWith('brat-dev-mcp:'))) {
-          this.getLogger().info('api_gateway.auth.userid_override', { original: userId, override: preferredUserId });
-          userId = preferredUserId;
+        const resolution = await resolveConnection({
+          token,
+          requestedUserId: url.searchParams.get('userId'),
+          allowAnonymous: process.env.API_GATEWAY_ALLOW_ANONYMOUS_WS === 'true',
+          devAutoGrant: this.devAutoGrant,
+          authenticate: async (t) => (await this.authService?.authenticate(t)) ?? null,
+        });
+
+        if (!resolution) {
+          this.getLogger().warn('api_gateway.auth.unauthorized', {
+            remoteAddress: request.socket.remoteAddress,
+            hasToken: !!token
+          });
+          socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+          socket.destroy();
+          return;
         }
 
-        // Sprint 39: Load permissions for the authenticated user
-        let permissions: string[] = [];
-        try {
-          permissions = await this.authService?.getUserPermissions(userId) || [];
-          this.getLogger().info('api_gateway.auth.permissions_loaded', {
-            userId,
-            permissions,
-            permissionCount: permissions.length
-          });
-        } catch (err: any) {
-          this.getLogger().error('api_gateway.auth.permissions_load_failed', {
-            userId,
-            error: err.message
-          });
-          // Continue with empty permissions (fail-safe)
-        }
+        const { connectionUserId, principal } = resolution;
+        this.getLogger().info('api_gateway.auth.connection_resolved', {
+          connectionUserId,
+          principal: principal.uid,
+          authenticated: principal.authenticated,
+          permissions: principal.permissions,
+          devAutoGrant: this.devAutoGrant,
+          remoteAddress: request.socket.remoteAddress,
+        });
 
         this.wss?.handleUpgrade(request, socket, head, (ws) => {
-          this.wss?.emit('connection', ws, request, userId, permissions);
+          this.wss?.emit('connection', ws, request, connectionUserId, principal);
         });
       } else {
         socket.destroy();
       }
     });
 
-    this.wss.on('connection', (ws: WebSocket, _req: http.IncomingMessage, userId: string, permissions: string[] = []) => {
-      this.getLogger().info('api_gateway.ws.connected', { userId, permissions });
+    this.wss.on('connection', (ws: WebSocket, _req: http.IncomingMessage, userId: string, principal: IngressPrincipal = ANONYMOUS_PRINCIPAL) => {
+      const permissions = principal.permissions;
+      this.getLogger().info('api_gateway.ws.connected', { userId, principal: principal.uid, authenticated: principal.authenticated, permissions });
 
       // Register connection
       if (!this.userConnections.has(userId)) {
@@ -251,20 +248,19 @@ export class ApiGatewayServer extends Bit {
       }));
 
       ws.on('message', async (data) => {
+        let frameId: string | undefined;
         try {
           const frame = JSON.parse(data.toString());
+          if (typeof frame?.metadata?.id === 'string') frameId = frame.metadata.id;
           if (frame.type === 'heartbeat') {
             return;
           }
-          // Sprint 39: Pass permissions to IngressManager
-          await this.ingressManager?.handleMessage(userId, data.toString(), permissions);
+          // Sprint 72 (D15): the gateway-owned principal goes with every frame.
+          await this.ingressManager?.handleMessage(userId, data.toString(), principal);
         } catch (err: any) {
-          this.getLogger().error('api_gateway.ingress.message_error', { userId, error: err.message });
-          ws.send(JSON.stringify({
-            type: 'chat.error',
-            payload: { message: err.message },
-            metadata: { timestamp: new Date().toISOString() }
-          }));
+          this.getLogger().error('api_gateway.ingress.message_error', { userId, correlationId: frameId, error: err.message });
+          // Sprint 72 (D15e): echo the frame id so the client can fail the matching request at once.
+          ws.send(JSON.stringify(buildErrorFrame(err.message, frameId)));
         }
       });
 

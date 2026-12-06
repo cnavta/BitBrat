@@ -169,3 +169,11 @@ ENABLE_TOOL_STATUS_ENFORCEMENT: false
 ENABLE_TOOL_LIFECYCLE_EVENTS: false
 # ToolGateway.execute records per-execution metrics; needs migration 035 (manifest: tool.execution.metrics.enabled)
 ENABLE_TOOL_EXECUTION_METRICS: false
+
+# Sprint 72: External MCP server import (manifest: tool.external.import.enabled, default false).
+# tool-orchestrator handles mcp.import.requested.v1 and probes imported servers. Optional settings
+# and their defaults (src/common/tool-lifecycle-config.ts): MCP_IMPORT_TIMEOUT_MS (30000),
+# MCP_IMPORT_MAX_TOOLS (25), MCP_IMPORT_REQUEST_MAX_AGE_MS (300000), EXTERNAL_MCP_PROBE_INTERVAL_MS
+# (60000; 0 disables), EXTERNAL_MCP_PROBE_FAILURES (3), EXTERNAL_MCP_ALLOWED_HOSTS (empty = every
+# import rejected; comma list of host, *.domain or host:port).
+ENABLE_EXTERNAL_MCP_IMPORT: false

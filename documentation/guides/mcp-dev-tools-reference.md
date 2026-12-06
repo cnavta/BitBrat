@@ -7,7 +7,7 @@ Complete reference guide for all development tools exposed via the BitBrat MCP s
 The BitBrat Dev MCP Server (`brat dev-mcp`) provides unified access to BitBrat development tooling across all deployment targets via the Model Context Protocol (MCP).
 
 **Key Principles:**
-- **Read-only** - All tools are read-only or dry-run (idempotent)
+- **Read-only by default** - Config, fleet and persistence tools only read. Messaging (`message.send`, `event.send`), agent-dev and `mcp.import` tools change platform state; every call is audited (see [What can change state](#what-can-change-state))
 - **Fail-closed** - Requires authentication token to operate
 - **Target-aware** - Works with local, staging, and production environments
 - **Audit logging** - All tool invocations logged to `.brat/dev-mcp-audit.log`
@@ -355,6 +355,39 @@ await db.query({
 
 ---
 
+### Messaging and External MCP Import
+
+These tools talk to an execution context through **api-gateway** (`/ws/v1`). The gateway URL is resolved per context (Sprint 72): agent-dev contexts use `ws://localhost:3008`; every other context (local, staging, …) uses the execution context's `runtime.gateway` from `ContextResolver`, as `brat chat` does (`local` falls back to `ws://localhost:3008`). Before Sprint 72, staging failed with "Gateway URL not configured".
+
+#### `message.send` / `event.send`
+
+Send a chat message (plain frame) or a full `InternalEventV2` (`event.inject.v2`). See [dev MCP messaging](dev-mcp-messaging.md).
+
+**Token requirement (`event.send`)**: `event:inject` must be in the bearer token's own `api_tokens.permissions` (`DEV_MCP_AUTH_TOKEN` or `BITBRAT_AUTH_TOKEN`). Locally, `API_GATEWAY_DEV_AUTO_GRANT` grants it to `brat-dev-mcp:*` connections. The `?userId=` connection id never grants permissions. See [api-gateway permissions](../services/api-gateway.md).
+
+#### `mcp.import`
+
+Import, refresh or remove an external MCP server's tools ([guide](external-mcp-import.md)). Sends `mcp.import.requested.v1` as a plain frame and waits for the correlated outcome.
+
+**Parameters:**
+- `serverName` (string, required): `ext-<name>`
+- `url` (string): MCP endpoint (required for import; must be allowlisted in `EXTERNAL_MCP_ALLOWED_HOSTS`)
+- `transport`: `streamable-http` (default) or `sse`
+- `toolFilter` (string[]), `requiredRoles` (string[]), `secretRef` (`EXTERNAL_MCP_*` env var name)
+- `action`: `import` (default) or `remove`
+- `waitForCompletion` (boolean, default true), `timeoutMs` (default 45000), `context`
+
+**Token**: needs `mcp:import` (`BITBRAT_API_TOKEN`, `.bitbrat.json`, `DEV_MCP_AUTH_TOKEN` or `BITBRAT_AUTH_TOKEN`). The dev auto-grant never includes it.
+
+**Returns**: a summary line plus JSON (`status`, `correlationId`, per-tool results, `summary`); `isError` with the error code (e.g. `FORBIDDEN`, `URL_NOT_ALLOWED`) on failure.
+
+```typescript
+mcp.import({ context: 'staging', serverName: 'ext-weather', url: 'https://mcp.example.com/mcp', toolFilter: ['forecast'] })
+mcp.import({ context: 'staging', serverName: 'ext-weather', action: 'remove' })
+```
+
+---
+
 ## Target Awareness
 
 All tools accept an optional `target` parameter:
@@ -395,14 +428,17 @@ deploymentTargets:
 
 ## Security & Privacy
 
-### Read-Only Guarantee
+### What Can Change State
 
-**No tool can mutate platform state:**
-- Database: Only `get()`, `list()`, `query()` - no `add()`, `set()`, `update()`, `delete()`
-- Filesystem: Only reads `architecture.yaml` and schemas
-- Fleet: Only calls `bit.info` and similar read-only endpoints
+**Read-only tools:**
+- Database: only `get()`, `list()`, `query()`; no `add()`, `set()`, `update()`, `delete()`
+- Filesystem: only reads `architecture.yaml` and schemas
+- Fleet: only calls `bit.info` and similar read-only endpoints
 
-**Enforcement:** Comprehensive test suite verifies no write operations
+**Tools that change state** (each call is audited):
+- `message.send`, `event.send`: publish events into the target context (they can trigger LLM replies and reactions)
+- `mcp.import`: imports, refreshes or removes registry tools in tool-orchestrator (needs `mcp:import`)
+- `agent_dev.*`: provision, start, stop and destroy agent-dev contexts
 
 ### Fail-Closed Security
 
@@ -613,6 +649,9 @@ deploymentTargets:
 | `db.collections` | Persistence | ✅ | ❌ |
 | `db.get` | Persistence | ✅ | ❌ |
 | `db.query` | Persistence | ✅ | ❌ |
+| `message.send` | Messaging | ❌ | ✅ |
+| `event.send` | Messaging | ❌ (needs `event:inject`) | ✅ |
+| `mcp.import` | External MCP import | ❌ (needs `mcp:import`) | ✅ |
 
 ---
 
@@ -622,6 +661,7 @@ deploymentTargets:
 - **Architecture Overview:** `documentation/concepts/bit-model.md`
 - **Fleet Administration:** `documentation/guides/brat-fleet.md`
 - **Platform Flow:** `documentation/concepts/platform-flow.md`
+- **External MCP Import:** `documentation/guides/external-mcp-import.md`
 
 ---
 

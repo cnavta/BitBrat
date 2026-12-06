@@ -260,6 +260,27 @@ export function extractIdempotencyHints(data: any): Partial<IdempotencyConfig> {
 }
 
 /**
+ * Identifier the Redis idempotency key is built from (Sprint 72, BL-021).
+ *
+ * Same rule as the consumer-side dedupe in services/message-bus/dedupe.ts: an explicit
+ * `idempotencyKey` message attribute wins, otherwise the message's `correlationId`.
+ * `busAttrsFromEvent` sets idempotencyKey = correlationId, so existing publishers keep their keys.
+ * Publishers that send several distinct messages under one correlationId on the same topic
+ * (tool lifecycle events v2: one event per tool, all correlated to their cause) set a per-message
+ * idempotencyKey so the 2nd..Nth message is not mistaken for a redelivery of the first.
+ */
+export function resolveIdempotencyId(data: any, attrs?: Record<string, unknown>): string | undefined {
+  if (attrs) {
+    for (const name of ['idempotencyKey', 'IdempotencyKey', 'idempotency-key', 'Idempotency-Key']) {
+      const v = attrs[name];
+      if (v != null && String(v).length > 0) return String(v);
+    }
+  }
+  const correlationId = data?.correlationId;
+  return typeof correlationId === 'string' && correlationId.length > 0 ? correlationId : undefined;
+}
+
+/**
  * Merge idempotency configurations with priority hierarchy
  *
  * Priority (highest to lowest):

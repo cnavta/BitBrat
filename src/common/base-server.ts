@@ -22,6 +22,7 @@ import { createMessageSubscriber, createMessagePublisher, type AttributeMap } fr
 import {
   checkIdempotency,
   extractIdempotencyHints,
+  resolveIdempotencyId,
   mergeIdempotencyConfig,
   type IdempotencyConfig,
   type SubscriptionIdempotencyConfig,
@@ -706,7 +707,9 @@ export class Bit {
                 const idempotencyEnabled = this.config.redisIdempotencyEnabled || (options as any)?.idempotency?.enabled;
                 if (idempotencyEnabled && this.resources.redis) {
                   const correlationId = (parsed as any)?.correlationId;
-                  if (correlationId) {
+                  // Sprint 72: an explicit idempotencyKey attribute wins (same rule as message-bus dedupe).
+                  const idempotencyId = resolveIdempotencyId(parsed, attributes as Record<string, unknown> | undefined);
+                  if (idempotencyId) {
                     // Extract idempotency hints from message and merge with subscription config
                     const messageHints = extractIdempotencyHints(parsed);
                     const subscriptionConfig = (options as any)?.idempotency as SubscriptionIdempotencyConfig | undefined;
@@ -718,7 +721,7 @@ export class Bit {
 
                     const idempotencyConfig: IdempotencyConfig = {
                       topic: cfg.destination,
-                      correlationId,
+                      correlationId: idempotencyId,
                       source: this.serviceName,
                       ...mergedConfig,
                     };
@@ -734,6 +737,7 @@ export class Bit {
                       this.logger.info('base_server.message.idempotency.duplicate_skipped', {
                         subject,
                         correlationId,
+                        idempotencyId,
                         key: result.key,
                       });
                       await ctx.ack();
@@ -800,7 +804,9 @@ export class Bit {
               const idempotencyEnabled = this.config.redisIdempotencyEnabled || (options as any)?.idempotency?.enabled;
               if (idempotencyEnabled && this.resources.redis) {
                 const correlationId = (parsed as any)?.correlationId;
-                if (correlationId) {
+                // Sprint 72: an explicit idempotencyKey attribute wins (same rule as message-bus dedupe).
+                const idempotencyId = resolveIdempotencyId(parsed, attributes as Record<string, unknown> | undefined);
+                if (idempotencyId) {
                   // Extract idempotency hints from message and merge with subscription config
                   const messageHints = extractIdempotencyHints(parsed);
                   const subscriptionConfig = (options as any)?.idempotency as SubscriptionIdempotencyConfig | undefined;
@@ -812,7 +818,7 @@ export class Bit {
 
                   const idempotencyConfig: IdempotencyConfig = {
                     topic: cfg.destination,
-                    correlationId,
+                    correlationId: idempotencyId,
                     source: this.serviceName,
                     ...mergedConfig,
                   };
@@ -828,6 +834,7 @@ export class Bit {
                     this.logger.info('base_server.message.idempotency.duplicate_skipped', {
                       subject,
                       correlationId,
+                      idempotencyId,
                       key: result.key,
                     });
                     await ctx.ack();

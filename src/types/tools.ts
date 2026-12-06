@@ -52,6 +52,14 @@ export interface BitBratTool<PARAMETERS extends z.ZodTypeAny = any, RESULT = any
   originServer?: string;
   /** Optional scopes for contextual filtering (e.g. ['story']) */
   scopes?: string[];
+  /**
+   * Sprint 72 (BL-006): set when the tool comes from an imported external MCP server (kind 'external').
+   * `remoteName` is the tool's name on that server; `lastImport` is the server record's import info.
+   */
+  external?: {
+    remoteName: string;
+    lastImport?: { correlationId: string; requestedBy?: { principal: string; connectionUserId: string; clientSource?: string }; at: string };
+  };
 }
 
 /**

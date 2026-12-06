@@ -304,6 +304,29 @@ npm run brat -- fleet <subcommand> [<bit> | --all] [options]
 
 > Commands fail closed: without a resolvable `MCP_AUTH_TOKEN` they refuse to run.
 
+### Tool Registry
+
+#### `brat tool import`
+Import, refresh or remove the tools of an external (third-party) MCP server into tool-orchestrator
+(Sprint 72). Sends `mcp.import.requested.v1` as a plain api-gateway frame to the context's gateway and
+prints tool-orchestrator's result. Requires a token with the `mcp:import` permission and
+`tool.external.import.enabled` on tool-orchestrator. See the
+[External MCP Server Import guide](../guides/external-mcp-import.md).
+
+```bash
+npm run brat -- tool import <ext-name> --url <https://...> [--filter a,b] [--required-roles r1,r2] \
+  [--secret-ref EXTERNAL_MCP_<NAME>] [--transport streamable-http|sse] [--no-wait] [--timeout <ms>] \
+  [--token <token>] [--gateway-url <ws://...>] [--json] [--context <ctx>]
+npm run brat -- tool import <ext-name> --remove [--context <ctx>]
+```
+- `<ext-name>`: `^ext-[a-z0-9][a-z0-9-]{0,40}$`; tools are exposed as `external.<ext-name>.<tool>`.
+- `--url`: required unless `--remove`; the host must be in `EXTERNAL_MCP_ALLOWED_HOSTS`.
+- `--secret-ref`: name (never value) of an `EXTERNAL_MCP_*` env var in tool-orchestrator holding the bearer token.
+- Token order: `--token` > `BITBRAT_API_TOKEN` > `.bitbrat.json` > `DEV_MCP_AUTH_TOKEN` / `BITBRAT_AUTH_TOKEN`.
+- Gateway: the context's api-gateway (`--context`), or `--gateway-url` (e.g. an SSH tunnel `ws://127.0.0.1:13003/ws/v1`).
+- Output: per-tool status (`registered`, `updated`, `skipped` with reason, `removed`), a summary and the
+  correlationId; `--json` prints the outcome payload. Exit code 1 on failure (error code shown) or timeout.
+
 ### Versioning & Releases
 
 #### `brat release`

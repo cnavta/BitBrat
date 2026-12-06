@@ -757,6 +757,8 @@ claim-check:
 
 Dev MCP Messaging Tools provide MCP interfaces for sending messages and injecting events into BitBrat execution contexts. Use these tools to test agent flows, emulate platforms, and debug integration issues.
 
+Sprint 72 adds `mcp.import` (import, refresh or remove an external MCP server's tools; needs a token with `mcp:import`; see `documentation/guides/external-mcp-import.md`). The dev MCP resolves the api-gateway URL per context through `ContextResolver`, so `staging` works.
+
 ```typescript
 // Pattern 1: Simple chat message testing
 message.send({
@@ -809,11 +811,12 @@ event.send({
 - ✅ Integration testing before deployment
 - ✅ Emulating rare platform events (raids, subscriptions)
 
-**Security Note:**
-- `event.send` requires `event:inject` permission
-- Dev tokens (`brat-dev-mcp:*`, `dev-tools:*`) auto-granted
-- Anonymous users rejected
-- Audit logging captures both real and emulated identity
+**Security Note (Sprint 72):**
+- `event.send` requires `event:inject` in the bearer token's own permissions (`api_tokens.permissions`)
+- The `?userId=brat-dev-mcp:*` connection id is display/routing only and never grants permissions
+- Local/agent-dev only: `API_GATEWAY_DEV_AUTO_GRANT` (env/local) grants `event:inject` to `brat-dev-mcp:*` connections; never `mcp:import`
+- Anonymous connections cannot inject; every event carries the gateway-stamped `ingress.principal`
+- Audit logging captures the token owner, the connection id and the emulated identity
 
 **Examples**:
 
@@ -872,7 +875,13 @@ fleet.trace({ correlationId, context: 'local' })
 fleet.logs({ bit: 'llm-bot', context: 'local', limit: 20 })
 ```
 
-**Documentation**: [Dev MCP Messaging Guide](./documentation/guides/dev-mcp-messaging.md)
+**External MCP import** (Sprint 72):
+```typescript
+mcp.import({ context: 'staging', serverName: 'ext-weather', url: 'https://mcp.example.com/mcp', toolFilter: ['forecast'] })
+mcp.import({ context: 'staging', serverName: 'ext-weather', action: 'remove' })
+```
+
+**Documentation**: [Dev MCP Messaging Guide](./documentation/guides/dev-mcp-messaging.md), [External MCP Import](./documentation/guides/external-mcp-import.md), [api-gateway permissions](./documentation/services/api-gateway.md)
 
 ---
 

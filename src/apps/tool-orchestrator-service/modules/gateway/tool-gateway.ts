@@ -899,6 +899,13 @@ export class ToolGateway implements IToolGateway {
             throw new Error(`MCP client not found for server: ${serverName}`);
           }
 
+          // Sprint 72 (BL-006, D5): an imported external tool is called by its name on that server, and
+          // without _meta: internal user ids, roles, correlation and session ids never go to a third party.
+          const external = tool.sourceMetadata?.external;
+          if (external?.remoteName) {
+            return await client.callTool({ name: external.remoteName, arguments: args } as any);
+          }
+
           // Call MCP tool with context metadata
           // Sprint 66: Include modelId to prevent metadata loss
           return await client.callTool({

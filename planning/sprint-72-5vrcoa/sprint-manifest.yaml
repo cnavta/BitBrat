@@ -1,0 +1,22 @@
+id: sprint-72-5vrcoa
+title: "Sprint 72: Extensibility - External MCP Server Import"
+goal: Enable importing tools from external (third-party) MCP servers into the
+  tool-orchestrator registry through the platform's event flow. Clients submit
+  mcp.import.requested.v1 requests through api-gateway. event-router routes them
+  to a tool-orchestrator import handler with selective tool filtering, which
+  answers with mcp.import.completed.v1 or mcp.import.failed.v1. Every event the
+  sprint publishes is InternalEventV2, and tool lifecycle events move to v2. The
+  entry points are a dev MCP mcp.import tool and a brat CLI `tool import`
+  command, and api-gateway's permission model is hardened. Imported tools are
+  executable through tool-orchestrator under the Sprint 71 status,
+  lifecycle-event and metrics rules. The sprint also delivers user documentation
+  and the Bit-author migration guide. The import is feature-flagged and
+  validated end to end.
+owner: christophernavta
+createdAt: 2026-12-03T18:24:52.503Z
+status: complete
+links:
+  branch: feature/sprint-72-5vrcoa-sprint-72-extensibility-extern
+notes: Sprint initialized via MCP start-sprint tool
+completedAt: 2026-12-05T17:33:26.425Z
+completionMode: normal

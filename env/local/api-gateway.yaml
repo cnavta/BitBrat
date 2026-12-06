@@ -16,3 +16,7 @@
 # Allow WebSocket connections without authentication (local development only)
 # Set to false in production and configure authentication
 API_GATEWAY_ALLOW_ANONYMOUS_WS: true
+# Sprint 72 (D15f): restore the Sprint 39 dev grant (brat-dev-mcp:/dev-tools: connection ids get
+# event:inject) for local and agent-dev dev MCP event.send. LOCAL ONLY: staging and production leave it
+# unset (false). It never grants mcp:import. Not an architecture.yaml env key.
+API_GATEWAY_DEV_AUTO_GRANT: true

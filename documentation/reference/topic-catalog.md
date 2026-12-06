@@ -21,10 +21,14 @@ Complete reference for all internal message bus topics in the BitBrat platform. 
 | `internal.bit.started.v1` | Bit finished startup (tool discovery trigger) | any Bit | tool-orchestrator | Platform Lifecycle |
 | `internal.bit.stopped.v1` | Bit began graceful shutdown (tool deprecation trigger) | any Bit | tool-orchestrator | Platform Lifecycle |
 | `internal.bit.heartbeat.v1` | Periodic Bit liveness (crash detection) | any Bit | tool-orchestrator | Platform Lifecycle |
-| `internal.tool.registered.v1` | New tool added to the registry | tool-orchestrator | (none yet) | Tool Lifecycle |
-| `internal.tool.updated.v1` | Tool status transition | tool-orchestrator | (none yet) | Tool Lifecycle |
-| `internal.tool.deprecated.v1` | Tool deprecated (source Bit stopped) | tool-orchestrator | (none yet) | Tool Lifecycle |
-| `internal.tool.removed.v1` | Tool row deleted | tool-orchestrator | (none yet) | Tool Lifecycle |
+| `internal.tool.registered.v2` | New tool added to the registry (InternalEventV2) | tool-orchestrator | (none yet) | Tool Lifecycle |
+| `internal.tool.updated.v2` | Tool status transition (InternalEventV2) | tool-orchestrator | (none yet) | Tool Lifecycle |
+| `internal.tool.deprecated.v2` | Tool deprecated, source Bit stopped (InternalEventV2) | tool-orchestrator | (none yet) | Tool Lifecycle |
+| `internal.tool.removed.v2` | Tool row deleted (InternalEventV2) | tool-orchestrator | (none yet) | Tool Lifecycle |
+| `internal.tool.{registered,updated,deprecated,removed}.v1` | **Deprecated** (Sprint 72): plain-JSON predecessors, no longer published | (none) | (none) | Tool Lifecycle |
+| `internal.mcp.import.requested.v1` | Import/remove an external MCP server (routing-slip step) | event-router (from api-gateway ingress) | tool-orchestrator | External MCP Import |
+| `internal.mcp.import.completed.v1` | Import/removal finished (notification) | tool-orchestrator | (none yet) | External MCP Import |
+| `internal.mcp.import.failed.v1` | Import/removal rejected or failed (notification) | tool-orchestrator | (none yet) | External MCP Import |
 
 ## Topic Naming Conventions
 
@@ -728,22 +732,53 @@ Bit lifecycle events drive event-driven tool discovery (Sprint 70) and crash det
 
 ## Tool Lifecycle Topics
 
-Tool lifecycle events report every tool registry state transition (Sprint 71). They are **plain JSON payloads, not Envelope v1**, published by tool-orchestrator's `ToolEventPublisher` **after** the registry write succeeds. Publishing is fail-open: a failed publish never fails the transition. Schema: `documentation/schemas/tool-lifecycle-event.v1.json`; TypeScript: `ToolLifecycleEventV1` and subtypes in `src/types/events.ts`. There is no platform consumer yet; they are intended for UIs, audit, and future LLM-facing tool-list refresh.
+Tool lifecycle events report every tool registry state transition. Since Sprint 72 they are **InternalEventV2** events (`type` `tool.<eventType>.v2`) on `internal.tool.{registered,updated,deprecated,removed}.v2`, published by tool-orchestrator's `ToolEventPublisher` **after** the registry write succeeds. Publishing is fail-open: a failed publish never fails the transition. Schema: `documentation/schemas/tool-lifecycle-event.v2.json`; TypeScript: `ToolLifecycleEventV2`, the `Tool*PayloadV2` types and `isToolLifecycleEventV2` in `src/types/events.ts`. There is no platform consumer yet; they are intended for UIs, audit, and LLM-facing tool-list refresh.
 
 | Feature flag (manifest key) | Env var | Default | Effect |
 |---|---|---|---|
-| `tool.lifecycle.events.enabled` | `ENABLE_TOOL_LIFECYCLE_EVENTS` | `false` | tool-orchestrator publishes the four topics below |
+| `tool.lifecycle.events.enabled` | `ENABLE_TOOL_LIFECYCLE_EVENTS` | `false` | tool-orchestrator publishes the four v2 topics below |
 
-**Common payload fields**: `v` ("1"), `eventType`, `eventId` (UUID per event; dedupe key), `correlationId` (the triggering Bit lifecycle event's `correlationId` when there is one, otherwise `tool-<eventType>-<eventId>`), `timestamp`, `toolId`, `origin` (source server name; absent for compositions), `trigger` (`discovery` | `bit.started` | `bit.stopped` | `bit.heartbeat` | `heartbeat.timeout` | `admin` | `dedupe`).
+**Envelope** (service-event convention, `src/common/events/service-event.ts`): `ingress {ingressAt, source: 'tool-orchestrator', connector: 'system'}`, `identity.external {id: 'system', platform: 'bitbrat'}`, `egress {destination: 'internal', connector: 'system'}`, `routing {stage: 'meta', slip: [], history: []}`. `ingress.ingressAt` is the event time. `correlationId` is the cause's: the triggering Bit lifecycle event, the heartbeat timeout, or the import request; otherwise `tool-<eventType>-<eventId>`. Several events (one per tool) can share a correlationId, so the bus attribute **`idempotencyKey` is the payload's `eventId`**. Consumer dedupe (message-bus dedupe and Redis idempotency) uses that attribute before the correlationId.
 
-| Topic | Emitted when | Extra fields |
-|-------|--------------|--------------|
-| `internal.tool.registered.v1` | Discovery creates a **new** registry row (re-discovery of an existing tool does not emit) | `canonicalName`, `description`, `inputSchema`, `namespaces`, `source{type, name?, mcpEndpoint?}`, `status`, `registeredAt`, `registeredBy` |
-| `internal.tool.updated.v1` | Status transition: `active→degraded` (heartbeat timeout), `degraded→active` (heartbeat or restart), `deprecated→active` (restart) | `changes[{field:'status', oldValue, newValue}]`, `reason?`, `updatedAt`, `updatedBy` |
-| `internal.tool.deprecated.v1` | Source Bit published `stopped` | `reason`, `deprecatedAt`, `replacementToolId?`, `sunsetDate?` |
-| `internal.tool.removed.v1` | Registry row deleted (admin delete, duplicate cleanup) | `reason`, `removedAt`, `removedBy` |
+**Common payload fields**: `eventType`, `eventId` (UUID per event; dedupe key), `toolId`, `origin` (source server name; absent for compositions), `trigger` (`discovery` | `bit.started` | `bit.stopped` | `bit.heartbeat` | `heartbeat.timeout` | `admin` | `dedupe` | `import` | `external.unreachable` | `external.recovered`).
 
-A heartbeat timeout publishes `internal.tool.updated.v1` (status `degraded`), **not** `internal.tool.deprecated.v1`: the tool is still served and still executes.
+| Topic | Emitted when | Extra payload fields |
+|-------|--------------|----------------------|
+| `internal.tool.registered.v2` | Discovery or an import creates a **new** registry row (re-discovery of an existing tool does not emit) | `canonicalName`, `description`, `inputSchema`, `namespaces`, `source{type, name?, mcpEndpoint?}`, `status`, `registeredAt`, `registeredBy` |
+| `internal.tool.updated.v2` | Status transition: `active→degraded` (heartbeat timeout, external server unreachable), `degraded→active` (heartbeat, restart, probe success), `deprecated→active` (restart); re-import changes | `changes[{field, oldValue, newValue}]`, `reason?`, `updatedAt`, `updatedBy` |
+| `internal.tool.deprecated.v2` | Source Bit published `stopped` | `reason`, `deprecatedAt`, `replacementToolId?`, `sunsetDate?` |
+| `internal.tool.removed.v2` | Registry row deleted (admin delete, duplicate cleanup, import removal or refresh) | `reason`, `removedAt`, `removedBy` |
+
+A heartbeat timeout publishes `internal.tool.updated.v2` (status `degraded`), **not** `internal.tool.deprecated.v2`: the tool is still served and still executes.
+
+**Deprecated v1 topics**: `internal.tool.{registered,updated,deprecated,removed}.v1` (Sprint 71, plain JSON with `v`, `correlationId` and `timestamp` in the body; schema `tool-lifecycle-event.v1.json`) are no longer published. Their constants, types and schema are kept unchanged. A v1 consumer moves to v2 by reading the same body from `event.payload`, `correlationId` from the envelope, and `timestamp` from `ingress.ingressAt`.
+
+---
+
+## External MCP Import Topics
+
+Import tools from a third-party MCP server into the tool-orchestrator registry through the normal event flow (Sprint 72). All three events are **InternalEventV2** envelopes that share the request's `correlationId`. Schema: `documentation/schemas/mcp-import-event.v1.json`; TypeScript: `McpImport*` types and guards in `src/types/events.ts`.
+
+| Feature flag (manifest key) | Env var | Default | Effect |
+|---|---|---|---|
+| `tool.external.import.enabled` | `ENABLE_EXTERNAL_MCP_IMPORT` | `false` | tool-orchestrator handles `internal.mcp.import.requested.v1` |
+
+**Flow**:
+1. A client (`brat tool import`, dev MCP `mcp.import`) sends a **plain api-gateway frame** `{type: 'mcp.import.requested.v1', payload, metadata.id: <correlationId>}` over `/ws/v1`. Never `event.inject.v2`: injected requests are rejected.
+2. api-gateway publishes the InternalEventV2 to `internal.ingress.v1` and stamps the authenticated principal on `ingress`.
+3. event-router rule `mcp-import-request` (priority 5; `type == mcp.import.requested.v1` and `routing.stage == initial`) sets stage `reaction` and a one-step slip to tool-orchestrator on `internal.mcp.import.requested.v1`.
+4. tool-orchestrator checks expiry, authorization (`mcp:import` on the gateway principal), dedupe and the import policy, connects, registers the tools, and builds the outcome event (`mcp.import.completed.v1` or `mcp.import.failed.v1`, annotation `mcp.import.result`).
+5. The outcome returns to the requesting WebSocket through the slip's egress (`next()`), correlated by `metadata.id`, and is also published as a notification.
+
+| Topic | Event `type` | Payload |
+|-------|--------------|---------|
+| `internal.mcp.import.requested.v1` | `mcp.import.requested.v1` | `action` (`import` default \| `remove`), `serverName` (`ext-…`), `transport` (`streamable-http` \| `sse` alias; `stdio` rejected), `url`, `auth?{type:'bearer', secretRef}`, `options?{toolFilter?, requiredRoles?}`, `client?{source, version?}`. `command`, `args`, `env`, `headers`, `requestedBy`, `autoUpdate: true` and unknown fields are rejected |
+| `internal.mcp.import.completed.v1` | `mcp.import.completed.v1` | `action`, `serverName`, `tools[{name, exposedName?, status: registered\|updated\|skipped\|removed, reason?}]`, `summary{registered, updated, skipped, removed}`, `requestedBy{principal, connectionUserId, clientSource?}` |
+| `internal.mcp.import.failed.v1` | `mcp.import.failed.v1` | `action`, `serverName`, `error{code, message}`, `requestedBy` |
+
+**Error codes**: `INVALID_REQUEST`, `FORBIDDEN`, `EXPIRED`, `UNSUPPORTED_TRANSPORT`, `URL_NOT_ALLOWED`, `NAME_CONFLICT`, `SECRET_NOT_FOUND`, `CONNECTION_FAILED`, `TIMEOUT`, `NO_TOOLS_MATCHED`, `TOO_MANY_TOOLS`, `NOT_FOUND`, `NOT_EXTERNAL`, `INTERNAL_ERROR`.
+
+Requests never carry secret values: `auth.secretRef` names an `EXTERNAL_MCP_*` env var in tool-orchestrator. `requestedBy` is derived from the gateway-stamped principal, never declared by the client.
 
 ---
 

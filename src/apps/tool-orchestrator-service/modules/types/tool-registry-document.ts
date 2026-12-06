@@ -37,8 +37,10 @@ export interface ToolLifecycleInfo {
   /**
    * Sprint 71: why the tool is degraded. `heartbeat.timeout`: its source Bit went silent. Cleared on
    * recovery (heartbeat from the same instance, or a restart).
+   * Sprint 72 (D10): `external.unreachable`: the liveness probe could not reach the tool's imported
+   * external MCP server; cleared when a probe succeeds again.
    */
-  degradedBy?: 'heartbeat.timeout';
+  degradedBy?: 'heartbeat.timeout' | 'external.unreachable';
   degradedAt?: string;         // ISO 8601
   degradedReason?: string;     // e.g. 'No heartbeat from utility for 95s (timeout 90s)'
   /** Bit process instance that triggered the last lifecycle transition. */
@@ -52,6 +54,11 @@ export interface ToolSourceMetadata {
     name: string;
     version?: string;
   };
+  /**
+   * Sprint 72 (D5): present on rows of imported external MCP servers. `remoteName` is the tool's name on
+   * the external server (tools/call uses it; canonicalName is `<server>.<remoteName>`).
+   */
+  external?: ExternalToolProvenance;
   bit?: {
     name: string;
     version?: string;
@@ -60,6 +67,17 @@ export interface ToolSourceMetadata {
     toolIds: string[];
     strategy: 'sequential' | 'parallel' | 'conditional';
   };
+}
+
+export interface ExternalToolProvenance {
+  remoteName: string;
+  /** correlationId of the import request that created or last refreshed the row. */
+  correlationId?: string;
+  requestedBy?: { principal: string; connectionUserId: string; clientSource?: string };
+  /** How the row was written: the import handler or a later discovery (reconnect). */
+  importedVia: 'internal.mcp.import.requested.v1' | 'discovery';
+  /** ISO 8601. */
+  importedAt: string;
 }
 
 export interface ToolRBAC {

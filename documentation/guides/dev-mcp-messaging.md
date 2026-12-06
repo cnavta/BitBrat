@@ -134,7 +134,7 @@ message.send({
 
 Send full `InternalEventV2` event with complete control over metadata.
 
-**Security**: Requires `event:inject` permission. Dev tokens (`brat-dev-mcp:*`, `dev-tools:*`) auto-granted.
+**Security**: Requires `event:inject` from the bearer token's own permissions (Sprint 72). Locally, `API_GATEWAY_DEV_AUTO_GRANT` gives `brat-dev-mcp:*` connections `event:inject`; on staging and production use a token that has it. See [api-gateway permissions](../services/api-gateway.md).
 
 **Parameters:**
 - `context` (string, optional): Execution context. Defaults to server startup context.
@@ -316,13 +316,16 @@ message.send({
 
 ## Authentication & Permissions
 
-### Auto-Granted Permissions
+### Where Permissions Come From (Sprint 72)
 
-Dev tokens automatically receive `event:inject` permission:
-- User ID pattern: `brat-dev-mcp:*`
-- User ID pattern: `dev-tools:*`
+Permissions come **only** from the bearer token's `api_tokens.permissions`. The connection id (`brat-dev-mcp:chat`) is for reply routing and display; it grants nothing. Details: [api-gateway permissions](../services/api-gateway.md).
 
-Example: `brat-dev-mcp:chat` → auto-granted `event:inject`
+| Context | How `event.send` gets `event:inject` |
+|---------|------------------------------------------|
+| local, agent-dev | `API_GATEWAY_DEV_AUTO_GRANT: true` (`env/local/api-gateway.yaml`) grants it to `brat-dev-mcp:*` connections, even without a token |
+| staging, production | A token whose `api_tokens.permissions` contains `event:inject` (granted by SQL), in `DEV_MCP_AUTH_TOKEN` or `BITBRAT_AUTH_TOKEN` |
+
+The dev grant never includes `mcp:import` (external MCP import); that always needs a token that has it.
 
 ### Token Acquisition
 
@@ -350,20 +353,20 @@ Permission denied: event.inject.v2 requires "event:inject" permission
 ```
 
 **Solutions:**
-1. Verify user ID matches auto-grant patterns (`brat-dev-mcp:*` or `dev-tools:*`)
-2. Check `BITBRAT_AUTH_TOKEN` is set (for non-agent-dev contexts)
+1. Staging/production: use a token whose `api_tokens.permissions` contains `event:inject` (`DEV_MCP_AUTH_TOKEN` or `BITBRAT_AUTH_TOKEN`)
+2. Local/agent-dev: check `API_GATEWAY_DEV_AUTO_GRANT: true` in `env/local/api-gateway.yaml`
 3. Confirm api-gateway is running and accessible
-4. Check api-gateway logs for permission denials
+4. Check api-gateway logs (`ingress.event_inject_denied`, `api_gateway.auth.connection_resolved`)
 
 ### Anonymous Users
 
-Event injection is **never** available for anonymous users:
+Event injection is not available for anonymous (unauthenticated) connections, whatever `?userId=` they use:
 
 ```
 Permission denied: event.inject.v2 is not available for anonymous connections
 ```
 
-Always authenticate with a Bearer token.
+Authenticate with a Bearer token. The only exception is the local-only `API_GATEWAY_DEV_AUTO_GRANT`.
 
 ## Troubleshooting
 
@@ -549,10 +552,11 @@ event.send({
 
 ### Permission Enforcement
 
-- **event.inject.v2** requires `event:inject` permission
+- **event.inject.v2** requires `event:inject` from the token, on an authenticated principal
 - **chat.message.v1** requires no special permission
-- Dev tokens (`brat-dev-mcp:*`, `dev-tools:*`) auto-granted
-- Anonymous users always rejected
+- `?userId=` sets only the routing/display id; it never grants permissions (Sprint 72)
+- Local only: `API_GATEWAY_DEV_AUTO_GRANT` grants `event:inject` to `brat-dev-mcp:*` connections
+- Every published event carries the gateway-stamped `ingress.principal` (`injected: true` for event.inject.v2)
 - Connector validation prevents forgery
 - Routing slip always initialized (prevents manipulation)
 
@@ -562,7 +566,8 @@ All event injections logged with **dual identity**:
 
 ```json
 {
-  "realUserId": "brat-dev-mcp:chat",        // Actual authenticated user
+  "realUserId": "brat-dev-mcp:chat",        // Connection (routing/display) id
+  "principal": "dev-user",                  // Token owner (Sprint 72)
   "emulatedIdentity": "discord-user-123",   // Emulated user in event
   "emulatedPlatform": "discord",            // Emulated platform
   "emulatedConnector": "discord",           // Emulated connector

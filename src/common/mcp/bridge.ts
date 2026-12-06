@@ -34,7 +34,15 @@ export class McpBridge {
     return this.isPlatformToolName(name) ? `mcp:${this.serverName}/${name}` : `mcp:${name}`;
   }
 
-  translateTool(mcpTool: { name: string; description?: string; inputSchema: any; scopes?: string[] }, requiredRoles?: string[]): BitBratTool {
+  /**
+   * @param external Sprint 72: set for tools of an imported external server (kind 'external'); the result
+   *   carries `external.remoteName` so the registry adapter can write the external row identity (D5).
+   */
+  translateTool(
+    mcpTool: { name: string; description?: string; inputSchema: any; scopes?: string[] },
+    requiredRoles?: string[],
+    external?: { lastImport?: NonNullable<BitBratTool['external']>['lastImport'] },
+  ): BitBratTool {
     const toolId = this.qualifyToolId(mcpTool.name);
 
     // Defensive: Ensure inputSchema is an object and has a valid type
@@ -57,6 +65,7 @@ export class McpBridge {
       requiredRoles,
       originServer: this.serverName,
       scopes: mcpTool.scopes,
+      ...(external && { external: { remoteName: mcpTool.name, ...(external.lastImport && { lastImport: external.lastImport }) } }),
       execute: async (args: any, context: any) => {
         const start = Date.now();
         let error = false;
