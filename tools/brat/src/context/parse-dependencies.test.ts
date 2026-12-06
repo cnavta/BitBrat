@@ -543,4 +543,59 @@ describe('parseServiceDependencies', () => {
     expect(Array.isArray(deps.services)).toBe(true);
     expect(Array.isArray(deps.networkAliases)).toBe(true);
   });
+
+  describe('service dependencies only target active services (tool-gateway deprecation)', () => {
+    const llmBot: ServiceMetadata = {
+      name: 'llm-bot',
+      active: true,
+      profile: 'llm',
+      category: 'platform',
+      kind: 'pipeline-service',
+      entry: 'src/apps/llm-bot-service.ts',
+      envKeys: [],
+      secrets: [],
+    };
+
+    const archWith = (services: Record<string, unknown>) =>
+      mockFs.readFileSync.mockReturnValue(yaml.dump({ services }));
+
+    it('llm services depend on tool-orchestrator, not the inactive tool-gateway', () => {
+      archWith({
+        'llm-bot': { active: true, profile: 'llm', topics: { consumes: ['internal.llmbot.v1'] } },
+        'event-router': { active: true, profile: 'core' },
+        'tool-gateway': { active: false, deprecated: true, profile: 'gateway' },
+        'tool-orchestrator': { active: true, profile: 'core' },
+      });
+
+      const deps = parseServiceDependencies(mockRepoRoot, llmBot);
+
+      expect(deps.services).toEqual(['event-router', 'tool-orchestrator']);
+    });
+
+    it('falls back to tool-gateway only while it is active', () => {
+      archWith({
+        'llm-bot': { active: true, profile: 'llm' },
+        'tool-gateway': { active: true, profile: 'gateway' },
+      });
+
+      expect(parseServiceDependencies(mockRepoRoot, llmBot).services).toEqual(['tool-gateway']);
+    });
+
+    it('drops dependencies on services that are inactive or not defined', () => {
+      archWith({
+        'api-gateway': { active: true, profile: 'gateway', topics: { consumes: ['internal.egress.v1'] } },
+        auth: { active: false, profile: 'core' },
+      });
+
+      const deps = parseServiceDependencies(mockRepoRoot, {
+        ...llmBot,
+        name: 'api-gateway',
+        profile: 'gateway',
+        entry: 'src/apps/api-gateway.ts',
+      });
+
+      // auth is inactive and event-router is not defined: neither may appear in depends_on
+      expect(deps.services).toEqual([]);
+    });
+  });
 });

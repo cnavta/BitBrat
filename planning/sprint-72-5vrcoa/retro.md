@@ -118,6 +118,14 @@
 - Interpretation: tests that change token permissions must wait out the cache (or use a fresh token).
 - Impact: one wasted S5 run; the scenario order was rearranged so token-free scenarios filled each wait.
 
+### OBS-011 – A test failure was dismissed as environmental and excluded
+
+- Type: process gap
+- Evidence: REQ-023, REQ-025, REQ-030, REQ-032
+- Observation: `agent-dev-e2e` failed in `docker compose down` throughout the sprint. It was labelled environmental and excluded from `validate_deliverable.sh` without reading the compose error. The error named the cause: `llm-bot` depended on the inactive `tool-gateway` (a hard-coded rule in `parse-dependencies.ts`, stale since Sprint 66). The human caught it after completion.
+- Interpretation: "environmental" needs evidence (the actual error line), and exclusions hide regressions as well as noise.
+- Impact: a pre-existing brat defect shipped unreported in the sprint's validation; fixed after completion (REQ-032).
+
 ## Partnership Review
 
 ### PART-001 – Entry path and event model redirected by the human
@@ -198,3 +206,10 @@
 - Suggested owner: human
 - Priority: low
 - Related evidence: REQ-008, `documentation/guides/tool-lifecycle-migration.md` §7
+
+### FOLLOW-009 – Check docker-compose.local.yaml for stale tool-gateway dependencies
+
+- Rationale: `parse-dependencies.ts` now drops dependencies on inactive services; `infrastructure/docker-compose/docker-compose.local.yaml` still lists `tool-gateway` dependencies for some services and should be checked the same way.
+- Suggested owner: LLM (next brat sprint)
+- Priority: low
+- Related evidence: REQ-032, `tools/brat/src/context/parse-dependencies.ts`

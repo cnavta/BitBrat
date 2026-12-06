@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-72-5vrcoa-backlog
-  updated_at: 2026-12-05T17:33:26Z
+  updated_at: 2026-12-06T00:10:14Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   priority_legend:
@@ -829,7 +829,7 @@ items:
       - planning/sprint-72-5vrcoa/validate_deliverable.sh
       - planning/sprint-72-5vrcoa/verification-report.md (Local validation)
       - request-log.md REQ-025
-    updated_at: 2026-12-04T16:07:44Z
+    updated_at: 2026-12-06T00:10:14Z
     history:
       - at: 2026-12-03T18:40:18Z
         from: null
@@ -856,6 +856,11 @@ items:
         to: done
         reason: Script passes (77 passed, 0 failed); recorded in verification-report.md; re-run at the closeout head in BL-018
         turn_id: REQ-010
+      - at: 2026-12-06T00:10:14Z
+        from: done
+        to: done
+        reason: "Revised after completion: agent-dev-e2e no longer excluded; its failure was a brat defect (llm-bot depends on inactive tool-gateway in generated compose), fixed in parse-dependencies.ts"
+        turn_id: REQ-032
 
   - id: BL-017
     title: Staging end-to-end validation (S1-S13)

@@ -12,11 +12,12 @@
 # staging end-to-end validation (BL-017), recorded in verification-report.md: agent-dev contexts are
 # unreliable (Sprint 70), and `brat bit deploy --dry-run` is not side-effect-free on remote contexts.
 #
-# The full jest run excludes the suites that provision real agent-dev contexts into the repository
-# (agent-dev-e2e, agent-dev-context-manager, environment-validation, and dev-mcp/tools/agent-dev.test.ts,
-# whose "provision returns JSON response" test scaffolds an auto-named context): they leave residue and,
-# on this workstation, agent-dev-e2e fails in `docker compose down` (REQ-023, REQ-025). They test no
-# Sprint 72 code.
+# The full jest run excludes the suites that provision real agent-dev contexts into the repository and
+# leave residue (agent-dev-context-manager, environment-validation, and dev-mcp/tools/agent-dev.test.ts,
+# whose "provision returns JSON response" test scaffolds an auto-named context). agent-dev-e2e is NOT
+# excluded (REQ-032): it cleans up after itself, and excluding it hid a real defect (its
+# `docker compose down` failure was the generated compose's llm-bot -> inactive tool-gateway dependency,
+# not the environment). The residue checks below still guard the repository.
 
 set -uo pipefail
 
@@ -227,9 +228,9 @@ run "Sprint 72 targeted suites (contracts, flags, gateway hardening, routing, im
 if $QUICK; then
   warn "full jest run skipped (--quick)"
 else
-  run "Full test suite (npx jest, without the agent-dev e2e suites)" npx jest --maxWorkers=4 \
+  run "Full test suite (npx jest, without the residue-leaving agent-dev suites)" npx jest --maxWorkers=4 \
     --testPathIgnorePatterns '/node_modules/' '/dist/' '/deprecated/' '/tools/brat/src/oclif-commands/' \
-    'stream-analyst-service.test.ts' 'agent-dev-e2e' 'agent-dev-context-manager' 'environment-validation' \
+    'stream-analyst-service.test.ts' 'agent-dev-context-manager' 'environment-validation' \
     'dev-mcp/tools/agent-dev.test.ts'
 fi
 echo

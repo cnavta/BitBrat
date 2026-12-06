@@ -24,6 +24,8 @@ The first run (REQ-025) failed only its residue check: `tools/brat/src/dev-mcp/t
 
 **Closeout re-run (BL-018)** at head `647825a4` (after BL-017 and its five fixes), 2026-12-04 ~17:55Z: **77 passed, 0 failed, 1 warning** (the uncommitted BL-018 start entry in `backlog.yaml`). Full jest and the targeted suites pass; the agent-dev provisioning suites stay excluded as above (`agent-dev-e2e` fails on `docker compose down`, environmental and unrelated).
 
+**Correction after completion (REQ-032)**: the `agent-dev-e2e` failure was **not** environmental. `docker compose down` rejected the generated agent-dev compose project: `service "llm-bot" depends on undefined service "tool-gateway"`. `tools/brat/src/context/parse-dependencies.ts` hard-coded `llm` profile → `tool-gateway`, but tool-gateway has been inactive (no compose definition) since Sprint 66. The defect predates Sprint 72 (the code is from Sprint 26) but was wrongly classified and excluded here. Fix: LLM Bits depend on the active tool provider (tool-orchestrator, or tool-gateway only while it is active), and service dependencies on inactive or undefined services are dropped; three regression tests. Reproduced with the old code (1 failed), passes with the fix (13 passed, 3 skipped, no residue). Full `npx jest` including `agent-dev-e2e`: 512 suites passed, 0 failed (5681 tests). `validate_deliverable.sh` no longer excludes `agent-dev-e2e`; re-run with it included: 77 passed, 0 failed, 1 warning (the uncommitted fix).
+
 ## Backlog evidence (implementation)
 
 | Item | Result | Evidence |

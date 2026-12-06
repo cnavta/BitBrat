@@ -97,3 +97,15 @@
 - Confidence: high
 - Tags: [api-gateway, tokens, testing]
 - Supersedes: none
+
+### LEARN-009 – Read the error before calling a failure environmental
+
+- Statement: A test failure may be excluded as environmental only when the actual error line supports it. Exclusions from a validation script hide real defects as well as noise.
+- Kind: process
+- Derived from: OBS-011; REQ-032 (`agent-dev-e2e`: `service "llm-bot" depends on undefined service "tool-gateway"`)
+- Applies when: a suite fails in validation and the proposal is to skip, exclude or label it unrelated.
+- Does not apply when: the failure is reproduced as caused by the environment (for example a missing daemon) and that evidence is recorded.
+- Recommended action: quote the decisive error line in the report; if a suite is excluded, record the evidence and a follow-up to re-include it; prefer fixing cleanup over excluding.
+- Confidence: high
+- Tags: [testing, validation, process]
+- Supersedes: none

@@ -887,3 +887,25 @@ Results are recorded in the new `verification-report.md`; it gets re-run at the 
 - The tool also writes the sprint entry to `planning/sprint-index.yaml` in the main checkout's working tree. That checkout already has unrelated uncommitted changes (other sprints' manifests and index entries), so the index change stays there as the tool's state, as in Sprint 71; it is not part of this branch.
 - Backlog `sprint.status: complete` (`completion_mode: normal`); verification report (status, BL-018 evidence, reconciliation: 20 done, 1 cancelled), README status and publication record updated; committed and pushed to the sprint branch.
 - Completion push: 2026-12-05T17:33:59Z, `b2187978..8656de39`, exit 0; the following records-only commit is pushed as well.
+
+## REQ-032 – Post-completion fix: agent-dev-e2e failure
+**Timestamp**: 2026-12-06T00:00:00Z – 2026-12-06T00:12:00Z
+**Human**: "We missed a test error, please investigate and remediate" (full `npx jest`: `agent-dev-e2e` › "stops agent-dev context" fails; `docker compose … down`: `service "llm-bot" depends on undefined service "tool-gateway": invalid compose project`).
+
+**Investigation**:
+- The generated agent-dev compose gives `llm-bot` a `depends_on: tool-gateway`, but no `tool-gateway` definition is included (tool-gateway is `active: false` since Sprint 66; its compose file is `tool-gateway.compose.yaml.deprecated`).
+- Source: `tools/brat/src/context/parse-dependencies.ts` hard-codes "services with the `llm` profile depend on `tool-gateway`" (Sprint 26 code, never updated for the deprecation).
+- Pre-existing, not introduced by Sprint 72; but the sprint classified it as environmental (REQ-023, REQ-025, REQ-030) and excluded the suite from `validate_deliverable.sh`. That classification was wrong.
+
+**Fix**:
+- `parse-dependencies.ts`: LLM Bits depend on the active tool provider (tool-orchestrator, else tool-gateway only while active); dependencies on inactive or undefined services are dropped.
+- `parse-dependencies.test.ts`: three regression tests (tool-orchestrator chosen over inactive tool-gateway; tool-gateway fallback while active; inactive or undefined targets dropped).
+- `validate_deliverable.sh`: `agent-dev-e2e` no longer excluded.
+
+**Validation**:
+- `agent-dev-e2e` with the old parser: 1 failed (same error); with the fix: 13 passed, 3 skipped; no residue (`git status` clean apart from the change).
+- `npm run build` exit 0; eslint clean on the changed files.
+- Full `npx jest`: 512 suites passed, 0 failed, 38 skipped; 5681 tests passed.
+- `validate_deliverable.sh` (now including `agent-dev-e2e`): 77 passed, 0 failed, 1 warning (the uncommitted fix).
+
+**Records**: verification report correction, retro OBS-011 / FOLLOW-009, key learning LEARN-009, BL-016 history entry. Sprint status stays `complete`; committed and pushed to the sprint branch.

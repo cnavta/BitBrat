@@ -96,10 +96,21 @@ export function parseServiceDependencies(
     services.push('event-router');
   }
 
-  // Services that use MCP tools depend on tool-gateway
-  if (metadata.profile === 'llm' && serviceName !== 'tool-gateway') {
-    services.push('tool-gateway');
+  // Services that use MCP tools depend on the active tool provider: tool-orchestrator (Sprint 61+),
+  // or the legacy tool-gateway while it is still active (deprecated and inactive since Sprint 66).
+  if (metadata.profile === 'llm') {
+    const toolProvider = ['tool-orchestrator', 'tool-gateway'].find(
+      (name) => name !== serviceName && arch.services?.[name]?.active === true
+    );
+    if (toolProvider) {
+      services.push(toolProvider);
+    }
   }
+
+  // Only depend on services that are active (deployable). Inactive services get no compose
+  // definition, and a depends_on on an undefined service makes the whole compose project invalid
+  // ("service X depends on undefined service Y").
+  const activeServices = services.filter((name) => arch.services?.[name]?.active === true);
 
   // Network aliases for service discovery
   const networkAliases = [`${serviceName}.bitbrat.local`];
@@ -115,7 +126,7 @@ export function parseServiceDependencies(
   return {
     name: serviceName,
     infrastructure,
-    services,
+    services: activeServices,
     networkAliases,
     healthCheck,
   };
