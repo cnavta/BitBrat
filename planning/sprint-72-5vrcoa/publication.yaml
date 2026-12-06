@@ -2,7 +2,7 @@ branch: feature/sprint-72-5vrcoa-sprint-72-extensibility-extern
 remote: origin
 headCommit: 527c151fb63658669901b39a1bb83d51eb9f905f # post-completion fix push (REQ-032); the commit after it only records this entry and is pushed too
 pushStatus: succeeded # pending | succeeded | failed | waived
-pushedAt: "2026-12-06T00:16:00Z"
+pushedAt: "2026-12-06T00:12:35Z"
 validation:
   script: planning/sprint-72-5vrcoa/validate_deliverable.sh
   result: "Passed 77, Failed 0, Warnings 1 (2026-12-04 ~17:55Z at 647825a4; the warning is the uncommitted BL-018 start entry)"
@@ -26,6 +26,6 @@ history:
   - pushedAt: "2026-12-05T17:33:59Z"
     headCommit: 8656de39efe6a9db9d4b0f02d71fc7117ba815f6
     note: completion push after "Sprint complete" (REQ-031), includes c8f8e257 (handoff record)
-  - pushedAt: "2026-12-06T00:16:00Z"
+  - pushedAt: "2026-12-06T00:12:35Z"
     headCommit: 527c151fb63658669901b39a1bb83d51eb9f905f
     note: post-completion fix (REQ-032), agent-dev compose dependency on inactive tool-gateway
