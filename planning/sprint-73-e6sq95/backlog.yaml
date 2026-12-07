@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-73-e6sq95-backlog
-  updated_at: 2026-12-07T23:46:40Z
+  updated_at: 2026-12-07T23:55:11Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
 
@@ -193,7 +193,7 @@ items:
   - id: BL-005
     title: "Refresh every namespace provider in refreshTools (D9)"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     dependencies: [BL-004]
@@ -205,8 +205,12 @@ items:
       - "The capability exposes the list of configured providers for diagnostics."
       - "The Sprint 72 wireToolListRefresh wiring in llm-bot-service.ts works without changes, and its tests pass."
       - "Unit tests cover all-success, partial failure and legacy single-provider refresh."
-    evidence: []
-    updated_at: 2026-12-07T23:37:42Z
+    evidence:
+      - "src/common/profiles/mcp-client-profile.ts refreshTools (parallel, distinct totals, servers field; legacy shape unchanged); capability.providers"
+      - "src/common/mcp/client-manager.ts refreshTools: -32601 counts as zero tools (defensive; real SDK returns [] for an empty server)"
+      - "mcp-client-profile.test.ts refresh cases (legacy shape, all-success, partial failure, single namespace) and client-manager-shared-ownership.test.ts -32601 case pass; tool-list-refresher.test.ts passes; llm-bot-service.ts unchanged"
+      - "jest src/common + llm-bot suites: 95 passed, 0 failed, no late-log warnings; eslint + tsc clean"
+    updated_at: 2026-12-07T23:55:11Z
     history:
       - at: 2026-12-07T19:58:00Z
         from: null
@@ -222,6 +226,16 @@ items:
         from: todo
         to: todo
         reason: "Human approved execution plan rev. 2 and asked to begin implementation."
+        turn_id: REQ-004
+      - at: 2026-12-07T23:46:40Z
+        from: todo
+        to: in-progress
+        reason: "Started: aggregate refresh over every namespace provider."
+        turn_id: REQ-004
+      - at: 2026-12-07T23:55:11Z
+        from: in-progress
+        to: done
+        reason: "All acceptance criteria met; Sprint 72 refresher wiring unchanged and its tests pass."
         turn_id: REQ-004
 
 
@@ -317,14 +331,14 @@ items:
     status: todo
     approval: approved
     owner: llm
-    dependencies: [BL-002, BL-003, BL-004, BL-005, BL-006, BL-007, BL-008]
+    dependencies: [BL-002, BL-003, BL-004, BL-005, BL-006, BL-007, BL-008, BL-012]
     blocked_reason: null
     acceptance:
       - "planning/sprint-73-e6sq95/validate_deliverable.sh runs npm run build, ESLint on touched files, the targeted tests and the full Jest suite, and exits non-zero on failure."
       - "The script passes, apart from failures recorded as pre-existing in BL-001."
       - "After the full suite, git status shows no agent-dev residue in the commit."
     evidence: []
-    updated_at: 2026-12-07T23:37:42Z
+    updated_at: 2026-12-07T23:50:21Z
     history:
       - at: 2026-12-07T19:58:00Z
         from: null
@@ -336,6 +350,11 @@ items:
         to: todo
         reason: "Human approved execution plan rev. 2 and asked to begin implementation."
         turn_id: REQ-004
+      - at: 2026-12-07T23:50:21Z
+        from: todo
+        to: todo
+        reason: "Dependencies revised: BL-012 added (validation must cover the orchestrator fix)."
+        turn_id: REQ-005
 
   - id: BL-010
     title: "Validate multi-namespace connections end to end on staging"
@@ -352,7 +371,7 @@ items:
       - "An @BitBrat chat that needs a tool from a configured namespace gets a reply, and tool-orchestrator logs that tool call with its arguments (toolArgsKeys not empty)."
       - "The human decides whether the staging overlay keeps the variable or is reverted, and that decision is recorded."
     evidence: []
-    updated_at: 2026-12-07T23:37:42Z
+    updated_at: 2026-12-07T23:50:21Z
     history:
       - at: 2026-12-07T19:58:00Z
         from: null
@@ -364,6 +383,11 @@ items:
         to: todo
         reason: "Human approved execution plan rev. 2 and asked to begin implementation."
         turn_id: REQ-004
+      - at: 2026-12-07T23:50:21Z
+        from: todo
+        to: todo
+        reason: "Depends on BL-012 transitively through BL-009; the staging E2E now exercises the fixed orchestrator namespace endpoints."
+        turn_id: REQ-005
 
   - id: BL-011
     title: "Produce verification, retro and key learnings, and push the completion handoff"
@@ -390,3 +414,26 @@ items:
         to: todo
         reason: "Human approved execution plan rev. 2 and asked to begin implementation."
         turn_id: REQ-004
+
+  - id: BL-012
+    title: "Serve MCP with auth on tool-orchestrator namespace endpoints (D10)"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "POST /mcp/<namespace> handles MCP through the SDK path root /mcp uses (createMcpHandler + toNodeHandler); handleMcpSseRequest is no longer referenced."
+      - "A real SDK client completes initialize, tools/list and tools/call against a ToolOrchestratorServer namespace route, and tools/list returns only tools under that namespace prefix."
+      - "With MCP_AUTH_TOKEN set, a request without the token (Authorization Bearer, x-mcp-token or ?token=) gets 401, as on root /mcp; with the token it succeeds."
+      - "An invalid namespace path still answers 400; root /mcp behavior is unchanged."
+      - "Existing tool-orchestrator tests pass."
+    evidence: []
+    updated_at: 2026-12-08T00:10:00Z
+    history:
+      - at: 2026-12-08T00:10:00Z
+        from: null
+        to: todo
+        reason: "Added by human decision after finding that /mcp/<namespace> answers 500 on staging (handler missing) and has no auth."
+        turn_id: REQ-005

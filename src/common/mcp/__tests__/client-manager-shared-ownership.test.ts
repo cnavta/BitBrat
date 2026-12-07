@@ -11,6 +11,11 @@ import { McpClientManager } from '../client-manager';
 import { McpBridge } from '../bridge';
 import { ToolRegistry } from '../../../services/llm-bot/tools/registry';
 import { startFixtureServer, type FixtureServer } from '../../../../tools/fixtures/external-mcp-server/server';
+import { McpObservability } from '../observability';
+
+
+// Tool calls write a fire-and-forget tool_usage audit record; no store exists in tests.
+jest.spyOn(McpObservability as any, 'getToolUsageStore').mockReturnValue({ record: async () => undefined });
 
 const logger: any = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn(), trace: jest.fn() };
 
@@ -157,5 +162,26 @@ describe('McpClientManager shared ownership (resources and prompts)', () => {
     await manager.disconnectServer('a');
     expect(uris()).toEqual([]);
     expect(promptIds()).toEqual([]);
+  });
+});
+
+describe('McpClientManager.refreshTools on a server without tools capability (BL-005, D9)', () => {
+  it('treats -32601 as a successful listing of zero tools and drops that server\'s tools', async () => {
+    const registry = new ToolRegistry();
+    const manager = new McpClientManager({ getLogger: () => logger } as any, registry);
+    const client: any = {
+      listTools: jest.fn(async () => ({ tools: [{ name: 'only', inputSchema: { type: 'object' } }] })),
+      close: jest.fn(async () => undefined),
+    };
+    (manager as any).clients.set('ns', client);
+    (manager as any).bridges.set('ns', new McpBridge(client, 'ns'));
+    await manager.discoverTools('ns');
+    expect(registry.getTool('mcp:only')).toBeDefined();
+
+    client.listTools = jest.fn(async () => { throw Object.assign(new Error('Method not found'), { code: -32601 }); });
+    await expect(manager.refreshTools('ns')).resolves.toEqual({ ok: true, total: 0, added: 0, removed: 1 });
+    expect(registry.getTool('mcp:only')).toBeUndefined();
+    expect(logger.warn).toHaveBeenCalledWith('mcp.client_manager.refresh_no_tools_capability', { server: 'ns' });
+    await manager.shutdown();
   });
 });

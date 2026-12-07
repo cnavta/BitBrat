@@ -790,8 +790,15 @@ export class McpClientManager {
         listed = (await client.listTools()).tools;
       }
     } catch (e: any) {
-      logger.warn('mcp.client_manager.refresh_failed', { server: serverName, error: e?.message ?? String(e) });
-      return { ok: false, error: e?.message ?? String(e) };
+      if (e?.code === -32601 && !external) {
+        // Sprint 73 (D9): the server has no tools capability (e.g. a namespace that matches no tools):
+        // that is a successful listing of zero tools, consistent with discoverTools.
+        logger.warn('mcp.client_manager.refresh_no_tools_capability', { server: serverName });
+        listed = [];
+      } else {
+        logger.warn('mcp.client_manager.refresh_failed', { server: serverName, error: e?.message ?? String(e) });
+        return { ok: false, error: e?.message ?? String(e) };
+      }
     }
     const previous = new Set(this.serverTools.get(serverName) ?? []);
     const previousDefs = this.serverToolDefs.get(serverName);

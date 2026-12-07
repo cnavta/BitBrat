@@ -6,6 +6,10 @@
 import { McpClientProfile, McpClientCapability } from '../mcp-client-profile';
 import { ToolRegistry } from '../../../services/llm-bot/tools/registry';
 import { startFixtureServer, type FixtureServer } from '../../../../tools/fixtures/external-mcp-server/server';
+import { McpObservability } from '../../mcp/observability';
+
+// Tool calls write a fire-and-forget tool_usage audit record; no store exists in tests.
+jest.spyOn(McpObservability as any, 'getToolUsageStore').mockReturnValue({ record: async () => undefined });
 
 const ENV = {
   ENABLE_TOOL_ORCHESTRATOR: 'true',

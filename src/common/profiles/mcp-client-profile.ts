@@ -14,6 +14,24 @@ import {
   parseNamespaceList,
 } from '../mcp/namespace-endpoints';
 
+/** Result of one tool-provider refresh (the McpClientManager.refreshTools shape). */
+export type ToolRefreshResult = {
+  ok: boolean;
+  total?: number;
+  added?: number;
+  removed?: number;
+  error?: string;
+};
+
+/**
+ * Sprint 73 (D9): refresh result over several namespace providers. `ok` is true only when every provider
+ * refreshed; `total`, `added` and `removed` count distinct tool ids across providers; `servers` holds
+ * each provider's own result.
+ */
+export type AggregateToolRefreshResult = ToolRefreshResult & {
+  servers?: Record<string, ToolRefreshResult>;
+};
+
 /**
  * The MCP-client capability attached to a Bit by {@link McpClientProfile}, exposed as `bit.mcpClient`.
  */
@@ -29,8 +47,10 @@ export interface McpClientCapability {
   /**
    * Sprint 72 (BL-013): re-list the tool provider's tools (tool-orchestrator or tool-gateway) so tools
    * imported or removed since connect become visible without a restart. Keeps the previous list on failure.
+   * Sprint 73 (D9): with namespace connections, refreshes every namespace provider in parallel and adds
+   * per-server results; a provider that fails keeps its previous list while the others update.
    */
-  refreshTools(): Promise<{ ok: boolean; total?: number; added?: number; removed?: number; error?: string }>;
+  refreshTools(): Promise<AggregateToolRefreshResult>;
   /**
    * Sprint 73: names of the tool-provider servers configured through the gateway URL path: one
    * `tool-orchestrator` or `tool-gateway` server, or one `tool-orchestrator:<namespace>` server per
@@ -75,6 +95,8 @@ export function McpClientProfile(opts: McpClientProfileOptions): BitProfile {
       let watcher: RegistryWatcher | undefined;
       // Sprint 72 (BL-013) / Sprint 73: the providers connected through the gateway URL path.
       let providers: string[] = [];
+      // Sprint 73: true when providers are tool-orchestrator namespace connections (aggregate refresh).
+      let namespaceMode = false;
 
       const providerConfig = (name: string, url: string): McpServerConfig => ({
         name,
@@ -144,6 +166,7 @@ export function McpClientProfile(opts: McpClientProfileOptions): BitProfile {
           cfg: providerConfig(namespaceServerName(namespace), namespaceEndpointUrl(configuredUrl, namespace)),
         }));
         providers = targets.map((t) => t.cfg.name);
+        namespaceMode = true;
         logger.info('bit.mcp_client.connecting_namespaces', {
           provider: 'tool-orchestrator',
           namespaces: parsed.namespaces,
@@ -179,6 +202,7 @@ export function McpClientProfile(opts: McpClientProfileOptions): BitProfile {
         const namespacesRaw = process.env[TOOL_ORCHESTRATOR_NAMESPACES_ENV] ||
           bit.getConfig<string>(TOOL_ORCHESTRATOR_NAMESPACES_ENV, { required: false });
         providers = [];
+        namespaceMode = false;
 
         // Sprint 65 FIX: Respect feature flag for URL selection
         // When ENABLE_TOOL_ORCHESTRATOR=true, use TOOL_ORCHESTRATOR_URL
@@ -270,11 +294,46 @@ export function McpClientProfile(opts: McpClientProfileOptions): BitProfile {
         await manager.shutdown();
       };
 
+      const providerToolIds = (names: readonly string[]): Set<string> => {
+        const ids = new Set<string>();
+        for (const name of names) (manager.getServerToolIds(name) ?? []).forEach((id) => ids.add(id));
+        return ids;
+      };
+
       const refreshTools: McpClientCapability['refreshTools'] = async () => {
         if (providers.length === 0) return { ok: false, error: 'no tool provider connected through a gateway URL' };
-        if (providers.length === 1) return manager.refreshTools(providers[0]);
-        // Multi-provider refresh is completed in BL-005 (D9).
-        return { ok: false, error: 'refresh of several namespace providers is not supported yet' };
+        // Legacy single provider: unchanged result shape.
+        if (!namespaceMode) return manager.refreshTools(providers[0]);
+
+        // Sprint 73 (D9): every namespace provider, in parallel.
+        const names = [...providers];
+        const before = providerToolIds(names);
+        const results = await Promise.all(names.map(async (name) => {
+          try {
+            return [name, await manager.refreshTools(name)] as const;
+          } catch (e: any) {
+            return [name, { ok: false, error: e?.message ?? String(e) }] as const;
+          }
+        }));
+        const after = providerToolIds(names);
+        const servers: Record<string, ToolRefreshResult> = Object.fromEntries(results);
+        const failed = results.filter(([, r]) => !r.ok);
+        const result: AggregateToolRefreshResult = {
+          ok: failed.length === 0,
+          total: after.size,
+          added: [...after].filter((id) => !before.has(id)).length,
+          removed: [...before].filter((id) => !after.has(id)).length,
+          ...(failed.length > 0 && { error: failed.map(([name, r]) => `${name}: ${r.error ?? 'refresh failed'}`).join('; ') }),
+          servers,
+        };
+        bit.getLogger().info('bit.mcp_client.namespaces_refreshed', {
+          ok: result.ok,
+          total: result.total,
+          added: result.added,
+          removed: result.removed,
+          failed: failed.map(([name]) => name),
+        });
+        return result;
       };
 
       const capability: McpClientCapability = {

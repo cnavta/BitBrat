@@ -218,6 +218,66 @@ describe('McpClientProfile tool provider connections', () => {
     });
   });
 
+  describe('refreshTools (BL-005, D9)', () => {
+    it('keeps the legacy single-provider result shape', async () => {
+      const { start, mcp } = makeBit();
+      await start();
+      stub.refreshResults.set('tool-orchestrator', { ok: true, total: 7, added: 1, removed: 0 });
+      await expect(mcp.refreshTools()).resolves.toEqual({ ok: true, total: 7, added: 1, removed: 0 });
+      expect(stub.refreshed).toEqual(['tool-orchestrator']);
+    });
+
+    it('refreshes every namespace provider in parallel and aggregates distinct tool ids', async () => {
+      process.env.TOOL_ORCHESTRATOR_NAMESPACES = 'platform,admin';
+      stub.toolIds.set('tool-orchestrator:platform', ['mcp:a', 'mcp:shared']);
+      stub.toolIds.set('tool-orchestrator:admin', ['mcp:shared', 'mcp:b']);
+      const { start, mcp, logger } = makeBit();
+      await start();
+      stub.refreshResults.set('tool-orchestrator:platform', { ok: true, total: 2, added: 1, removed: 1 });
+      stub.refreshResults.set('tool-orchestrator:admin', { ok: true, total: 2, added: 0, removed: 0 });
+      // platform swaps mcp:a for mcp:c during the refresh.
+      const refreshing = mcp.refreshTools();
+      stub.toolIds.set('tool-orchestrator:platform', ['mcp:c', 'mcp:shared']);
+      await expect(refreshing).resolves.toEqual({
+        ok: true,
+        total: 3,
+        added: 1,
+        removed: 1,
+        servers: {
+          'tool-orchestrator:platform': { ok: true, total: 2, added: 1, removed: 1 },
+          'tool-orchestrator:admin': { ok: true, total: 2, added: 0, removed: 0 },
+        },
+      });
+      expect(stub.refreshed.sort()).toEqual(['tool-orchestrator:admin', 'tool-orchestrator:platform']);
+      expect(logged(logger.info, 'bit.mcp_client.namespaces_refreshed')).toEqual([
+        { ok: true, total: 3, added: 1, removed: 1, failed: [] },
+      ]);
+    });
+
+    it('reports ok:false naming the failed provider, with the others still refreshed', async () => {
+      process.env.TOOL_ORCHESTRATOR_NAMESPACES = 'platform,domain';
+      const { start, mcp } = makeBit();
+      await start();
+      stub.refreshResults.set('tool-orchestrator:domain', { ok: false, error: 'tools/list timed out' });
+      const result = await mcp.refreshTools();
+      expect(result).toMatchObject({ ok: false, error: 'tool-orchestrator:domain: tools/list timed out' });
+      expect(result.servers).toEqual({
+        'tool-orchestrator:platform': { ok: true, total: 1, added: 0, removed: 0 },
+        'tool-orchestrator:domain': { ok: false, error: 'tools/list timed out' },
+      });
+      expect(stub.refreshed.sort()).toEqual(['tool-orchestrator:domain', 'tool-orchestrator:platform']);
+    });
+
+    it('aggregates for a single namespace too (servers field present)', async () => {
+      process.env.TOOL_ORCHESTRATOR_NAMESPACES = 'platform';
+      const { start, mcp } = makeBit();
+      await start();
+      const result = await mcp.refreshTools();
+      expect(result.ok).toBe(true);
+      expect(Object.keys(result.servers ?? {})).toEqual(['tool-orchestrator:platform']);
+    });
+  });
+
   describe('tool-gateway mode (ENABLE_TOOL_ORCHESTRATOR not true)', () => {
     it('ignores the namespace list with one warn and uses MCP_GATEWAY_URL', async () => {
       process.env.ENABLE_TOOL_ORCHESTRATOR = 'false';
