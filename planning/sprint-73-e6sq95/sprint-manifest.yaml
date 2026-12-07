@@ -1,0 +1,11 @@
+id: sprint-73-e6sq95
+title: "Sprint 73: llm-bot Multi-Namespace MCP Connections"
+goal: Enable llm-bot to connect to multiple namespaced tool-orchestrator MCP
+  endpoints (/mcp/<namespace>), configured as a comma-delimited list of
+  namespaces via an environment variable, instead of only the root /mcp URL.
+owner: christophernavta
+createdAt: 2026-12-07T19:48:45.477Z
+status: in-progress
+links:
+  branch: feature/sprint-73-e6sq95-sprint-73-llm-bot-multi-namesp
+notes: Sprint initialized via MCP start-sprint tool

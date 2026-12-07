@@ -1,0 +1,352 @@
+meta:
+  backlog_id: sprint-73-e6sq95-backlog
+  updated_at: 2026-12-07T23:39:52Z
+  status_values: [todo, in-progress, blocked, done, deferred, cancelled]
+  approval_values: [not-required, pending, approved]
+
+sprint:
+  id: sprint-73-e6sq95
+  goal: "Enable llm-bot to connect to multiple namespaced tool-orchestrator MCP endpoints (/mcp/<namespace>), configured as a comma-delimited list of namespaces via an environment variable, instead of only the root /mcp URL."
+  status: in-progress
+  wip_limit: 1
+
+items:
+  - id: BL-001
+    title: "Record the build and test baseline on the base commit"
+    priority: P0
+    status: done
+    approval: not-required
+    owner: llm
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - "npm ci and npm run build succeed in the worktree, or failures are recorded as pre-existing."
+      - "Baseline results of the existing MCP client tests (src/common/mcp/__tests__) and the full Jest suite are recorded with their failing tests, so later regressions can be told apart."
+    evidence:
+      - "planning/sprint-73-e6sq95/evidence/bl-001-baseline.txt"
+    updated_at: 2026-12-07T23:39:52Z
+    history:
+      - at: 2026-12-07T19:58:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan; baseline recording needs no approval."
+        turn_id: REQ-002
+      - at: 2026-12-07T23:37:52Z
+        from: todo
+        to: in-progress
+        reason: "Started: recording build and test baseline on 72c75d78."
+        turn_id: REQ-004
+      - at: 2026-12-07T23:39:52Z
+        from: in-progress
+        to: done
+        reason: "Baseline recorded: build clean, full suite green, no pre-existing failures."
+        turn_id: REQ-004
+
+  - id: BL-002
+    title: "Add namespace parsing and endpoint URL helper (D4, D6)"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "src/common/mcp/namespace-endpoints.ts exports pure functions to parse TOOL_ORCHESTRATOR_NAMESPACES and to build endpoint URLs."
+      - "Parsing splits on commas, trims, drops empty entries, strips leading and trailing slashes, lowercases and de-duplicates."
+      - "Entries not matching ^[a-z0-9-]+(/[a-z0-9-]+)*$ are returned as rejected with a reason; entries covered by a listed ancestor are returned as collapsed."
+      - "URL building maps http://h:3030, http://h:3030/, http://h:3030/mcp and http://h:3030/mcp/ to http://h:3030/mcp/<ns>, and to http://h:3030/mcp for legacy mode."
+      - "A base URL with a path below /mcp (http://h:3030/mcp/platform) has that path dropped and reported, so no built URL nests /mcp twice."
+      - "Table-driven unit tests cover every rule above and pass."
+    evidence: []
+    updated_at: 2026-12-07T23:37:42Z
+    history:
+      - at: 2026-12-07T19:58:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan; approval pending human review."
+        turn_id: REQ-002
+      - at: 2026-12-07T20:30:00Z
+        from: todo
+        to: todo
+        reason: "Acceptance refined in the plan consistency review (rev. 2): shared resources/prompts, all ownership paths, empty namespaces, nested /mcp base URLs."
+        turn_id: REQ-003
+      - at: 2026-12-07T23:37:42Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 and asked to begin implementation."
+        turn_id: REQ-004
+
+
+  - id: BL-003
+    title: "Share tool, resource and prompt ownership across MCP servers in McpClientManager (D8)"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "When two connected servers register the same tool id, disconnecting either one leaves the tool registered, and its execute goes through the remaining server's bridge."
+      - "When a refresh drops a tool from one server that another server still lists, the tool stays registered and re-points to the remaining owner."
+      - "A tool is unregistered only when no connected server lists it."
+      - "Ownership is kept up to date on every path that changes a server's list: discoverTools/discoverResources/discoverPrompts (initial and list_changed), refreshTools, disconnectServer (including the restart inside connectServer) and the external-target-denied cleanup."
+      - "Resource URIs and prompt ids served by more than one server survive disconnecting one of them."
+      - "Single-server behavior is unchanged: the existing client-manager tests, including client-manager-refresh.test.ts, pass without modification."
+      - "New unit tests for the overlap cases pass."
+    evidence: []
+    updated_at: 2026-12-07T23:37:42Z
+    history:
+      - at: 2026-12-07T19:58:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan; approval pending human review."
+        turn_id: REQ-002
+      - at: 2026-12-07T20:30:00Z
+        from: todo
+        to: todo
+        reason: "Acceptance refined in the plan consistency review (rev. 2): shared resources/prompts, all ownership paths, empty namespaces, nested /mcp base URLs."
+        turn_id: REQ-003
+      - at: 2026-12-07T23:37:42Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 and asked to begin implementation."
+        turn_id: REQ-004
+
+
+  - id: BL-004
+    title: "Connect McpClientProfile to every configured namespace endpoint (D1-D3, D5-D7)"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    dependencies: [BL-002, BL-003]
+    blocked_reason: null
+    acceptance:
+      - "With TOOL_ORCHESTRATOR_NAMESPACES unset or empty, the profile opens one connection named tool-orchestrator to the same URL as before (unit test compares with the current behavior)."
+      - "With the variable set, the profile opens one connection per valid namespace, named tool-orchestrator:<ns>, in parallel, each with its own retry and backoff loop, and never opens root /mcp."
+      - "A namespace that fails after its retries is logged at error; the other namespaces stay connected."
+      - "When the variable is set but no valid namespace remains, no orchestrator connection is opened, bit.mcp_client.namespaces_invalid is logged at error naming the variable, and startup continues."
+      - "With ENABLE_TOOL_ORCHESTRATOR=false the variable is ignored with one warn log and MCP_GATEWAY_URL is used as today."
+      - "A namespace connection that discovers zero tools (empty list or -32601 method not found) logs a warn and stays connected; the total registered tool count is logged at info after connect."
+      - "A namespace that fails stays configured in the manager so backoff and the reconnect monitor retry it (tested with MCP_RECONNECT_MONITOR_MS set or by asserting the scheduled reconnect; the monitor is off under Jest)."
+      - "New McpClientProfile unit tests (stub manager) cover all cases above and pass."
+    evidence: []
+    updated_at: 2026-12-07T23:37:42Z
+    history:
+      - at: 2026-12-07T19:58:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan; approval pending human review."
+        turn_id: REQ-002
+      - at: 2026-12-07T20:30:00Z
+        from: todo
+        to: todo
+        reason: "Acceptance refined in the plan consistency review (rev. 2): shared resources/prompts, all ownership paths, empty namespaces, nested /mcp base URLs."
+        turn_id: REQ-003
+      - at: 2026-12-07T23:37:42Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 and asked to begin implementation."
+        turn_id: REQ-004
+
+
+  - id: BL-005
+    title: "Refresh every namespace provider in refreshTools (D9)"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    dependencies: [BL-004]
+    blocked_reason: null
+    acceptance:
+      - "refreshTools() refreshes every configured provider in parallel and returns ok, total, added, removed, error, plus a per-server servers field."
+      - "ok is true only when every provider refreshed; a failing provider keeps its previous tool list."
+      - "A namespace server without a tools capability (-32601) counts as a successful refresh with zero tools and a warn, not as a failure."
+      - "The capability exposes the list of configured providers for diagnostics."
+      - "The Sprint 72 wireToolListRefresh wiring in llm-bot-service.ts works without changes, and its tests pass."
+      - "Unit tests cover all-success, partial failure and legacy single-provider refresh."
+    evidence: []
+    updated_at: 2026-12-07T23:37:42Z
+    history:
+      - at: 2026-12-07T19:58:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan; approval pending human review."
+        turn_id: REQ-002
+      - at: 2026-12-07T20:30:00Z
+        from: todo
+        to: todo
+        reason: "Acceptance refined in the plan consistency review (rev. 2): shared resources/prompts, all ownership paths, empty namespaces, nested /mcp base URLs."
+        turn_id: REQ-003
+      - at: 2026-12-07T23:37:42Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 and asked to begin implementation."
+        turn_id: REQ-004
+
+
+  - id: BL-006
+    title: "Add a real-SDK test with two namespace endpoints"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    dependencies: [BL-004, BL-005]
+    blocked_reason: null
+    acceptance:
+      - "A Jest test starts an HTTP server on an ephemeral port that serves Streamable HTTP MCP endpoints /mcp/alpha and /mcp/beta, with one tool and one resource on both, and /mcp/empty with no tools."
+      - "The test records what listTools() returns for /mcp/empty and confirms the profile treats it as zero tools with a warn."
+      - "Through McpClientProfile with TOOL_ORCHESTRATOR_NAMESPACES=alpha,beta, the registry holds exactly the union of both endpoints' tools."
+      - "After disconnecting one server, the shared tool and resource are still registered and a tool call through the shared tool succeeds."
+      - "The test closes every server and client and leaves no open handles."
+    evidence: []
+    updated_at: 2026-12-07T23:37:42Z
+    history:
+      - at: 2026-12-07T19:58:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan; approval pending human review."
+        turn_id: REQ-002
+      - at: 2026-12-07T20:30:00Z
+        from: todo
+        to: todo
+        reason: "Acceptance refined in the plan consistency review (rev. 2): shared resources/prompts, all ownership paths, empty namespaces, nested /mcp base URLs."
+        turn_id: REQ-003
+      - at: 2026-12-07T23:37:42Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 and asked to begin implementation."
+        turn_id: REQ-004
+
+
+  - id: BL-007
+    title: "Declare TOOL_ORCHESTRATOR_NAMESPACES in configuration"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    dependencies: [BL-004]
+    blocked_reason: null
+    acceptance:
+      - "architecture.yaml lists TOOL_ORCHESTRATOR_NAMESPACES in services.llm-bot.env with a comment describing format and default."
+      - "env/local/llm-bot.yaml documents the variable as a commented-out example, so local behavior does not change."
+      - "Config validation (brat config validate or the architecture schema test) passes."
+    evidence: []
+    updated_at: 2026-12-07T23:37:42Z
+    history:
+      - at: 2026-12-07T19:58:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan; approval pending human review."
+        turn_id: REQ-002
+      - at: 2026-12-07T23:37:42Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 and asked to begin implementation."
+        turn_id: REQ-004
+
+  - id: BL-008
+    title: "Document multi-namespace MCP connections"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    dependencies: [BL-004, BL-005]
+    blocked_reason: null
+    acceptance:
+      - "documentation/services/llm-bot.md describes the variable, format, defaults, fail-closed behavior, overlap handling and the no-cap trade-off."
+      - "environment-variables.md and the MCP client section of bit-model-technical-architecture.md are updated where they list llm-bot tool-provider variables."
+      - "Every documentation link touched resolves."
+    evidence: []
+    updated_at: 2026-12-07T23:37:42Z
+    history:
+      - at: 2026-12-07T19:58:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan; approval pending human review."
+        turn_id: REQ-002
+      - at: 2026-12-07T23:37:42Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 and asked to begin implementation."
+        turn_id: REQ-004
+
+  - id: BL-009
+    title: "Create validate_deliverable.sh and run full validation"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    dependencies: [BL-002, BL-003, BL-004, BL-005, BL-006, BL-007, BL-008]
+    blocked_reason: null
+    acceptance:
+      - "planning/sprint-73-e6sq95/validate_deliverable.sh runs npm run build, ESLint on touched files, the targeted tests and the full Jest suite, and exits non-zero on failure."
+      - "The script passes, apart from failures recorded as pre-existing in BL-001."
+      - "After the full suite, git status shows no agent-dev residue in the commit."
+    evidence: []
+    updated_at: 2026-12-07T23:37:42Z
+    history:
+      - at: 2026-12-07T19:58:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan; approval pending human review."
+        turn_id: REQ-002
+      - at: 2026-12-07T23:37:42Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 and asked to begin implementation."
+        turn_id: REQ-004
+
+  - id: BL-010
+    title: "Validate multi-namespace connections end to end on staging"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: partnership
+    dependencies: [BL-009]
+    blocked_reason: null
+    acceptance:
+      - "The human confirms the staging steps (namespaces, overlay change, --all deploy) before any staging write."
+      - "llm-bot logs one gateway_connected per configured namespace, and /_debug/mcp lists each tool-orchestrator:<ns> server as connected."
+      - "llm-bot's registry holds only tools whose namespaces fall under the configured namespaces (compared with a read-only tool_registry query)."
+      - "An @BitBrat chat that needs a tool from a configured namespace gets a reply, and tool-orchestrator logs that tool call with its arguments (toolArgsKeys not empty)."
+      - "The human decides whether the staging overlay keeps the variable or is reverted, and that decision is recorded."
+    evidence: []
+    updated_at: 2026-12-07T23:37:42Z
+    history:
+      - at: 2026-12-07T19:58:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan; approval pending human review."
+        turn_id: REQ-002
+      - at: 2026-12-07T23:37:42Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 and asked to begin implementation."
+        turn_id: REQ-004
+
+  - id: BL-011
+    title: "Produce verification, retro and key learnings, and push the completion handoff"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    dependencies: [BL-010]
+    blocked_reason: null
+    acceptance:
+      - "verification-report.md maps every acceptance criterion in the execution plan to evidence."
+      - "retro.md and key-learnings.md follow AGENTS.md section 2.9.1."
+      - "The verified branch is pushed once; no PR is opened (the human opens PRs)."
+    evidence: []
+    updated_at: 2026-12-07T23:37:42Z
+    history:
+      - at: 2026-12-07T19:58:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan; approval pending human review."
+        turn_id: REQ-002
+      - at: 2026-12-07T23:37:42Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 and asked to begin implementation."
+        turn_id: REQ-004
