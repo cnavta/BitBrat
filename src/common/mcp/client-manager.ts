@@ -284,6 +284,15 @@ export class McpClientManager {
   }
 
   /**
+   * Sprint 73: the tool ids a server listed at its last discovery or refresh, or undefined when it has
+   * not listed tools (not connected, listing failed, or no tools capability). Returns a copy.
+   */
+  getServerToolIds(serverName: string): string[] | undefined {
+    const ids = this.serverTools.get(serverName);
+    return ids ? [...ids] : undefined;
+  }
+
+  /**
    * Build a stable signature from the connection-relevant fields of a config.
    * Volatile registry metadata (e.g. updatedAt, correlationId, discoverySource)
    * is intentionally excluded so that benign Firestore document rewrites do not

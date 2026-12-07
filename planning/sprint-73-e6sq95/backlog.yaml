@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-73-e6sq95-backlog
-  updated_at: 2026-12-07T23:43:36Z
+  updated_at: 2026-12-07T23:46:40Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
 
@@ -141,7 +141,7 @@ items:
   - id: BL-004
     title: "Connect McpClientProfile to every configured namespace endpoint (D1-D3, D5-D7)"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     dependencies: [BL-002, BL-003]
@@ -155,8 +155,13 @@ items:
       - "A namespace connection that discovers zero tools (empty list or -32601 method not found) logs a warn and stays connected; the total registered tool count is logged at info after connect."
       - "A namespace that fails stays configured in the manager so backoff and the reconnect monitor retry it (tested with MCP_RECONNECT_MONITOR_MS set or by asserting the scheduled reconnect; the monitor is off under Jest)."
       - "New McpClientProfile unit tests (stub manager) cover all cases above and pass."
-    evidence: []
-    updated_at: 2026-12-07T23:37:42Z
+    evidence:
+      - "src/common/profiles/mcp-client-profile.ts (connectNamespaces, connectWithRetry, providers)"
+      - "src/common/mcp/client-manager.ts getServerToolIds (read-only accessor)"
+      - "src/common/profiles/__tests__/mcp-client-profile.test.ts (20/20)"
+      - "src/common/profiles/__tests__/mcp-client-profile-retry.test.ts (1/1, real manager + fixture, no open handles)"
+      - "jest src/common src/apps/__tests__ llm-bot: 95 suites passed, 0 failed; eslint + tsc clean"
+    updated_at: 2026-12-07T23:46:40Z
     history:
       - at: 2026-12-07T19:58:00Z
         from: null
@@ -172,6 +177,16 @@ items:
         from: todo
         to: todo
         reason: "Human approved execution plan rev. 2 and asked to begin implementation."
+        turn_id: REQ-004
+      - at: 2026-12-07T23:43:36Z
+        from: todo
+        to: in-progress
+        reason: "Started: multi-namespace connect in McpClientProfile."
+        turn_id: REQ-004
+      - at: 2026-12-07T23:46:40Z
+        from: in-progress
+        to: done
+        reason: "All acceptance criteria met with stub-manager and real-manager tests."
         turn_id: REQ-004
 
 
