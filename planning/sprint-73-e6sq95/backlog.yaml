@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-73-e6sq95-backlog
-  updated_at: 2026-12-07T23:55:11Z
+  updated_at: 2026-12-07T23:56:35Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
 
@@ -242,7 +242,7 @@ items:
   - id: BL-006
     title: "Add a real-SDK test with two namespace endpoints"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     dependencies: [BL-004, BL-005]
@@ -253,8 +253,10 @@ items:
       - "Through McpClientProfile with TOOL_ORCHESTRATOR_NAMESPACES=alpha,beta, the registry holds exactly the union of both endpoints' tools."
       - "After disconnecting one server, the shared tool and resource are still registered and a tool call through the shared tool succeeds."
       - "The test closes every server and client and leaves no open handles."
-    evidence: []
-    updated_at: 2026-12-07T23:37:42Z
+    evidence:
+      - "src/common/profiles/__tests__/mcp-client-profile-namespaces.test.ts (5/5, --detectOpenHandles clean): /mcp/alpha, /mcp/beta (shared tool + resource), /mcp/empty via createMcpHandler + toNodeHandler"
+      - "Confirms empty namespace lists [] (not -32601), union registration, per-endpoint tool calls with arguments, aggregate refresh, shared tool/resource survive disconnect"
+    updated_at: 2026-12-07T23:56:35Z
     history:
       - at: 2026-12-07T19:58:00Z
         from: null
@@ -270,6 +272,16 @@ items:
         from: todo
         to: todo
         reason: "Human approved execution plan rev. 2 and asked to begin implementation."
+        turn_id: REQ-004
+      - at: 2026-12-07T23:55:17Z
+        from: todo
+        to: in-progress
+        reason: "Started: real-SDK multi-endpoint test."
+        turn_id: REQ-004
+      - at: 2026-12-07T23:56:35Z
+        from: in-progress
+        to: done
+        reason: "All acceptance criteria met with the real MCP SDK (server and client)."
         turn_id: REQ-004
 
 
