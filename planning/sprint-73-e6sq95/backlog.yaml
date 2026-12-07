@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-73-e6sq95-backlog
-  updated_at: 2026-12-07T23:39:52Z
+  updated_at: 2026-12-07T23:41:12Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
 
@@ -45,7 +45,7 @@ items:
   - id: BL-002
     title: "Add namespace parsing and endpoint URL helper (D4, D6)"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     dependencies: [BL-001]
@@ -57,8 +57,10 @@ items:
       - "URL building maps http://h:3030, http://h:3030/, http://h:3030/mcp and http://h:3030/mcp/ to http://h:3030/mcp/<ns>, and to http://h:3030/mcp for legacy mode."
       - "A base URL with a path below /mcp (http://h:3030/mcp/platform) has that path dropped and reported, so no built URL nests /mcp twice."
       - "Table-driven unit tests cover every rule above and pass."
-    evidence: []
-    updated_at: 2026-12-07T23:37:42Z
+    evidence:
+      - "src/common/mcp/namespace-endpoints.ts"
+      - "src/common/mcp/__tests__/namespace-endpoints.test.ts (38 tests pass; eslint clean; tsc --noEmit clean)"
+    updated_at: 2026-12-07T23:41:12Z
     history:
       - at: 2026-12-07T19:58:00Z
         from: null
@@ -74,6 +76,16 @@ items:
         from: todo
         to: todo
         reason: "Human approved execution plan rev. 2 and asked to begin implementation."
+        turn_id: REQ-004
+      - at: 2026-12-07T23:39:55Z
+        from: todo
+        to: in-progress
+        reason: "Started: namespace parsing and endpoint URL helper."
+        turn_id: REQ-004
+      - at: 2026-12-07T23:41:12Z
+        from: in-progress
+        to: done
+        reason: "All acceptance criteria met: parse/validate/collapse/URL rules implemented with table-driven tests (38 passing)."
         turn_id: REQ-004
 
 
