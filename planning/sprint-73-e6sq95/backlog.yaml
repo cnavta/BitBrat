@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-73-e6sq95-backlog
-  updated_at: 2026-12-07T23:41:12Z
+  updated_at: 2026-12-07T23:43:36Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
 
@@ -92,7 +92,7 @@ items:
   - id: BL-003
     title: "Share tool, resource and prompt ownership across MCP servers in McpClientManager (D8)"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     dependencies: [BL-001]
@@ -105,8 +105,11 @@ items:
       - "Resource URIs and prompt ids served by more than one server survive disconnecting one of them."
       - "Single-server behavior is unchanged: the existing client-manager tests, including client-manager-refresh.test.ts, pass without modification."
       - "New unit tests for the overlap cases pass."
-    evidence: []
-    updated_at: 2026-12-07T23:37:42Z
+    evidence:
+      - "src/common/mcp/client-manager.ts (releaseItems; per-server item copies)"
+      - "src/common/mcp/__tests__/client-manager-shared-ownership.test.ts (10/10 pass; 6 fail against base client-manager.ts)"
+      - "jest src/common src/apps src/services/llm-bot: 160 suites passed, 0 failed (incl. client-manager-refresh/notifications/external, tool-orchestrator bit-lifecycle) without modification"
+    updated_at: 2026-12-07T23:43:36Z
     history:
       - at: 2026-12-07T19:58:00Z
         from: null
@@ -122,6 +125,16 @@ items:
         from: todo
         to: todo
         reason: "Human approved execution plan rev. 2 and asked to begin implementation."
+        turn_id: REQ-004
+      - at: 2026-12-07T23:41:15Z
+        from: todo
+        to: in-progress
+        reason: "Started: shared tool/resource/prompt ownership in McpClientManager."
+        turn_id: REQ-004
+      - at: 2026-12-07T23:43:36Z
+        from: in-progress
+        to: done
+        reason: "All acceptance criteria met; overlap tests fail on the base manager (6/10) and pass with the change; existing manager tests pass unmodified."
         turn_id: REQ-004
 
 
