@@ -181,7 +181,7 @@ Candidate profiles, each backed by existing commons:
 |---|---|---|
 | `EventingProfile` | `onMessage` / publish / routing-slip helpers | `base-server` eventing + `common/events` |
 | `ResourcesProfile` | firestore / storage / publisher managers | `common/resources` |
-| `McpClientProfile` | client-manager + registry-watcher wiring (the dance hand-rolled in `llm-bot`) | `common/mcp` |
+| `McpClientProfile` | client-manager + registry-watcher wiring (the dance hand-rolled in `llm-bot`). Sprint 73: one connection per `TOOL_ORCHESTRATOR_NAMESPACES` entry (`/mcp/<namespace>`), with tools, resources and prompts shared across connections ([llm-bot tool provider connections](../services/llm-bot.md#tool-provider-connections)) | `common/mcp` |
 | `LlmProfile` | provider resolution + prompt assembly/redaction + LLM admin tools | `common/llm/provider-factory`, `common/prompt-assembly` |
 
 ### 5.3 The `LlmBit` profile in detail

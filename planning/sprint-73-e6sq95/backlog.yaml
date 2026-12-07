@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-73-e6sq95-backlog
-  updated_at: 2026-12-07T23:57:33Z
+  updated_at: 2026-12-07T23:58:29Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
 
@@ -327,7 +327,7 @@ items:
   - id: BL-008
     title: "Document multi-namespace MCP connections"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     dependencies: [BL-004, BL-005]
@@ -336,8 +336,11 @@ items:
       - "documentation/services/llm-bot.md describes the variable, format, defaults, fail-closed behavior, overlap handling and the no-cap trade-off."
       - "environment-variables.md and the MCP client section of bit-model-technical-architecture.md are updated where they list llm-bot tool-provider variables."
       - "Every documentation link touched resolves."
-    evidence: []
-    updated_at: 2026-12-07T23:37:42Z
+    evidence:
+      - "documentation/services/llm-bot.md: config rows + 'Tool provider connections' section (format, defaults, fail closed, overlap, no-cap trade-off, logs, refresh, auth)"
+      - "documentation/reference/environment-variables.md: TOOL_ORCHESTRATOR_NAMESPACES entry; bit-model-technical-architecture.md McpClientProfile row"
+      - "node planning/sprint-73-e6sq95/check-doc-links.js: 11 checked, 0 broken, 2 known pre-existing (../guides/execution-contexts.md, broken at 72c75d78)"
+    updated_at: 2026-12-07T23:58:29Z
     history:
       - at: 2026-12-07T19:58:00Z
         from: null
@@ -348,6 +351,16 @@ items:
         from: todo
         to: todo
         reason: "Human approved execution plan rev. 2 and asked to begin implementation."
+        turn_id: REQ-004
+      - at: 2026-12-07T23:57:33Z
+        from: todo
+        to: in-progress
+        reason: "Started: documentation."
+        turn_id: REQ-004
+      - at: 2026-12-07T23:58:29Z
+        from: in-progress
+        to: done
+        reason: "All acceptance criteria met; every link added resolves (2 pre-existing broken links in environment-variables.md are untouched)."
         turn_id: REQ-004
 
   - id: BL-009

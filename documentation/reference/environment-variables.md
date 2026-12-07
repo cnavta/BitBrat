@@ -694,6 +694,21 @@ OPENAI_MAX_RETRIES=1
 
 ---
 
+#### TOOL_ORCHESTRATOR_NAMESPACES
+
+**Description**: (llm-bot, Sprint 73) Comma-delimited tool-orchestrator namespaces. When set and `ENABLE_TOOL_ORCHESTRATOR=true`, llm-bot opens one MCP connection per namespace (`<TOOL_ORCHESTRATOR_URL base>/mcp/<namespace>`) instead of root `/mcp`. Entries are trimmed, lowercased and de-duplicated; invalid entries are dropped with an error log; a namespace covered by a listed parent is skipped. If no valid entry remains, llm-bot opens no tool-orchestrator connection (fail closed). Namespace endpoints have no tool cap.
+
+**Default**: unset (one connection to root `/mcp`)
+
+**Example**:
+```bash
+TOOL_ORCHESTRATOR_NAMESPACES=platform,domain/creative
+```
+
+**Details**: [llm-bot tool provider connections](../services/llm-bot.md#tool-provider-connections)
+
+---
+
 ### Ingress-Egress Service
 
 #### DISCORD_ENABLED

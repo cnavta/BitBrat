@@ -113,3 +113,5 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Commit 6: BL-006 test.
 - BL-007 (done): `TOOL_ORCHESTRATOR_NAMESPACES` added to `services.llm-bot.env` in `architecture.yaml` (comment: format, default, fail-closed); `env/local/llm-bot.yaml` documents it as a commented-out example, so local behavior is unchanged. Validation: `npm run brat -- config validate` → "Config valid"; the 44 test suites that read `architecture.yaml` pass (1 skipped, as at baseline).
 - Commit 7: BL-007 configuration.
+- BL-008 (done): llm-bot.md gains the tool-provider config rows and a "Tool provider connections" section; environment-variables.md gains a `TOOL_ORCHESTRATOR_NAMESPACES` entry (the reference listed no llm-bot tool-provider variables before); the `McpClientProfile` row in bit-model-technical-architecture.md links to it. Copied the Sprint 72 link checker to `planning/sprint-73-e6sq95/check-doc-links.js`: 11 links, 0 broken, 2 known pre-existing (`../guides/execution-contexts.md`, already missing at base, untouched). The tool-orchestrator guide's `/mcp/<namespace>` text is left for BL-012.
+- Commit 8: BL-008 docs + link checker.

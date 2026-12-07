@@ -60,6 +60,52 @@ Relevant environment variables for the LLM Bot service:
 | `LLM_BOT_BEHAVIORAL_GATING_ENABLED` | `true` | Enforce pre-generation gating for `SAFE_REFUSAL`, `NO_RESPONSE`, and `ESCALATE` cases. |
 | `LLM_BOT_RISK_RESPONSE_MODE` | `refuse` | Controls medium-risk handling strategy (`refuse` or `safe-complete`). |
 | `LLM_BOT_TONE_STYLE_ENABLED` | `true` | Allows tone-derived style guidance while preserving `risk > intent > tone` precedence. |
+| `ENABLE_TOOL_ORCHESTRATOR` | `false` | `true`: get tools from tool-orchestrator. Otherwise from tool-gateway (`MCP_GATEWAY_URL`). |
+| `TOOL_ORCHESTRATOR_URL` | `http://tool-orchestrator:3000/mcp` | tool-orchestrator base or `/mcp` URL. Anything below `/mcp` is dropped with a warn. |
+| `TOOL_ORCHESTRATOR_NAMESPACES` | unset | Comma-delimited namespaces. When set, llm-bot connects to `/mcp/<namespace>` for each one instead of root `/mcp`. See [Tool provider connections](#tool-provider-connections). |
+| `MCP_GATEWAY_CONNECT_RETRIES` / `MCP_GATEWAY_CONNECT_BACKOFF_MS` | `10` / `1000` | Startup connect attempts per provider connection and the first backoff (doubles, max 15 s). |
+
+## Tool provider connections
+
+llm-bot gets its MCP tools through `McpClientProfile` (`src/common/profiles/mcp-client-profile.ts`). With `ENABLE_TOOL_ORCHESTRATOR=true` it connects to tool-orchestrator in one of two modes.
+
+| Mode | When | Connections | Tools |
+|------|------|-------------|-------|
+| Root (default) | `TOOL_ORCHESTRATOR_NAMESPACES` unset or blank | One server, `tool-orchestrator`, at `<base>/mcp` | All servable tools, capped by tool-orchestrator's `MCP_MAX_TOOLS_LIST` (default 200) |
+| Namespaces (Sprint 73) | `TOOL_ORCHESTRATOR_NAMESPACES` set | One server per namespace, `tool-orchestrator:<namespace>`, at `<base>/mcp/<namespace>`, connected in parallel | Union of the namespaces' tools; a namespace includes its sub-namespaces (`platform` includes `platform/admin`). **No tool cap** |
+
+**Namespace list rules** (`src/common/mcp/namespace-endpoints.ts`):
+
+- Split on commas; entries are trimmed, stripped of leading and trailing `/`, lowercased and de-duplicated.
+- A valid namespace matches `^[a-z0-9-]+(/[a-z0-9-]+)*$`. Invalid entries are dropped with `bit.mcp_client.namespace_rejected` (error).
+- An entry covered by a listed parent is skipped (`platform/admin` when `platform` is listed), logged as `bit.mcp_client.namespace_collapsed`.
+- **Fail closed**: if the variable is set but no valid entry remains, llm-bot opens **no** tool-orchestrator connection and logs `bit.mcp_client.namespaces_invalid` (error). It never falls back to root `/mcp`, and it keeps answering with its internal tools.
+- With `ENABLE_TOOL_ORCHESTRATOR` not `true`, the variable is ignored with one `bit.mcp_client.namespaces_ignored` warn.
+
+**Example**:
+```yaml
+# env/<context>/llm-bot.yaml
+ENABLE_TOOL_ORCHESTRATOR: true
+TOOL_ORCHESTRATOR_URL: http://tool-orchestrator:3030/mcp   # or http://tool-orchestrator:3030
+TOOL_ORCHESTRATOR_NAMESPACES: platform,domain/creative
+# → http://tool-orchestrator:3030/mcp/platform and http://tool-orchestrator:3030/mcp/domain/creative
+```
+
+**Behavior**:
+
+| Situation | Behavior |
+|-----------|----------|
+| One namespace fails to connect | The others connect and serve tools. The failed one logs `bit.mcp_client.gateway_connect_failed` and stays configured; the MCP client manager's backoff and reconnect monitor keep retrying it. |
+| A namespace matches no tools | It connects with zero tools and logs `bit.mcp_client.namespace_no_tools` (warn). Usually a typo. |
+| The same tool is served by several namespaces | Most tools carry several namespaces, so this is normal. The tool is registered once (`mcp:<name>`). When one namespace drops it (disconnect, reconnect, refresh), it stays registered and is served by a remaining namespace; it is removed only when no connected namespace lists it. The same holds for resources and prompts. |
+| Tool lifecycle refresh (Sprint 72) | `refreshTools()` re-lists every namespace in parallel. `ok` only if all succeeded; a failed namespace keeps its previous tools. The result carries per-server results in `servers`, and llm-bot logs `bit.mcp_client.namespaces_refreshed`. |
+| Startup summary | `bit.mcp_client.namespaces_connected` lists connected and failed namespaces and the distinct tool count. |
+
+**Trade-off**: namespace endpoints have no tool cap, so several broad namespaces can register more tools than root `/mcp` would (200 by default). Check `totalTools` in `bit.mcp_client.namespaces_connected` after enabling.
+
+**Diagnostics**: `GET /_debug/mcp` lists every server (`tool-orchestrator:<namespace>`) with status and tools; the `get_bot_status` tool reports the same.
+
+**Requires**: tool-orchestrator with working namespace endpoints (Sprint 73 BL-012). They check `MCP_AUTH_TOKEN` like root `/mcp`; llm-bot sends `Authorization: Bearer $MCP_AUTH_TOKEN` on every connection.
 
 ## Behavioral policy notes
 
