@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-73-e6sq95-backlog
-  updated_at: 2026-12-07T23:56:35Z
+  updated_at: 2026-12-07T23:57:33Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
 
@@ -288,7 +288,7 @@ items:
   - id: BL-007
     title: "Declare TOOL_ORCHESTRATOR_NAMESPACES in configuration"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     dependencies: [BL-004]
@@ -297,8 +297,11 @@ items:
       - "architecture.yaml lists TOOL_ORCHESTRATOR_NAMESPACES in services.llm-bot.env with a comment describing format and default."
       - "env/local/llm-bot.yaml documents the variable as a commented-out example, so local behavior does not change."
       - "Config validation (brat config validate or the architecture schema test) passes."
-    evidence: []
-    updated_at: 2026-12-07T23:37:42Z
+    evidence:
+      - "architecture.yaml services.llm-bot.env: TOOL_ORCHESTRATOR_NAMESPACES with format/default comment"
+      - "env/local/llm-bot.yaml: commented-out documented example (local behavior unchanged)"
+      - "brat config validate: Config valid (architecture.v1.json); 44 architecture.yaml-reading test suites: 43 passed, 1 skipped"
+    updated_at: 2026-12-07T23:57:33Z
     history:
       - at: 2026-12-07T19:58:00Z
         from: null
@@ -309,6 +312,16 @@ items:
         from: todo
         to: todo
         reason: "Human approved execution plan rev. 2 and asked to begin implementation."
+        turn_id: REQ-004
+      - at: 2026-12-07T23:56:35Z
+        from: todo
+        to: in-progress
+        reason: "Started: declare TOOL_ORCHESTRATOR_NAMESPACES in configuration."
+        turn_id: REQ-004
+      - at: 2026-12-07T23:57:33Z
+        from: in-progress
+        to: done
+        reason: "All acceptance criteria met."
         turn_id: REQ-004
 
   - id: BL-008
