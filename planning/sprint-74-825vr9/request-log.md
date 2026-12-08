@@ -159,3 +159,11 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Observed, not changed: `down()`, `ps()` and `logs()` call the same `ensureRemoteSynced()`, so on a remote context `ps` and `logs` also remove and re-sync the deployment files (code reading).
 - Observed, for BL-013: a full `jest tools/brat` run rewrote the git-ignored `.env.brat` (100 lines) in the repository root at 18:25:54 local time. The Sprint 74 deploy tests and four older suspects (orchestrator, orchestrator.sync, environment-validation, context-validation) do not write it; the writer is not identified yet.
 - Commit 6. BL-006 done; the run against the real staging host is BL-018.
+
+**BL-007 (REQ-003)**, 2026-12-08T23:29Z–23:31Z, FakeDocumentStore returns keys in JSONB order:
+- Rule confirmed on a real PostgreSQL (staging, 15.20, `transaction_read_only = on`, a SELECT of a literal, no table): keys ordered by UTF-8 byte length, then bytewise, at every nesting level; arrays keep their order; the last duplicate key wins. The query and the answer are quoted in `fake-document-store.test.ts`.
+- Finding while implementing: JavaScript lists integer-like keys (`"9"`, `"10"`) first in ascending order whatever the insertion order. PostgreSQL returns `9, B, a, b, 10, …`; `JSON.parse` of that text, which is what the pg driver hands to the application, gives `9, 10, B, a, b, …`. The fake builds its objects in JSONB order, so it gives the same result as the driver. The first test compares the fake with `JSON.parse` of the recorded PostgreSQL text.
+- Fix: `inJsonbOrder()` applied where a document is stored (`seed`, `set`, merge, `batch`). The recorded `batches` keep the caller's order: they are a record of calls, not stored data.
+- Result for the suites that use the fake: 50 suites passed unchanged. No order-dependent code was found. The Sprint 72 comparison is the only place that compares stored JSON with fresh JSON, and it is order-insensitive.
+- The fake can now catch the Sprint 72 defect: with `sameJson()` replaced by a plain `JSON.stringify` comparison, 5 tests in 3 suites fail (mutation, restored; `external-tool-rows.ts` has no diff).
+- Commit 7. BL-007 done.

@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-74-825vr9-backlog
-  updated_at: 2026-12-08T23:29:05Z
+  updated_at: 2026-12-08T23:31:42Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-74-825vr9/execution-plan.md  # approved rev. 2 (REQ-003)
@@ -290,7 +290,7 @@ items:
   - id: BL-007
     title: "Make FakeDocumentStore return keys in PostgreSQL JSONB order"
     priority: P2
-    status: todo
+    status: done
     approval: approved
     owner: llm
     source: ["S72 F3", "S72 OBS-005", "S72 LEARN-001", "S72 LEARN-002"]
@@ -303,8 +303,13 @@ items:
       - "A fixture test shows that a JSON.stringify comparison of a stored schema containing required with a freshly built one differs, and that the Sprint 72 key-order-insensitive comparison still reports unchanged."
       - "All suites that import the fake pass. Each new failure is either fixed as a real order-dependence defect with its own test, or stopped on and raised with the human when the fix is outside tool-orchestrator's lifecycle and import modules."
       - "The fake's header comment lists key order among the PostgreSQL semantics it mirrors."
-    evidence: []
-    updated_at: 2026-12-08T22:33:35Z
+    evidence:
+      - "PostgreSQL 15.20 on staging, transaction_read_only=on, 2026-12-08T23:29Z: SELECT of a jsonb literal returned keys by UTF-8 byte length then bytewise at every level, arrays in order, last duplicate key kept (query and answer are in the test file's comment)"
+      - "src/apps/tool-orchestrator-service/modules/lifecycle/__fixtures__/fake-document-store.ts (inJsonbOrder on seed, set, merge and batch; header comment)"
+      - "lifecycle/__tests__/fake-document-store.test.ts: 9 new cases, 19/19; 6 of the 9 fail on the committed fake"
+      - "With an order-sensitive comparison put into external-tool-rows.ts, 5 tests in 3 suites fail under the new fake (mutation, restored)"
+      - "jest src/apps/tool-orchestrator-service and src/services/routing/__tests__/mcp-import-rule.test.ts: 50 suites passed, 0 failed"
+    updated_at: 2026-12-08T23:31:42Z
     history:
       - at: 2026-12-08T21:52:00Z
         from: null
@@ -315,6 +320,16 @@ items:
         from: todo
         to: todo
         reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+      - at: 2026-12-08T23:29:05Z
+        from: todo
+        to: in-progress
+        reason: "Started: FakeDocumentStore JSONB key order."
+        turn_id: REQ-003
+      - at: 2026-12-08T23:31:42Z
+        from: in-progress
+        to: done
+        reason: "All five acceptance criteria met. No existing suite failed with the ordered fake, so no order-dependence defect was found or raised."
         turn_id: REQ-003
 
   - id: BL-008
