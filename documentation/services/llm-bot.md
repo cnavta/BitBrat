@@ -107,6 +107,19 @@ TOOL_ORCHESTRATOR_NAMESPACES: platform,domain/creative
 
 **Requires**: tool-orchestrator with working namespace endpoints (Sprint 73 BL-012). They check `MCP_AUTH_TOKEN` like root `/mcp`; llm-bot sends `Authorization: Bearer $MCP_AUTH_TOKEN` on every connection.
 
+## Tool input schemas
+
+The parameters the LLM sees for a tool are the `inputSchema` from the MCP `tools/list` answer of the server that serves the tool. llm-bot reads no database for them.
+
+| Item | Value |
+|------|-------|
+| Source of the schema | MCP `tools/list` (tool-orchestrator advertises a schema for every registry tool since Sprint 71) |
+| Where | `LlmProfile.prepareToolsForLlm()` in `src/common/profiles/llm-profile.ts`, called once per request by `src/services/llm-bot/processor.ts` |
+| Log line | `bit.llm.prepareToolsForLlm.complete` (info): `totalTools`, `withSchema`, `withoutSchema` |
+| `withoutSchema` above 0 | Those tools arrived without a schema. Fix the server that advertises them |
+
+Until Sprint 74 this step queried `platform_tool_registry` once or twice per tool on every request and preferred a stored schema. The ids it derived from the tool names did not match registry rows (staging, 2026-12-08: 0 of 168 lookups in 4 requests returned a schema), so the lookup was removed. The log events `bit.llm.prepareToolsForLlm.schema_injected`, `.schema_fallback`, `.fallback_to_dot_format`, `.schema_fetch_failed`, `.name_mapping_fallback`, `.store_initialized`, `.no_store` and `.init_failed` no longer occur.
+
 ## Behavioral policy notes
 
 - Precedence is always `risk > intent > tone`; lower-priority signals never weaken a higher-priority safety outcome.

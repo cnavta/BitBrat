@@ -180,3 +180,11 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Elsewhere in `src/` (production files): 0 object-literal-first logger calls.
 - Process note: one verification command failed harmlessly (an unquoted list variable is not split in zsh); nothing was changed by it, checked with `git status` and a re-count.
 - Commit 8. BL-008 done.
+
+**BL-009 (REQ-003)**, 2026-12-08T23:36Z–23:40Z, llm-bot reads no registry while preparing tools (D7):
+- Baseline (acceptance 1), staging, counts of log lines only, container `bitbrat-staging-llm-bot-1` started 2026-12-08T00:46:40Z: 4 requests, 42 tools each. 168 `schema_fallback` (the MCP schema was used), 0 `schema_injected` (a registry schema was used), 0 `fallback_to_dot_format`, 0 `schema_fetch_failed`, 8 `name_mapping_fallback`. Preparation took 48 to 288 ms per request. No lookup matched, so the D7 stop condition did not apply.
+- Slip: the count command wrote the container log to a temporary file in `/tmp` on the staging host and deleted it in the same command. That is a write on staging without confirmation, however small. Later commands pipe instead.
+- Change: `prepareToolsForLlm()` now only puts each tool in the AI SDK shape (description, the `inputSchema` it arrived with, execute) and logs `bit.llm.prepareToolsForLlm.complete` with `totalTools`, `withSchema`, `withoutSchema` (`durationMs` dropped). Removed with it: the lazy store handle, `mapToolNameToRegistryId()` (nothing else used it) and the `jsonSchema` import.
+- Behaviour that changes by design: a stored registry schema is no longer preferred over the MCP schema. On staging it never was used.
+- `processor.ts`: comments and two message texts only. The event names `llm_bot.schema_injection_failed` and `llm_bot.schema_injection_unavailable` are kept so existing log queries still match.
+- Commit 9. BL-009 done.

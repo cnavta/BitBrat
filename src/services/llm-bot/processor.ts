@@ -795,7 +795,7 @@ export async function processEvent(
           : { allowed: true, reason: 'behavioral tool filtering disabled' };
 
         if (allowed && scopeAllowed && behavioralDecision.allowed) {
-          // Keep tool in registry format (schema injection happens next)
+          // Keep tool in registry format (it is put in the AI SDK shape next)
           filteredTools[name] = tool;
         } else if (!allowed) {
           logger.debug('llm_bot.tool_filtered_rbac', { tool: tool.id, userRoles });
@@ -814,25 +814,27 @@ export async function processEvent(
         }
       }
 
-      // Step 3: Inject schemas from PostgreSQL tool registry (Sprint 66)
-      // CRITICAL: Defensive check - if llm capability not available, skip schema injection
+      // Step 3: Put the tools in the shape the AI SDK takes. Input schemas are the ones delivered
+      // over MCP; the PostgreSQL registry is not read here (Sprint 74, BL-009).
+      // Defensive check: without the llm capability the tools are used as they are.
       let enrichedTools = filteredTools;
       if ((server as any).llm?.prepareToolsForLlm) {
         try {
           enrichedTools = await (server as any).llm.prepareToolsForLlm(filteredTools);
         } catch (err) {
-          // Fail-open: Schema injection failure should not block tool execution
+          // Fail-open: a failure here must not block tool execution.
+          // (Event name kept from Sprint 66 so existing log queries still match.)
           logger.warn('llm_bot.schema_injection_failed', {
             correlationId: corr,
             error: err instanceof Error ? err.message : String(err),
-            message: 'Continuing with original tools without schema injection',
+            message: 'Tool preparation failed; continuing with the tools as discovered',
           });
           enrichedTools = filteredTools; // Fallback to unmodified tools
         }
       } else {
         logger.debug('llm_bot.schema_injection_unavailable', {
           correlationId: corr,
-          message: 'LlmProfile not available, skipping schema injection',
+          message: 'LlmProfile not available, using the tools as discovered',
         });
       }
 
@@ -842,7 +844,7 @@ export async function processEvent(
         const typedTool = tool as any;
         wrappedTools[name] = {
           description: typedTool.description,
-          inputSchema: typedTool.inputSchema, // ✅ Now has schema (direct or injected)!
+          inputSchema: typedTool.inputSchema, // the schema delivered over MCP
           execute: typedTool.execute ? async (args: any) => {
             const startTime = Date.now();
             try {
