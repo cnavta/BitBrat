@@ -14,6 +14,7 @@
 3. [Tool Discovery & Bit Lifecycle](#tool-discovery--bit-lifecycle) (Sprint 70)
 4. [Tool Reliability: Heartbeats, Degradation, Status Enforcement, Events, Metrics](#tool-reliability-heartbeats-degradation-status-enforcement-events-metrics) (Sprint 71)
 5. [External MCP Import](#external-mcp-import-sprint-72) (Sprint 72)
+5a. [MCP Endpoints: Root and Namespaces](#mcp-endpoints-root-and-namespaces-sprint-73) (Sprint 73)
 6. [Execution Types](#execution-types)
 7. [Retry Logic](#retry-logic)
 8. [Graceful Degradation](#graceful-degradation)
@@ -486,6 +487,25 @@ Third-party (non-Bit) MCP servers are imported through the event flow: a client 
 **Restart**: `service_registry` records with `kind: 'external'` reconnect through the RegistryWatcher with the stored `toolFilter` (exactly the imported names) and pass the connect guard again.
 
 **Log keys**: `mcp_import.received`, `mcp_import.completed`, `mcp_import.failed`, `mcp_import.rolled_back`, `mcp_import.duplicate_ignored`, `mcp.client_manager.external_target_denied`, `mcp.client_manager.connect_and_discover_failed`, `external_probe.unreachable`, `external_probe.degraded`, `external_probe.recovered`.
+
+---
+
+## MCP Endpoints: Root and Namespaces (Sprint 73)
+
+tool-orchestrator serves registry tools to MCP clients (Streamable HTTP, stateless: a new server per request, no server-to-client stream) on two kinds of endpoint.
+
+| Endpoint | Tools | Cap | Auth |
+|----------|-------|-----|------|
+| `/mcp` | All servable tools | `MCP_MAX_TOOLS_LIST` (default 200), prioritized admin → platform → domain | `MCP_AUTH_TOKEN` when set |
+| `/mcp/<namespace>` | Servable tools with a namespace equal to `<namespace>` or below it (`/mcp/platform` includes `platform/admin`) | None | `MCP_AUTH_TOKEN` when set (Sprint 73) |
+
+- A request must carry the token as `Authorization: Bearer <token>`, `x-mcp-token` or `?token=`; otherwise 401.
+- `<namespace>` must match `^[a-z0-9\-\/]+$`, otherwise 400. A namespace with no tools answers `tools/list` with an empty list.
+- Tools are named `<namespaces joined by .>.<canonicalName>` on every endpoint, so a tool has the same name wherever it is served.
+- `GET` answers 405 (no server-to-client stream); clients handle this.
+- **Before Sprint 73** the namespace endpoints answered every request with 500 `MCP request handler not available` (the route called a handler that did not exist) and had no auth check. Sprint 73 serves them through the same SDK handler as `/mcp` (`createMcpHandler` + `toNodeHandler`) and applies the same `MCP_AUTH_TOKEN` check (`Bit.mcpAuthMiddleware`).
+- Client: llm-bot connects to one endpoint per entry in `TOOL_ORCHESTRATOR_NAMESPACES` ([llm-bot tool provider connections](../services/llm-bot.md#tool-provider-connections)).
+- Test: `src/apps/tool-orchestrator-service/__tests__/mcp-namespace-endpoints.test.ts` (real SDK client over HTTP).
 
 ---
 

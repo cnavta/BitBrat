@@ -104,5 +104,15 @@ ENABLE_TOOL_ORCHESTRATOR: true
 # Format: http://host:port/mcp
 TOOL_ORCHESTRATOR_URL: http://tool-orchestrator:3030/mcp
 
+# Sprint 73: TOOL_ORCHESTRATOR_NAMESPACES: connect to namespace endpoints instead of root /mcp
+# Comma-delimited namespaces; llm-bot opens one connection per /mcp/<namespace> (server name
+# tool-orchestrator:<namespace>) and merges the tools. Only used when ENABLE_TOOL_ORCHESTRATOR=true.
+# Entries are trimmed and lowercased; a namespace already covered by a listed parent is skipped
+# (platform covers platform/admin). Invalid entries are dropped with an error log; if none is
+# valid, llm-bot opens no tool-orchestrator connection (it never falls back to root /mcp).
+# Default: unset (one connection to root /mcp, capped by MCP_MAX_TOOLS_LIST).
+# Namespace endpoints have no tool cap: the union of several namespaces can be large.
+# TOOL_ORCHESTRATOR_NAMESPACES: platform,domain/creative
+
 # Internal Prompt Engineering
 PROMPT_SUBHEADER_CONVERSATION_STATE: "Do not imitate prior assistant tone if it conflicts with current constraints."

@@ -7,7 +7,8 @@ import { HealthUpdater } from './tool-orchestrator-service/modules/observer/heal
 import { ToolGateway } from './tool-orchestrator-service/modules/gateway/tool-gateway';
 import { createDocumentStore } from '../common/persistence/factory';
 import { ToolRegistryDocument } from './tool-orchestrator-service/modules/types';
-import { McpServer, ServerContext } from '@modelcontextprotocol/server';
+import { McpServer, ServerContext, createMcpHandler } from '@modelcontextprotocol/server';
+import { toNodeHandler } from '@modelcontextprotocol/node';
 import { McpClientManager } from '../common/mcp/client-manager';
 import { CompositionRegistry } from '../common/composition/registry';
 import { CompositionExecutor } from '../common/composition/executor';
@@ -659,11 +660,19 @@ export class ToolOrchestratorServer extends Bit {
   private setupNamespaceMcpRoutes(): void {
     const logger = this.getLogger();
 
+    // Sprint 73 (D10): the same MCP_AUTH_TOKEN check as the base class's /mcp route. Before Sprint 73 these
+    // routes had none (they also never served MCP, see handleMcpRequest).
+    const auth = this.mcpAuthMiddleware();
+    const withAuth = (handler: (req: any, res: any) => Promise<void>) =>
+      (req: any, res: any, next: any) => auth(req, res, () => { void handler(req, res); });
+
     // IMPORTANT: Register exact route BEFORE wildcard route
     // Express matches routes in order, so /mcp must come before /mcp/*namespace
+    // Note (Sprint 73): the base class registers its own /mcp route during construction, before setup()
+    // runs, so in a running service POST /mcp is answered by the base route and this one is not reached.
 
     // Explicit /mcp endpoint for legacy behavior (preserve existing 200-tool limit)
-    this.onHTTPRequest({ path: '/mcp', method: 'POST' }, async (req, res) => {
+    this.onHTTPRequest({ path: '/mcp', method: 'POST' }, withAuth(async (req, res) => {
       logger.debug('mcp.legacy_endpoint_request');
 
       try {
@@ -679,7 +688,7 @@ export class ToolOrchestratorServer extends Bit {
           error: 'Internal server error',
         }));
       }
-    });
+    }));
 
     // Wildcard route for namespace-based MCP endpoints
     // Pattern: /mcp/<namespace-path> → filtered tool list
@@ -688,7 +697,7 @@ export class ToolOrchestratorServer extends Bit {
     //   /mcp/domain/creative → tools in 'domain/creative'
     //   /mcp/platform/admin/config → tools in deep hierarchy
     // Note: path-to-regexp 8.x wildcard syntax (*namespace) returns array of segments
-    this.onHTTPRequest({ path: '/mcp/*namespace', method: 'POST' }, async (req, res) => {
+    const namespaceHandler = async (req: any, res: any): Promise<void> => {
       // Extract namespace from wildcard parameter (path-to-regexp 8.x returns array)
       // Join segments into namespace path: ['platform', 'admin'] → 'platform/admin'
       const namespaceSegments = (req as any).params?.namespace || [];
@@ -730,13 +739,18 @@ export class ToolOrchestratorServer extends Bit {
           error: err instanceof Error ? err.message : String(err),
         });
 
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({
-          error: 'Internal server error',
-          namespace: namespacePath,
-        }));
+        if (!res.headersSent) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            error: 'Internal server error',
+            namespace: namespacePath,
+          }));
+        }
       }
-    });
+    };
+    // Sprint 73 (D10): POST carries JSON-RPC; GET is answered by the SDK's stateless handler (405), as on /mcp.
+    this.onHTTPRequest({ path: '/mcp/*namespace', method: 'POST' }, withAuth(namespaceHandler));
+    this.onHTTPRequest({ path: '/mcp/*namespace', method: 'GET' }, withAuth(namespaceHandler));
 
     logger.info('mcp.namespace_routes_registered', {
       wildcardRoute: '/mcp/:namespace*',
@@ -754,24 +768,10 @@ export class ToolOrchestratorServer extends Bit {
    * @param res - HTTP response
    */
   private async handleMcpRequest(server: McpServer, req: any, res: any): Promise<void> {
-    // The MCP SDK server handles the request/response via SSE transport
-    // This is a placeholder - the actual implementation depends on the MCP SDK version
-
-    // For MCP SDK v2, we need to use the server's handle method
-    // The base class likely has a method for this, so we'll call it
-    const baseThis = this as any;
-    if (baseThis.handleMcpSseRequest) {
-      await baseThis.handleMcpSseRequest(server, req, res);
-    } else {
-      // Fallback: Return error if handler not available
-      this.getLogger().error('mcp.no_handler_available', {
-        message: 'MCP SSE request handler not found in base class',
-      });
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
-        error: 'MCP request handler not available',
-      }));
-    }
+    // Sprint 73 (D10): serve through the SDK's stateless Streamable HTTP handler, as the base class does for
+    // /mcp. Until Sprint 73 this called a non-existent handleMcpSseRequest and every request answered 500.
+    // req.body is already parsed by the global express.json() middleware.
+    await toNodeHandler(createMcpHandler(() => server))(req, res, req.body);
   }
 
   /**

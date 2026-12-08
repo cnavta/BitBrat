@@ -1,0 +1,7 @@
+# BL-001 baseline on 72c75d78 (2026-12-07T23:39:44Z)
+node v24.22.1; npm ci exit 0; npm run build exit 0
+targeted (src/common/mcp src/common/profiles llm-bot): 32 passed, 2 skipped suites; 126 passed, 7 skipped tests
+full npx jest --ci:
+Test Suites: 38 skipped, 512 passed, 512 of 550 total
+Tests:       316 skipped, 42 todo, 5681 passed, 6039 total
+pre-existing failures: none

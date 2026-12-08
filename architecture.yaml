@@ -4,7 +4,7 @@ description: >-
   Node/TypeScript, Twurple, Firestore, OpenAI. Deployed on Cloud Run.
 project:
   name: BitBrat Platform
-  version: 0.54.0
+  version: 0.55.0
   status: experimental
   description: >
     A cloud-native microservices suite that listens to Twitch, Kick and other events and provides tools to react to
@@ -834,6 +834,7 @@ services:
       - LLM_BOT_INSTANCE_MEM_TTL_MS
       - ENABLE_TOOL_ORCHESTRATOR  # Sprint 65: Feature flag for tool provider selection (tool-gateway vs tool-orchestrator)
       - TOOL_ORCHESTRATOR_URL  # Sprint 65: URL for tool-orchestrator MCP endpoint (default: http://tool-orchestrator:3000/mcp)
+      - TOOL_ORCHESTRATOR_NAMESPACES  # Sprint 73: comma-delimited namespaces (e.g. platform,domain/creative); one connection per /mcp/<namespace> instead of root /mcp. Unset or empty: root /mcp. Set with no valid entry: no tool-orchestrator connection (fail closed)
       - MCP_GATEWAY_URL  # Legacy: URL for tool-gateway MCP endpoint (used when ENABLE_TOOL_ORCHESTRATOR=false)
   persistence:
     category: platform

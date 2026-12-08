@@ -1,7 +1,7 @@
 import { Client, StreamableHTTPClientTransport, type FetchLike } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { McpBridge } from './bridge';
-import { IToolRegistry } from '../../types/tools';
+import { BitBratPrompt, BitBratResource, BitBratTool, IToolRegistry } from '../../types/tools';
 import { Bit } from '../base-server';
 import { McpStatsCollector } from './stats-collector';
 import { McpServerConfig } from './types';
@@ -106,12 +106,23 @@ export function classifyConnectError(err: unknown): McpConnectError {
   return new McpConnectError('protocol', message);
 }
 
+/** Sprint 73 (D8): the kinds of registry item a server can share with other servers. */
+type OwnedKind = 'tool' | 'resource' | 'prompt';
+
 export class McpClientManager {
   private clients: Map<string, Client> = new Map();
   private bridges: Map<string, McpBridge> = new Map();
   private serverTools: Map<string, string[]> = new Map();
   private serverResources: Map<string, string[]> = new Map();
   private serverPrompts: Map<string, string[]> = new Map();
+  // Sprint 73 (D8): the translated item each server registered, by id (tool id, resource URI, prompt id).
+  // serverTools/serverResources/serverPrompts above say WHICH servers list an id; these keep each
+  // server's own copy, whose execute/read/get goes through that server's client. When one server drops
+  // an id that another server still lists, the registry entry is re-pointed at a remaining owner's copy
+  // instead of being removed. Overlap is normal for namespace connections to tool-orchestrator.
+  private serverToolDefs: Map<string, Map<string, BitBratTool>> = new Map();
+  private serverResourceDefs: Map<string, Map<string, BitBratResource>> = new Map();
+  private serverPromptDefs: Map<string, Map<string, BitBratPrompt>> = new Map();
   private stats = new McpStatsCollector();
   private invoker: ProxyInvoker;
   private reconnectTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
@@ -273,11 +284,57 @@ export class McpClientManager {
   }
 
   /**
+   * Sprint 73: the tool ids a server listed at its last discovery or refresh, or undefined when it has
+   * not listed tools (not connected, listing failed, or no tools capability). Returns a copy.
+   */
+  getServerToolIds(serverName: string): string[] | undefined {
+    const ids = this.serverTools.get(serverName);
+    return ids ? [...ids] : undefined;
+  }
+
+  /**
    * Build a stable signature from the connection-relevant fields of a config.
    * Volatile registry metadata (e.g. updatedAt, correlationId, discoverySource)
    * is intentionally excluded so that benign Firestore document rewrites do not
    * churn an otherwise-healthy connection.
    */
+  /**
+   * Sprint 73 (D8): `server` no longer serves `ids` (disconnect, or a refresh that dropped them). An id
+   * that another server still lists stays registered and is re-pointed at that server's copy, so its
+   * execute/read/get never goes through a closed client. Any other id is unregistered. Call this before
+   * or after updating `server`'s own list; `server` itself is never considered an owner here.
+   */
+  private async releaseItems(kind: OwnedKind, server: string, ids: Iterable<string>): Promise<{ removed: number; kept: number }> {
+    const owners = kind === 'tool' ? this.serverTools : kind === 'resource' ? this.serverResources : this.serverPrompts;
+    const defs: Map<string, Map<string, BitBratTool | BitBratResource | BitBratPrompt>> =
+      kind === 'tool' ? this.serverToolDefs : kind === 'resource' ? this.serverResourceDefs : this.serverPromptDefs;
+    let others: Array<[string, Set<string>]> | undefined;
+    let removed = 0;
+    let kept = 0;
+    for (const id of ids) {
+      others ??= Array.from(owners.entries())
+        .filter(([name]) => name !== server)
+        .map(([name, list]) => [name, new Set(list)] as [string, Set<string>]);
+      const owner = others.find(([, set]) => set.has(id))?.[0];
+      if (!owner) {
+        if (kind === 'tool') this.registry.unregisterTool(id);
+        else if (kind === 'resource') this.registry.unregisterResource(id);
+        else this.registry.unregisterPrompt(id);
+        removed++;
+        continue;
+      }
+      const def = defs.get(owner)?.get(id);
+      if (def) {
+        if (kind === 'tool') await this.registry.registerTool(def as BitBratTool);
+        else if (kind === 'resource') await this.registry.registerResource(def as BitBratResource);
+        else await this.registry.registerPrompt(def as BitBratPrompt);
+      }
+      kept++;
+      (this.server as any).getLogger().debug('mcp.client_manager.shared_item_kept', { kind, id, releasedBy: server, owner, repointed: !!def });
+    }
+    return { removed, kept };
+  }
+
   private connectionSignature(c: McpServerConfig): string {
     return JSON.stringify({
       transport: c.transport || 'stdio',
@@ -543,29 +600,29 @@ export class McpClientManager {
       stack: new Error().stack?.split('\n').slice(2, 5).join(' | ')
     });
 
-    for (const id of toolIds) {
-      this.registry.unregisterTool(id);
-    }
+    // Sprint 73 (D8): a tool another server still serves stays registered (re-pointed at that server).
+    const toolRelease = await this.releaseItems('tool', name, toolIds);
     this.serverTools.delete(name);
+    this.serverToolDefs.delete(name);
 
     logger.trace?.('mcp.client_manager.unregister_tools.complete', {
       server: name,
+      removed: toolRelease.removed,
+      keptForOtherServers: toolRelease.kept,
       remainingServers: Array.from(this.serverTools.keys())
     });
 
-    // Remove resources
+    // Remove resources (Sprint 73, D8: shared ones stay, re-pointed at a remaining server)
     const resourceUris = this.serverResources.get(name) || [];
-    for (const uri of resourceUris) {
-      this.registry.unregisterResource(uri);
-    }
+    await this.releaseItems('resource', name, resourceUris);
     this.serverResources.delete(name);
+    this.serverResourceDefs.delete(name);
 
-    // Remove prompts
+    // Remove prompts (Sprint 73, D8: shared ones stay, re-pointed at a remaining server)
     const promptIds = this.serverPrompts.get(name) || [];
-    for (const id of promptIds) {
-      this.registry.unregisterPrompt(id);
-    }
+    await this.releaseItems('prompt', name, promptIds);
     this.serverPrompts.delete(name);
+    this.serverPromptDefs.delete(name);
 
     logger.info('mcp.client_manager.disconnected', { name });
   }
@@ -607,6 +664,7 @@ export class McpClientManager {
     }
 
     const toolIds: string[] = [];
+    const toolDefs = new Map<string, BitBratTool>(); // Sprint 73 (D8)
     const start = Date.now();
 
     // Sprint 27: CRITICAL - Log before listTools call
@@ -629,8 +687,10 @@ export class McpClientManager {
           const translated = bridge.translateTool(tool as any, cfg.requiredRoles, { lastImport: cfg.lastImport });
           await this.registry.registerTool(translated);
           toolIds.push(translated.id);
+          toolDefs.set(translated.id, translated);
         }
         this.serverTools.set(serverName, toolIds);
+        this.serverToolDefs.set(serverName, toolDefs);
         this.stats.updateServerTools(serverName, toolIds);
         logger.info('mcp.client_manager.external_tools_discovered', {
           server: serverName, listed: listed.length, selected: selected.length, filtered: !!wanted,
@@ -681,11 +741,13 @@ export class McpClientManager {
             const translated = bridge.translateTool(tool);
             await this.registry.registerTool(translated);
             toolIds.push(translated.id);
+            toolDefs.set(translated.id, translated);
             logger.debug('mcp.client_manager.tool_registered', { server: serverName, tool: tool.name });
           })
         );
       }
       this.serverTools.set(serverName, toolIds);
+      this.serverToolDefs.set(serverName, toolDefs);
       this.stats.updateServerTools(serverName, toolIds);
 
       // Sprint 27: TRACE after registration complete
@@ -707,8 +769,9 @@ export class McpClientManager {
   /**
    * Sprint 72 (BL-013): re-list one connected server's tools and bring the registry in line: register
    * every listed tool, unregister tools this server no longer lists. On any listing failure nothing
-   * changes (the previous tool list stays) and the result says why. Tools of other servers and tools
-   * registered by the Bit itself are never touched.
+   * changes (the previous tool list stays) and the result says why. Tools registered by the Bit itself
+   * are never touched. Sprint 73 (D8): a dropped tool that another server still lists stays registered,
+   * re-pointed at that server; `removed` counts the tools this server dropped from its own list.
    */
   async refreshTools(serverName: string): Promise<{ ok: boolean; total?: number; added?: number; removed?: number; error?: string }> {
     const logger = (this.server as any).getLogger();
@@ -727,11 +790,20 @@ export class McpClientManager {
         listed = (await client.listTools()).tools;
       }
     } catch (e: any) {
-      logger.warn('mcp.client_manager.refresh_failed', { server: serverName, error: e?.message ?? String(e) });
-      return { ok: false, error: e?.message ?? String(e) };
+      if (e?.code === -32601 && !external) {
+        // Sprint 73 (D9): the server has no tools capability (e.g. a namespace that matches no tools):
+        // that is a successful listing of zero tools, consistent with discoverTools.
+        logger.warn('mcp.client_manager.refresh_no_tools_capability', { server: serverName });
+        listed = [];
+      } else {
+        logger.warn('mcp.client_manager.refresh_failed', { server: serverName, error: e?.message ?? String(e) });
+        return { ok: false, error: e?.message ?? String(e) };
+      }
     }
     const previous = new Set(this.serverTools.get(serverName) ?? []);
+    const previousDefs = this.serverToolDefs.get(serverName);
     const ids: string[] = [];
+    const defs = new Map<string, BitBratTool>();
     for (const tool of listed) {
       try {
         const translated = external
@@ -739,17 +811,24 @@ export class McpClientManager {
           : bridge.translateTool(tool as any);
         await this.registry.registerTool(translated);
         ids.push(translated.id);
+        defs.set(translated.id, translated);
       } catch (e: any) {
         logger.warn('mcp.client_manager.refresh_register_failed', { server: serverName, tool: tool.name, error: e?.message ?? String(e) });
         // Keep a previously known tool rather than dropping it because one registration failed.
         const id = bridge.qualifyToolId(tool.name);
-        if (previous.has(id)) ids.push(id);
+        if (previous.has(id)) {
+          ids.push(id);
+          const def = previousDefs?.get(id);
+          if (def) defs.set(id, def);
+        }
       }
     }
     const next = new Set(ids);
     const removed = [...previous].filter((id) => !next.has(id));
-    for (const id of removed) this.registry.unregisterTool(id);
     this.serverTools.set(serverName, ids);
+    this.serverToolDefs.set(serverName, defs);
+    // Sprint 73 (D8): a dropped tool that another server still lists stays registered, re-pointed there.
+    await this.releaseItems('tool', serverName, removed);
     this.stats.updateServerTools(serverName, ids);
     const result = { ok: true, total: ids.length, added: ids.filter((id) => !previous.has(id)).length, removed: removed.length };
     logger.info('mcp.client_manager.tools_refreshed', { server: serverName, ...result });
@@ -779,14 +858,17 @@ export class McpClientManager {
     }
 
     const uris: string[] = [];
+    const defs = new Map<string, BitBratResource>(); // Sprint 73 (D8)
     try {
       const result = await client.listResources();
       for (const resource of result.resources) {
         const translated = bridge.translateResource(resource, requiredRoles);
         this.registry.registerResource(translated);
         uris.push(translated.uri);
+        defs.set(translated.uri, translated);
       }
       this.serverResources.set(serverName, uris);
+      this.serverResourceDefs.set(serverName, defs);
     } catch (e: any) {
       if (e?.code === -32601) {
         logger.info('mcp.client_manager.resources_not_supported', { name: serverName });
@@ -819,14 +901,17 @@ export class McpClientManager {
     }
 
     const ids: string[] = [];
+    const defs = new Map<string, BitBratPrompt>(); // Sprint 73 (D8)
     try {
       const result = await client.listPrompts();
       for (const prompt of result.prompts) {
         const translated = bridge.translatePrompt(prompt, requiredRoles);
         this.registry.registerPrompt(translated);
         ids.push(translated.id);
+        defs.set(translated.id, translated);
       }
       this.serverPrompts.set(serverName, ids);
+      this.serverPromptDefs.set(serverName, defs);
     } catch (e: any) {
       if (e?.code === -32601) {
         logger.info('mcp.client_manager.prompts_not_supported', { name: serverName });
