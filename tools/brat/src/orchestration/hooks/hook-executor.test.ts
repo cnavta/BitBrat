@@ -262,6 +262,50 @@ describe('HookExecutor', () => {
       });
     });
 
+    describe('dry run (Sprint 74 BL-006)', () => {
+      it('announces the hook and runs nothing on the remote host', async () => {
+        const logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+        mockContext.dryRun = true;
+
+        const result = await executor.executeRemote('pre-build', '.brat/hooks/pre-build.sh', mockContext);
+
+        expect(result).toEqual({ success: true, skipped: true });
+        expect(mockExecCmd).not.toHaveBeenCalled();
+        expect(logSpy).toHaveBeenCalledWith(
+          '[hooks] [dry-run] Would run pre-build hook on remote: root@bitbrat.lan:/opt/bitbrat-staging/.brat/hooks/pre-build.sh'
+        );
+        logSpy.mockRestore();
+      });
+
+      it('generates no GCP access token for a pre-deploy hook', async () => {
+        const logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+        mockContext.dryRun = true;
+
+        await executor.executeRemote('pre-deploy', '.brat/hooks/pre-deploy.sh', mockContext);
+
+        expect(mockExecCmd).not.toHaveBeenCalled();
+        logSpy.mockRestore();
+      });
+
+      it('still reports a missing remote directory', async () => {
+        mockContext.dryRun = true;
+        mockContext.remoteDir = undefined;
+
+        await expect(executor.executeRemote('pre-build', '.brat/hooks/pre-build.sh', mockContext)).rejects.toThrow(
+          'Remote hook execution requires targetHost and remoteDir'
+        );
+      });
+
+      it('does not change local hooks: a local hook still runs in a dry run', async () => {
+        mockContext.dryRun = true;
+
+        const result = await executor.execute('pre-build', '.brat/hooks/pre-build.sh', mockContext);
+
+        expect(result.skipped).toBe(false);
+        expect(mockExecCmd).toHaveBeenCalledTimes(1);
+      });
+    });
+
     describe('remote hook execution', () => {
       it('should execute hook via SSH', async () => {
         const hookPath = '.brat/hooks/pre-build.sh';

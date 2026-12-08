@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-74-825vr9-backlog
-  updated_at: 2026-12-08T23:19:34Z
+  updated_at: 2026-12-08T23:29:05Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-74-825vr9/execution-plan.md  # approved rev. 2 (REQ-003)
@@ -246,7 +246,7 @@ items:
   - id: BL-006
     title: "Make brat bit deploy --dry-run free of side effects on remote contexts (D5)"
     priority: P2
-    status: todo
+    status: done
     approval: approved
     owner: llm
     source: ["Staging notes from Sprints 70-72 (dry-run rsyncs hooks and copies secure files)", "S72 REQ-029"]
@@ -258,8 +258,13 @@ items:
       - "Dry-run prints the files that would be transferred, the hooks that would run and the compose command, with secure-file paths but never their contents."
       - "Local dry-run output is unchanged apart from the added preview lines."
       - "The brat deploy documentation states that --dry-run makes no remote change."
-    evidence: []
-    updated_at: 2026-12-08T22:33:35Z
+    evidence:
+      - "tools/brat/src/orchestration/docker/orchestrator.ts (cleanup, sync and key copy previews); deployment/docker-compose-strategy.ts (hook sync, secure files, merged compose; syncHooksDirToRemote); hooks/hook-executor.ts (dryRun on remote hooks, before the GCP token)"
+      - "docker-compose-strategy-dry-run-remote.test.ts 13/13 (5 fail on the committed strategy and hook executor); orchestrator.dry-run-remote.spec.ts 6/6 (5 fail on the committed orchestrator); hook-executor.test.ts +4"
+      - "Real CLI, built from this tree, staging context, stubs on PATH: bit deploy --all --loki --dry-run recorded 3 commands and bit deploy utility --dry-run recorded 4, all docker ps or docker inspect over ssh; no rsync, scp, gcloud, rm, mkdir or hook"
+      - "jest tools/brat: 137 suites passed, 0 failed; tsc and eslint clean"
+      - "documentation/tools/brat.md (bit deploy --dry-run)"
+    updated_at: 2026-12-08T23:29:05Z
     history:
       - at: 2026-12-08T21:52:00Z
         from: null
@@ -270,6 +275,16 @@ items:
         from: todo
         to: todo
         reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+      - at: 2026-12-08T23:19:52Z
+        from: todo
+        to: in-progress
+        reason: "Started: remote --dry-run without side effects (D5)."
+        turn_id: REQ-003
+      - at: 2026-12-08T23:29:05Z
+        from: in-progress
+        to: done
+        reason: "All four acceptance criteria met: no remote write on either path under --dry-run (unit tests with a recording runner that fail on the base code, and the real CLI with ssh/scp/rsync/gcloud replaced by recording stubs), previews printed with paths only, local behaviour unchanged, documentation updated. Not run against the real staging host: that is BL-018."
         turn_id: REQ-003
 
   - id: BL-007

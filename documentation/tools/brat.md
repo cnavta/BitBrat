@@ -221,7 +221,7 @@ npm run brat -- bit deploy --all [--context <name>] [--concurrency N] [--dry-run
 ```
 - `--context`: Target execution context (`local`, `staging`, `prod`). Defaults to `local`.
 - `--concurrency`: Maximum concurrent deployments (default: 1).
-- `--dry-run`: Validate and plan deployment without executing.
+- `--dry-run`: Print what the deploy would do without doing it. See [`--dry-run`](#bit-deploy---dry-run).
 - `--force-recreate`: Force recreate containers (docker-compose only).
 - `--no-cache`: Build images without cache (docker-compose only).
 - `--image-tag`: Image tag for deployment (cloud-run only).
@@ -255,6 +255,33 @@ What it does on a docker-compose context:
   the error, before any container on the remote host is changed.
 - Environment overlays (`env/<context>/*.yaml`) are resolved from the checkout that runs the deploy, as
   for `--all`.
+
+#### `bit deploy --dry-run`
+
+`--dry-run` makes **no change on a remote host** (Sprint 74). It applies to `bit deploy --all` and to
+`bit deploy <service>` on docker-compose contexts.
+
+| A real deploy to a remote context | With `--dry-run` |
+|-----------------------------------|------------------|
+| Syncs `.brat/hooks/` to `remoteDir` (`rsync --delete`) | `[dry-run] Would sync <dir>/ to <host>:<remoteDir>/.brat/hooks/ (rsync --delete)` |
+| Runs the context's hooks on the remote host; `pre-deploy` gets a new GCP access token | `[hooks] [dry-run] Would run <type> hook on remote: <host>:<path>`. No token is generated |
+| Copies each `secureFiles` entry to `<remoteDir>/.secure/` (`scp`, `chmod`) | `[dry-run] Would transfer secure file <local path> to <host>:<remote path> (<permissions>)` |
+| Copies the compose file to `remoteDir` | `[dry-run] Would transfer <local file> to <host>:<remote file>` |
+| Writes `.env.brat` | `[dry-run] Would write env file to <path>` |
+| Removes the old deployment files in `remoteDir` (`rm -rf`) | `[dry-run] Would remove on <host>:<remoteDir> before syncing: <names>` |
+| Syncs the deployment files (`rsync`, or `scp` when rsync fails) | `[dry-run] Would sync <n> path(s) to <host>:<remoteDir>: <names>` |
+| Copies the GCP key to `<remoteDir>/secrets/` | `[dry-run] Would copy the GCP ADC key <local path> to <host>:<remote path> (mode 600)` |
+| Runs `docker compose build` and `up` on the remote host | `[brat:docker] Executing remotely: ssh <host> "<command>"` for each command |
+
+- **Paths, never contents**: the preview names secure files and keys by path. It prints no file content
+  and no token.
+- **Read-only remote commands still run**: `docker ps` (host ports in use, the api-gateway container)
+  and `docker inspect` (that container's environment) over ssh. They change nothing.
+- **Local temporary files**: the generated compose file is written in the repository root and deleted
+  again, as in a real deploy.
+- **Local contexts**: output and behaviour are unchanged. A local hook still runs in a dry run.
+- The summary still ends with `Deployment complete: <n> succeeded`: with `--dry-run` this means the
+  plan was produced without an error, not that anything was deployed.
 
 ### Infrastructure (IaC)
 

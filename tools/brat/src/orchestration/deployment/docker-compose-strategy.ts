@@ -250,29 +250,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
           const sshHost = (plan.metadata.remoteHost as string).replace('ssh://', '');
           const remoteDir = plan.metadata.remoteDir as string;
 
-          console.log(`[docker-compose-strategy] Syncing hooks directory to remote for pre-deploy hook...`);
-
-          // Sync .brat/hooks directory to remote
-          const hooksDir = path.join(repoRoot, '.brat/hooks');
-          const remoteHooksDir = path.join(remoteDir, '.brat/hooks');
-
-          // Create remote directory structure
-          await execCmd('ssh', [sshHost, `mkdir -p ${remoteHooksDir}`], { cwd: repoRoot });
-
-          // Sync hooks directory using rsync
-          const rsyncResult = await execCmd(
-            'rsync',
-            ['-az', '--delete', `${hooksDir}/`, `${sshHost}:${remoteHooksDir}/`],
-            { cwd: repoRoot }
-          );
-
-          if (rsyncResult.code !== 0) {
-            throw new Error(
-              `Failed to sync hooks directory to remote: ${rsyncResult.stderr || rsyncResult.stdout}`
-            );
-          }
-
-          console.log(`[docker-compose-strategy] ✓ Hooks directory synced successfully`);
+          await this.syncHooksDirToRemote(sshHost, remoteDir, repoRoot, deployOptions.dryRun === true);
         }
 
         // Remote deployment: Hook must run on remote host for Docker auth
@@ -287,6 +265,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             services: [plan.service.name],
             repoRoot,
             verbose: deployOptions.verbose,
+            dryRun: deployOptions.dryRun,
           }
         );
       } else {
@@ -471,7 +450,8 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             secureFiles,
             remoteHost,
             remoteDir,
-            repoRoot
+            repoRoot,
+            deployOptions.dryRun === true
           );
 
           // Generate volume mounts using remote paths
@@ -480,9 +460,11 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             return `${remotePath}:${file.target}:ro`;
           });
 
-          console.log(
-            `[docker-compose-strategy] Transferred ${secureFiles.length} secure file(s) to remote`
-          );
+          if (!deployOptions.dryRun) {
+            console.log(
+              `[docker-compose-strategy] Transferred ${secureFiles.length} secure file(s) to remote`
+            );
+          }
         }
 
         // Inject secureFiles into final compose YAML
@@ -578,6 +560,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             services: [plan.service.name],
             repoRoot: plan.metadata.remoteDir as string, // Remote repo root
             verbose: deployOptions.verbose,
+            dryRun: deployOptions.dryRun,
           }
         );
       } else {
@@ -616,6 +599,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             services: [plan.service.name],
             repoRoot: plan.metadata.remoteDir as string,
             verbose: deployOptions.verbose,
+            dryRun: deployOptions.dryRun,
           }
         );
       } else {
@@ -653,6 +637,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
               services: [plan.service.name],
               repoRoot: plan.metadata.remoteDir as string,
               verbose: deployOptions.verbose,
+              dryRun: deployOptions.dryRun,
             }
           );
         } else {
@@ -734,6 +719,49 @@ export class DockerComposeStrategy implements DeploymentStrategy {
   }
 
   /**
+   * Copy .brat/hooks to the remote host so that a remote pre-deploy hook can run there.
+   *
+   * Sprint 74 (BL-006): with dryRun nothing is created or copied; the transfer is printed.
+   */
+  private async syncHooksDirToRemote(
+    sshHost: string,
+    remoteDir: string,
+    repoRoot: string,
+    dryRun: boolean
+  ): Promise<void> {
+    const hooksDir = path.join(repoRoot, '.brat/hooks');
+    const remoteHooksDir = path.join(remoteDir, '.brat/hooks');
+
+    if (dryRun) {
+      console.log(
+        `[docker-compose-strategy] [dry-run] Would sync ${hooksDir}/ to ${sshHost}:${remoteHooksDir}/ ` +
+          `(rsync --delete)`
+      );
+      return;
+    }
+
+    console.log(`[docker-compose-strategy] Syncing hooks directory to remote for pre-deploy hook...`);
+
+    // Create remote directory structure
+    await execCmd('ssh', [sshHost, `mkdir -p ${remoteHooksDir}`], { cwd: repoRoot });
+
+    // Sync hooks directory using rsync
+    const rsyncResult = await execCmd(
+      'rsync',
+      ['-az', '--delete', `${hooksDir}/`, `${sshHost}:${remoteHooksDir}/`],
+      { cwd: repoRoot }
+    );
+
+    if (rsyncResult.code !== 0) {
+      throw new Error(
+        `Failed to sync hooks directory to remote: ${rsyncResult.stderr || rsyncResult.stdout}`
+      );
+    }
+
+    console.log(`[docker-compose-strategy] ✓ Hooks directory synced successfully`);
+  }
+
+  /**
    * Generate volume mount strings for secure files (local deployment).
    *
    * Sprint 374: SF-010
@@ -759,13 +787,16 @@ export class DockerComposeStrategy implements DeploymentStrategy {
    * @param remoteHost - SSH host (format: ssh://user@host or ssh://user@host:port)
    * @param remoteDir - Remote directory (e.g., /opt/BitBratPlatform)
    * @param repoRoot - Local repository root
+   * @param dryRun - Sprint 74 (BL-006): when true, nothing is transferred; the paths a real
+   *   run would use are printed (never file contents) and returned
    * @returns Remote paths for transferred files
    */
   private async transferSecureFilesToRemote(
     secureFiles: SecureFile[],
     remoteHost: string,
     remoteDir: string,
-    repoRoot: string
+    repoRoot: string,
+    dryRun: boolean = false
   ): Promise<Map<string, string>> {
     const { execSync } = require('child_process');
     const remotePaths = new Map<string, string>();
@@ -783,10 +814,22 @@ export class DockerComposeStrategy implements DeploymentStrategy {
     const port = portStr ? parseInt(portStr, 10) : 22;
     const sshTarget = `${user}@${host}`;
 
-    console.log(`[docker-compose-strategy] Transferring ${secureFiles.length} file(s) to ${sshTarget}...`);
-
     // Create remote .secure directory
     const remoteSecureDir = `${remoteDir}/.secure`;
+
+    if (dryRun) {
+      for (const file of secureFiles) {
+        const remotePath = `${remoteSecureDir}/${path.basename(file.local)}`;
+        console.log(
+          `[docker-compose-strategy] [dry-run] Would transfer secure file ${file.local} to ` +
+            `${sshTarget}:${remotePath} (${file.permissions || '0400'})`
+        );
+        remotePaths.set(file.local, remotePath);
+      }
+      return remotePaths;
+    }
+
+    console.log(`[docker-compose-strategy] Transferring ${secureFiles.length} file(s) to ${sshTarget}...`);
     const mkdirCmd = `ssh -p ${port} ${sshTarget} "mkdir -p ${remoteSecureDir}"`;
 
     try {
@@ -986,29 +1029,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
           const sshHost = context.deployment!.docker!.host!.replace('ssh://', '');
           const remoteDir = context.deployment!.docker!.remoteDir || '/opt/BitBratPlatform';
 
-          console.log(`[docker-compose-strategy] Syncing hooks directory to remote for pre-deploy hook...`);
-
-          // Sync .brat/hooks directory to remote
-          const hooksDir = path.join(repoRoot, '.brat/hooks');
-          const remoteHooksDir = path.join(remoteDir, '.brat/hooks');
-
-          // Create remote directory structure
-          await execCmd('ssh', [sshHost, `mkdir -p ${remoteHooksDir}`], { cwd: repoRoot });
-
-          // Sync hooks directory using rsync
-          const rsyncResult = await execCmd(
-            'rsync',
-            ['-az', '--delete', `${hooksDir}/`, `${sshHost}:${remoteHooksDir}/`],
-            { cwd: repoRoot }
-          );
-
-          if (rsyncResult.code !== 0) {
-            throw new Error(
-              `Failed to sync hooks directory to remote: ${rsyncResult.stderr || rsyncResult.stdout}`
-            );
-          }
-
-          console.log(`[docker-compose-strategy] ✓ Hooks directory synced successfully`);
+          await this.syncHooksDirToRemote(sshHost, remoteDir, repoRoot, options.dryRun === true);
         }
 
         // Remote deployment: Hook must run on remote host for Docker auth
@@ -1023,6 +1044,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             services: serviceNames,
             repoRoot,
             verbose: options.verbose,
+            dryRun: options.dryRun,
           }
         );
       } else {
@@ -1433,7 +1455,8 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             secureFiles,
             remoteHost,
             remoteDir,
-            repoRoot
+            repoRoot,
+            options.dryRun === true
           );
 
           // Generate volume mounts using remote paths
@@ -1442,10 +1465,12 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             return `${remotePath}:${file.target}:ro`;
           });
 
-          console.log(
-            `[docker-compose-strategy] Transferred and mounted ${volumeMounts.length} remote file(s) ` +
-              `for ${serviceName}`
-          );
+          if (!options.dryRun) {
+            console.log(
+              `[docker-compose-strategy] Transferred and mounted ${volumeMounts.length} remote file(s) ` +
+                `for ${serviceName}`
+            );
+          }
         }
 
         // Inject into merged YAML
@@ -1518,22 +1543,29 @@ export class DockerComposeStrategy implements DeploymentStrategy {
         const sshHost = context.deployment!.docker!.host!.replace('ssh://', '');
         const remotePath = `${remoteDir}/.docker-compose.merged.yaml`;
 
-        console.log(
-          `[docker-compose-strategy] Transferring merged compose file to ${sshHost}:${remotePath}...`
-        );
-
-        // Transfer file using SCP
-        const scpResult = await execCmd('scp', [tempMergedPath, `${sshHost}:${remotePath}`], {
-          cwd: repoRoot,
-        });
-
-        if (scpResult.code !== 0) {
-          throw new Error(
-            `Failed to transfer merged compose file to remote: ${scpResult.stderr || scpResult.stdout}`
+        if (options.dryRun) {
+          // Sprint 74 (BL-006): a dry run transfers nothing.
+          console.log(
+            `[docker-compose-strategy] [dry-run] Would transfer ${tempMergedPath} to ${sshHost}:${remotePath}`
           );
-        }
+        } else {
+          console.log(
+            `[docker-compose-strategy] Transferring merged compose file to ${sshHost}:${remotePath}...`
+          );
 
-        console.log(`[docker-compose-strategy] ✓ Merged compose file transferred successfully`);
+          // Transfer file using SCP
+          const scpResult = await execCmd('scp', [tempMergedPath, `${sshHost}:${remotePath}`], {
+            cwd: repoRoot,
+          });
+
+          if (scpResult.code !== 0) {
+            throw new Error(
+              `Failed to transfer merged compose file to remote: ${scpResult.stderr || scpResult.stdout}`
+            );
+          }
+
+          console.log(`[docker-compose-strategy] ✓ Merged compose file transferred successfully`);
+        }
       }
 
       // ============================================================================
@@ -1629,6 +1661,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             services: serviceNames,
             repoRoot,
             verbose: options.verbose,
+            dryRun: options.dryRun,
           }
         );
       } else {
@@ -1666,6 +1699,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             services: serviceNames,
             repoRoot,
             verbose: options.verbose,
+            dryRun: options.dryRun,
           }
         );
       } else {
@@ -1705,6 +1739,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
               services: serviceNames,
               repoRoot,
               verbose: options.verbose,
+              dryRun: options.dryRun,
             }
           );
         } else {

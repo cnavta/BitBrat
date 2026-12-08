@@ -40,6 +40,12 @@ export interface HookContext {
 
   /** Enable verbose logging */
   verbose?: boolean;
+
+  /**
+   * Sprint 74 (BL-006): when true, a remote hook is announced but not run, and no
+   * credential is generated for it. Local hooks are not affected.
+   */
+  dryRun?: boolean;
 }
 
 /**
@@ -245,6 +251,13 @@ export class HookExecutor {
     // Parse SSH host (ssh://user@host or ssh://user@host:port)
     const sshHost = context.targetHost.replace('ssh://', '');
     const remoteHookPath = path.join(context.remoteDir, hookPath);
+
+    // Sprint 74 (BL-006): a dry run makes no remote change, so the hook is not run
+    // and no access token is generated for it.
+    if (context.dryRun) {
+      console.log(`[hooks] [dry-run] Would run ${hookType} hook on remote: ${sshHost}:${remoteHookPath}`);
+      return { success: true, skipped: true };
+    }
 
     console.log(`[hooks] Executing ${hookType} hook on remote: ${sshHost}:${remoteHookPath}`);
 
