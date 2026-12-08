@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-74-825vr9-backlog
-  updated_at: 2026-12-08T23:40:12Z
+  updated_at: 2026-12-08T23:43:30Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-74-825vr9/execution-plan.md  # approved rev. 2 (REQ-003)
@@ -397,7 +397,7 @@ items:
       - "documentation/services/llm-bot.md no longer describes schema injection from PostgreSQL."
     evidence:
       - "Baseline, staging llm-bot logs since the container start 2026-12-08T00:46:40Z, read 2026-12-08T23:36Z, counts only: 4 x prepareToolsForLlm.complete (42 tools each, withSchema 42), 168 x schema_fallback, 0 x schema_injected, 0 x fallback_to_dot_format, 0 x schema_fetch_failed, 8 x name_mapping_fallback"
-      - "src/common/profiles/llm-profile.ts: lookup, store handle, mapToolNameToRegistryId and the ai jsonSchema import removed (net -190 lines); src/services/llm-bot/processor.ts: comments and two message texts, event names kept"
+      - "src/common/profiles/llm-profile.ts: lookup, store handle, mapToolNameToRegistryId and the ai jsonSchema import removed (net -192 lines); src/services/llm-bot/processor.ts: comments and two message texts, event names kept"
       - "src/common/profiles/__tests__/llm-profile-prepare-tools.test.ts 6/6 with a recording document store; 5 of 6 fail on the committed profile"
       - "Sprint 71 BL-021 test (registry-tool-schema.test.ts) and mcp-own-tool-arguments.test.ts pass unmodified; jest src/services/llm-bot, src/common/profiles and both: 33 suites passed, 0 failed"
       - "documentation/services/llm-bot.md (Tool input schemas)"
@@ -427,7 +427,7 @@ items:
   - id: BL-010
     title: "Log argument keys on tool-orchestrator's namespace execution path"
     priority: P2
-    status: todo
+    status: done
     approval: approved
     owner: llm
     source: ["S73 F4", "S73 verification deviation 3", "S71 LEARN-001"]
@@ -439,8 +439,12 @@ items:
       - "The existing hasArgs field stays, so current log queries keep working."
       - "mcp-namespace-endpoints.test.ts (real SDK client) asserts the field for a call with arguments and for a call without."
       - "The tool-orchestrator guide names the log event and field for both paths."
-    evidence: []
-    updated_at: 2026-12-08T22:33:35Z
+    evidence:
+      - "src/apps/tool-orchestrator-service.ts: toolArgsKeys added to mcp_server.tool_execution_via_namespace_endpoint and mcp_server.tool_handler_invoked; hasArgs kept"
+      - "mcp-namespace-endpoints.test.ts: 2 new cases with the real SDK client (with arguments: ['prompt'], value absent from the log; without: []); both fail on commit a7f2e3bc, 12 of 12 pass with the change"
+      - "documentation/guides/tool-orchestrator.md: section 'Which Arguments Arrived' names the event and field for root, namespace and own-tool paths"
+      - "tsc and eslint clean; tool-orchestrator suites: 57 passed, 12 skipped (739 tests passed)"
+    updated_at: 2026-12-08T23:43:30Z
     history:
       - at: 2026-12-08T21:52:00Z
         from: null
@@ -451,6 +455,16 @@ items:
         from: todo
         to: todo
         reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+      - at: 2026-12-08T23:40:12Z
+        from: todo
+        to: in-progress
+        reason: "Started: toolArgsKeys on the namespace execution path."
+        turn_id: REQ-003
+      - at: 2026-12-08T23:43:30Z
+        from: in-progress
+        to: done
+        reason: "toolArgsKeys logged on the namespace path and on the own-tool path; both new assertions fail on the committed code"
         turn_id: REQ-003
 
   - id: BL-011

@@ -1838,7 +1838,14 @@ Returns composition metadata (id, name, version, contentHash).`,
             const meta = serverContext?.mcpReq?._meta;
             const toolArgs = args ?? {};
 
-            logger.debug('mcp_server.tool_handler_invoked', { toolName: name, hasMeta: !!meta, hasArgs: Object.keys(toolArgs).length > 0 });
+            // Sprint 74 (BL-010): key names only, never values, as on the registry-tool path
+            // (mcp_server.tool_call.raw_params).
+            logger.debug('mcp_server.tool_handler_invoked', {
+              toolName: name,
+              hasMeta: !!meta,
+              hasArgs: Object.keys(toolArgs).length > 0,
+              toolArgsKeys: Object.keys(toolArgs),
+            });
 
             const combinedExtra: any = {
               userId: meta?.userId || serverContext?.http?.req?.headers.get('x-user-id'),
@@ -2108,10 +2115,13 @@ Returns composition metadata (id, name, version, contentHash).`,
     const meta = serverContext?.mcpReq?._meta;
     const toolArgs = args ?? {};
 
+    // Sprint 74 (BL-010): toolArgsKeys shows which arguments arrived (key names only, never
+    // values), as mcp_server.tool_call.raw_params does on root /mcp.
     this.getLogger().debug('mcp_server.tool_execution_via_namespace_endpoint', {
       toolId,
       hasMeta: !!meta,
       hasArgs: Object.keys(toolArgs).length > 0,
+      toolArgsKeys: Object.keys(toolArgs),
     });
 
     const combinedExtra: any = {

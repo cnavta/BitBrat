@@ -188,3 +188,10 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Behaviour that changes by design: a stored registry schema is no longer preferred over the MCP schema. On staging it never was used.
 - `processor.ts`: comments and two message texts only. The event names `llm_bot.schema_injection_failed` and `llm_bot.schema_injection_unavailable` are kept so existing log queries still match.
 - Commit 9. BL-009 done.
+
+**BL-010 (REQ-003)**, 2026-12-08T23:40Z–23:43Z, argument keys in the log on the namespace path:
+- Change: `mcp_server.tool_execution_via_namespace_endpoint` (registry tool through `/mcp/<namespace>`) and `mcp_server.tool_handler_invoked` (tool-orchestrator's own tool) now carry `toolArgsKeys`, the names of the arguments, as `mcp_server.tool_call.raw_params` does on root `/mcp`. Values are not logged. `hasArgs` stays.
+- Test: two cases in `mcp-namespace-endpoints.test.ts` call the tool with the real SDK client, once with an argument and once without, and read the logger. The first also checks that the argument value is nowhere in the logged context. Both fail on commit a7f2e3bc (mutation, restored, `cmp` clean).
+- Deviation: the own-tool event was not in the acceptance criteria. It had the same gap (`hasArgs` only) and is where the Sprint 71 defect was, so it got the same field.
+- Guide: `documentation/guides/tool-orchestrator.md`, "Which Arguments Arrived". The Loki example is a plain line filter; a field query on the array was not tried against Loki, so none is documented.
+- Commit 10. BL-010 done.
