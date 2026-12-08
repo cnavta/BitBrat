@@ -402,6 +402,83 @@ Permission denied: event.inject.v2 is not available for anonymous connections
 
 Authenticate with a Bearer token. The only exception is the local-only `API_GATEWAY_DEV_AUTO_GRANT`.
 
+## Staging Validation: Tool-Argument Check
+
+`tools/staging-check/tool-args-check.js` (Sprint 74) checks that a tool call made by the model reaches tool-orchestrator **with its arguments**. Run it after every deploy to a shared context.
+
+- **What it does**: sends one `@BitBrat` chat through api-gateway (the same client and `api` preset as `message.send`) that needs the counter tool with a `name` argument (read-only), waits for the reply, prints the correlationId and the read-only log query for it.
+- **Why a reply is not enough**: until Sprint 71 every relayed tool call arrived with `{}` and chat checks still passed. The proof is tool-orchestrator's `toolArgsKeys` for the request ([which event on which path](./tool-orchestrator.md#which-arguments-arrived-log-field-toolargskeys)).
+- **Needs**: `npm run build`; a token in `DEV_MCP_AUTH_TOKEN` or `BITBRAT_AUTH_TOKEN`, or in the env of the `bitbrat-dev` server in `.mcp.json`. The token is never printed. tool-orchestrator must log at debug level, and run Sprint 74 code or later (older code logs no correlationId with the argument names).
+
+| Option | Meaning |
+|--------|---------|
+| `--context <name>` | Execution context (default `staging`). The gateway URL and Docker host come from it (`ContextResolver`). |
+| `--verify-logs` | Run the log query and fail unless a tool call for this correlationId logged argument names. |
+| `--gateway-url <ws url>` | Skip the context lookup. Needed inside a container, or when the lookup gives a wrong address. |
+| `--docker-host <ssh://user@host \| local>` | Docker host for the log query when `--gateway-url` is used. |
+| `--text`, `--counter`, `--timeout-ms` | Another prompt (must contain `@BitBrat`), counter name, wait time (default 120000). |
+
+| Exit code | Meaning |
+|-----------|---------|
+| 0 | A reply arrived (with `--verify-logs`: and a tool call logged argument names) |
+| 1 | Cannot connect, the gateway rejected the message, or the log cannot be read |
+| 2 | Bad option, no token, or no build |
+| 3 | No reply within `--timeout-ms` |
+| 4 | `--verify-logs`: reply arrived, but no logged tool call with arguments |
+
+### From the Workstation
+
+```bash
+npm run build
+node tools/staging-check/tool-args-check.js --context staging --verify-logs
+```
+
+Output (token never shown):
+
+```
+correlationId:  6d1b05d8-fd5c-4463-814a-558ff3e409dc
+reply:          arrived after 6968 ms (type chat.message.received, source llm-bot, 101 characters)
+reply names the counter "staging-check-probe": yes
+
+Log query (read-only). It shows the argument names tool-orchestrator received:
+  ssh root@<host> 'docker logs --since <time> bitbrat-staging-tool-orchestrator-1 2>&1' | grep <correlationId> | grep toolArgsKeys
+  Loki: {service="tool-orchestrator"} |= "<correlationId>" |= "toolArgsKeys"
+```
+
+If the address from the context is wrong (`cannot connect to the gateway`), pass both overrides:
+
+```bash
+node tools/staging-check/tool-args-check.js --context staging --verify-logs \
+  --gateway-url ws://<host>:<api-gateway host port>/ws/v1 --docker-host ssh://root@<host>
+```
+
+### Inside a Container on the Context's Network
+
+Use this when the workstation cannot open a connection to the gateway. The Docker host needs no `node`: the script runs in a service image, unchanged, with the build mounted read-only. Copying files to the host is a write on a shared host: agree it first, and remove the directory afterwards.
+
+```bash
+# 1. Copy the build, the script and a 0600 env file with the token to the host
+ssh root@<host> 'umask 077 && mkdir -p /tmp/staging-check'
+rsync -a --delete dist/ root@<host>:/tmp/staging-check/dist/
+scp tools/staging-check/tool-args-check.js root@<host>:/tmp/staging-check/
+printf 'DEV_MCP_AUTH_TOKEN=%s\n' "$DEV_MCP_AUTH_TOKEN" | ssh root@<host> 'umask 077 && cat > /tmp/staging-check/env'
+
+# 2. Run it on the context's network (service images have /workspace/node_modules)
+ssh root@<host> 'docker run --rm --network bitbrat-staging-network \
+  --env-file /tmp/staging-check/env -e STAGING_CHECK_ROOT=/workspace/staging-check \
+  -v /tmp/staging-check/dist:/workspace/staging-check/dist:ro \
+  -v /tmp/staging-check/tool-args-check.js:/workspace/staging-check/tool-args-check.js:ro \
+  --entrypoint node bitbrat-staging-llm-bot:latest \
+  /workspace/staging-check/tool-args-check.js --context staging --gateway-url ws://api-gateway:3000/ws/v1'
+
+# 3. Run the printed "docker logs ... | grep ..." query on the host, then clean up
+ssh root@<host> 'rm -rf /tmp/staging-check'
+```
+
+`--verify-logs` is not available inside the container (no Docker CLI there): run the printed query on the host.
+
+---
+
 ## Troubleshooting
 
 ### MCP Client Reports `Connection closed`

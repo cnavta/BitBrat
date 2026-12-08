@@ -1734,6 +1734,8 @@ Returns composition metadata (id, name, version, contentHash).`,
               hasMeta: !!meta,
               metaKeys: meta ? Object.keys(meta) : [],
               toolArgsKeys: Object.keys(toolArgs),
+              // Sprint 74 (BL-011): ties the argument names to one request.
+              correlationId: meta?.correlationId,
             });
 
             const combinedExtra: any = {
@@ -1840,8 +1842,11 @@ Returns composition metadata (id, name, version, contentHash).`,
 
             // Sprint 74 (BL-010): key names only, never values, as on the registry-tool path
             // (mcp_server.tool_call.raw_params).
+            // Sprint 74 (BL-011): the correlationId ties the argument names to one request.
+            const correlationId = meta?.correlationId || serverContext?.http?.req?.headers.get('x-correlation-id');
             logger.debug('mcp_server.tool_handler_invoked', {
               toolName: name,
+              correlationId,
               hasMeta: !!meta,
               hasArgs: Object.keys(toolArgs).length > 0,
               toolArgsKeys: Object.keys(toolArgs),
@@ -1850,7 +1855,7 @@ Returns composition metadata (id, name, version, contentHash).`,
             const combinedExtra: any = {
               userId: meta?.userId || serverContext?.http?.req?.headers.get('x-user-id'),
               userRoles: meta?.userRoles || serverContext?.http?.req?.headers.get('x-roles'),
-              correlationId: meta?.correlationId || serverContext?.http?.req?.headers.get('x-correlation-id'),
+              correlationId,
               sessionId: meta?.sessionId || serverContext?.http?.req?.headers.get('x-session-id'),
             };
 
@@ -2117,8 +2122,12 @@ Returns composition metadata (id, name, version, contentHash).`,
 
     // Sprint 74 (BL-010): toolArgsKeys shows which arguments arrived (key names only, never
     // values), as mcp_server.tool_call.raw_params does on root /mcp.
+    // Sprint 74 (BL-011): the correlationId ties the argument names to one request, so a check can
+    // ask "which arguments arrived for this chat message".
+    const correlationId = meta?.correlationId || serverContext?.http?.req?.headers.get('x-correlation-id');
     this.getLogger().debug('mcp_server.tool_execution_via_namespace_endpoint', {
       toolId,
+      correlationId,
       hasMeta: !!meta,
       hasArgs: Object.keys(toolArgs).length > 0,
       toolArgsKeys: Object.keys(toolArgs),
@@ -2127,7 +2136,7 @@ Returns composition metadata (id, name, version, contentHash).`,
     const combinedExtra: any = {
       userId: meta?.userId || serverContext?.http?.req?.headers.get('x-user-id'),
       userRoles: meta?.userRoles || serverContext?.http?.req?.headers.get('x-roles'),
-      correlationId: meta?.correlationId || serverContext?.http?.req?.headers.get('x-correlation-id'),
+      correlationId,
       sessionId: meta?.sessionId || serverContext?.http?.req?.headers.get('x-session-id'),
     };
 

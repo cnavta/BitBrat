@@ -271,12 +271,17 @@ export class ApiGatewayClient extends EventEmitter {
           error: err.message,
         }, 'WebSocket error');
 
-        // Emit error event for consumers
-        this.emit('error', err);
-
-        // Reject connection promise if still connecting
+        // Reject connection promise if still connecting. First, so connect() always settles.
         if (this.isConnecting) {
           reject(err);
+        }
+
+        // Emit error event for consumers, when there are any. Sprint 74 (BL-011): EventEmitter
+        // throws on an 'error' event nobody listens to. No caller listens, so a refused or
+        // unreachable gateway was an uncaught exception that ended the process (the dev MCP
+        // server included) and left connect() pending.
+        if (this.listenerCount('error') > 0) {
+          this.emit('error', err);
         }
       });
 

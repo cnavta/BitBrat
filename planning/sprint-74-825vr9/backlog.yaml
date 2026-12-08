@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-74-825vr9-backlog
-  updated_at: 2026-12-08T23:43:30Z
+  updated_at: 2026-12-08T23:54:45Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-74-825vr9/execution-plan.md  # approved rev. 2 (REQ-003)
@@ -470,7 +470,7 @@ items:
   - id: BL-011
     title: "Add a maintained staging tool-argument check under tools/"
     priority: P2
-    status: todo
+    status: done
     approval: approved
     owner: llm
     source: ["S71 F5", "S71 LEARN-001", "S72 F6", "S72 LEARN-007"]
@@ -485,8 +485,16 @@ items:
       - "The gateway URL is resolved through ContextResolver, not hard-coded."
       - "Unit tests cover argument parsing, the timeout exit code and the missing-token message, with the gateway client mocked."
       - "The staging validation section of the dev MCP messaging guide points to the script; the sprint-folder copies are not modified."
-    evidence: []
-    updated_at: 2026-12-08T22:33:35Z
+    evidence:
+      - "tools/staging-check/tool-args-check.js (new): --context, --verify-logs, --gateway-url, --docker-host; exit codes 0/1/2/3/4; gateway URL and Docker host from ContextResolver"
+      - "tools/staging-check/tool-args-check.test.ts: 53 cases (arguments, token sources and the missing-token message, exit codes incl. timeout 3, token absent from the output in 9 situations, real ApiGatewayClient against a real WebSocket server)"
+      - "Workstation run against staging 2026-12-08T23:51:30Z, correlationId 6d1b05d8-fd5c-4463-814a-558ff3e409dc: reply after 6968 ms, reply names the counter; --verify-logs exit 4 as expected, staging runs Sprint 73 code (namespace event has hasArgs:true, no toolArgsKeys); token count in the output 0"
+      - "Container run: unchanged script in bitbrat-local-llm-bot:latest (node 24, /workspace/node_modules) with dist mounted read-only and a 0600 env file, against a stand-in gateway: exit 0, token count 0. Not yet run on bitbrat-staging-network (needs files copied to the host: BL-018)"
+      - "Deviation: correlationId added to mcp_server.tool_execution_via_namespace_endpoint, tool_handler_invoked and tool_call.raw_params; without it no query can show toolArgsKeys for one correlationId (confirmed on staging). Test with the real SDK client fails on fa5d0574"
+      - "Deviation: ApiGatewayClient ended the process on a connection error (unhandled 'error' event, connect() never settled); it now rejects. api-gateway-client.connect-failure.test.ts: 3 cases on a real socket, 2 fail on fa5d0574"
+      - "documentation/guides/dev-mcp-messaging.md: 'Staging Validation: Tool-Argument Check' (workstation and container invocations); tool-orchestrator guide links to it. Sprint-folder scripts not modified"
+      - "tsc and eslint clean; tools/staging-check, tools/brat/src/dev-mcp and tool-orchestrator suites: 76 passed, 6 skipped (1160 tests)"
+    updated_at: 2026-12-08T23:54:45Z
     history:
       - at: 2026-12-08T21:52:00Z
         from: null
@@ -497,6 +505,16 @@ items:
         from: todo
         to: todo
         reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+      - at: 2026-12-08T23:43:34Z
+        from: todo
+        to: in-progress
+        reason: "Started; BL-010 is done."
+        turn_id: REQ-003
+      - at: 2026-12-08T23:54:45Z
+        from: in-progress
+        to: done
+        reason: "Script, tests and guide done; run from the workstation against staging and, unchanged, in the local service image. The run on the staging network itself needs files on the host and is part of BL-018."
         turn_id: REQ-003
 
   - id: BL-012

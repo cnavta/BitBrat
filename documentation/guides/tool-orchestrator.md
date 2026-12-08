@@ -517,9 +517,10 @@ Every `tools/call` logs the **names** of the arguments it received, at debug lev
 | `/mcp/<namespace>`, registry tool | `mcp_server.tool_execution_via_namespace_endpoint` | `toolId` | Sprint 74 |
 | `/mcp`, tool-orchestrator's own tool (`bit.*`, admin) | `mcp_server.tool_handler_invoked` | `toolName` | Sprint 74 |
 
+- All three events carry the request's `correlationId` (Sprint 74), so the arguments of one chat message can be found: `{service="tool-orchestrator"} |= "<correlationId>" |= "toolArgsKeys"`.
 - The two newer events also keep `hasArgs` (boolean), so queries written before Sprint 74 still work.
 - The events are debug level: set the level first (`brat fleet log tool-orchestrator --level debug`).
-- Loki: `{service="tool-orchestrator"} |= "mcp_server.tool_execution_via_namespace_endpoint"` (the log line carries `toolId` and `toolArgsKeys`).
+- Check after a deploy: `node tools/staging-check/tool-args-check.js --context staging --verify-logs` sends a chat that needs a tool argument and reads these events for its correlationId ([Staging Validation: Tool-Argument Check](./dev-mcp-messaging.md#staging-validation-tool-argument-check)).
 
 ---
 

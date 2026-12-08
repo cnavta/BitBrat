@@ -107,6 +107,21 @@ describe('tool-orchestrator /mcp/<namespace> endpoints (BL-012)', () => {
       expect(logged).toHaveLength(1);
       expect(logged[0]).toMatchObject({ toolId: 'mcp:platform-health', hasArgs: false, toolArgsKeys: [] });
     });
+
+    it('logs the correlationId of the request with the argument names (Sprint 74 BL-011)', async () => {
+      const debug = jest.spyOn(s.getLogger(), 'debug');
+      const client = await connect('/mcp/platform');
+
+      await client.callTool({
+        name: 'platform/admin.platform.bit.health',
+        arguments: { prompt: 'hi' },
+        _meta: { correlationId: 'corr-bl011' },
+      } as any);
+
+      const logged = namespaceCallLogs(debug);
+      expect(logged).toHaveLength(1);
+      expect(logged[0]).toMatchObject({ correlationId: 'corr-bl011', toolArgsKeys: ['prompt'] });
+    });
   });
 
   it('serves only tools under the namespace prefix, including sub-namespaces', async () => {
