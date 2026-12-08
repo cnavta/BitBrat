@@ -174,6 +174,39 @@ export class DockerComposeStrategy implements DeploymentStrategy {
   }
 
   /**
+   * Sprint 74 (BL-004): make the minimal single-service compose file usable from where it is written,
+   * the repository root (locally) or `remoteDir` (remote host).
+   *
+   * 1. Build contexts. Service definitions are copied from files under `infrastructure/docker-compose/`,
+   *    where `context: ../..` means the repository root. From a file in the root the same value points
+   *    two directories above it, so it is rewritten exactly as ComposeMerger does for the bulk file.
+   * 2. Base image. Service images are built `FROM bitbrat-base`, and the orchestrator builds that image
+   *    from the compose file it is given. The minimal file therefore carries the `bitbrat-base`
+   *    definition of the context's compose file. It has the `build-only` profile, so it is never started.
+   */
+  private finalizeMinimalCompose(minimalCompose: any, baseCompose: any): void {
+    const fixContext = (service: any): void => {
+      const build = service?.build;
+      if (!build || typeof build !== 'object' || !build.context) return;
+      if (build.context === '../..') build.context = '.';
+      else if (build.context === '../../..') build.context = '..';
+    };
+
+    const baseImageService = baseCompose?.services?.['bitbrat-base'];
+    if (baseImageService && !minimalCompose.services['bitbrat-base']) {
+      minimalCompose.services['bitbrat-base'] = JSON.parse(JSON.stringify(baseImageService));
+    }
+
+    for (const name of Object.keys(minimalCompose.services || {})) {
+      const original = minimalCompose.services[name];
+      if (!original || typeof original !== 'object') continue;
+      const service = { ...original, ...(original.build && typeof original.build === 'object' && { build: { ...original.build } }) };
+      fixContext(service);
+      minimalCompose.services[name] = service;
+    }
+  }
+
+  /**
    * Execute deployment using DockerOrchestrator.
    *
    * Sprint 375: Now uses ComposeMerger to:
@@ -193,6 +226,8 @@ export class DockerComposeStrategy implements DeploymentStrategy {
   async execute(plan: DeploymentPlan): Promise<DeploymentResult> {
     const startTime = Date.now();
     let tempComposePath: string | null = null;
+    // Sprint 74 (BL-004): the copy of the minimal compose file on a remote host, removed in `finally`.
+    let remoteTempCompose: { sshHost: string; path: string } | null = null;
 
     try {
       // Extract deployment options from plan metadata
@@ -350,6 +385,8 @@ export class DockerComposeStrategy implements DeploymentStrategy {
           minimalCompose.volumes = serviceCompose.volumes;
         }
 
+        this.finalizeMinimalCompose(minimalCompose, baseCompose);
+
         // Convert to YAML
         finalComposeYaml = yaml.dump(minimalCompose, {
           indent: 2,
@@ -390,6 +427,8 @@ export class DockerComposeStrategy implements DeploymentStrategy {
               `Cannot deploy service without compose definition.`
           );
         }
+
+        this.finalizeMinimalCompose(minimalCompose, baseCompose);
 
         finalComposeYaml = yaml.dump(minimalCompose, {
           indent: 2,
@@ -467,12 +506,49 @@ export class DockerComposeStrategy implements DeploymentStrategy {
         `[docker-compose-strategy] Sprint 49: Wrote minimal compose to temp file: ${tempComposePath}`
       );
 
+      // Sprint 74 (BL-004): a remote compose runs on the remote host (`cd <remoteDir> && docker compose
+      // -f <file>`), so it needs the file there. Before, the local temp path was handed over and the
+      // remote compose could not find it. Same mechanism as the bulk path's merged file.
+      let orchestratorComposeFile = tempComposePath;
+      if (isRemote) {
+        const remoteDir = plan.metadata.remoteDir as string;
+        if (!remoteDir) {
+          throw new Error(
+            `Remote directory not configured in context '${plan.context.name}'. ` +
+              `Set deployment.docker.remoteDir in architecture.yaml`
+          );
+        }
+        const sshHost = (plan.metadata.remoteHost as string).replace('ssh://', '');
+        const remotePath = `${remoteDir}/.docker-compose.${plan.service.name}.temp.yaml`;
+
+        if (deployOptions.dryRun) {
+          console.log(
+            `[docker-compose-strategy] [dry-run] Would transfer ${tempComposePath} to ${sshHost}:${remotePath}`
+          );
+        } else {
+          console.log(`[docker-compose-strategy] Transferring minimal compose file to ${sshHost}:${remotePath}...`);
+          const scpResult = await execCmd('scp', [tempComposePath, `${sshHost}:${remotePath}`], { cwd: repoRoot });
+          if (scpResult.code !== 0) {
+            throw new Error(
+              `Failed to transfer compose file to ${sshHost}:${remotePath}: ` +
+                `${scpResult.stderr || scpResult.stdout || `scp exited with code ${scpResult.code}`}. ` +
+                `No container on the remote host was changed.`
+            );
+          }
+          remoteTempCompose = { sshHost, path: remotePath };
+        }
+        orchestratorComposeFile = remotePath;
+      }
+
       // Map new deployment plan to DockerOrchestratorOptions
       const orchestratorOptions: DockerOrchestratorOptions = {
         repoRoot,
         context: plan.context.name,
         service: plan.service.name,
-        composeFile: tempComposePath, // Sprint 49: Use temp file instead of base file
+        composeFile: orchestratorComposeFile, // Sprint 49: temp file instead of base file (remote path on remote hosts)
+        // Sprint 74 (BL-004): on a remote host the orchestrator cannot read the compose file to find what
+        // to build, so the one service is named explicitly. Local deploys keep their previous commands.
+        ...(isRemote && { servicesToStart: [plan.service.name] }),
         dryRun: deployOptions.dryRun || false,
         forceRecreate: deployOptions.forceRecreate || false,
         noCache: deployOptions.forceBuild || false,
@@ -626,6 +702,21 @@ export class DockerComposeStrategy implements DeploymentStrategy {
       // - SecureFiles processing
       // - File writing
       // - Orchestrator execution
+      if (remoteTempCompose !== null) {
+        const { sshHost, path: remotePath } = remoteTempCompose as { sshHost: string; path: string };
+        try {
+          const rmResult = await execCmd('ssh', [sshHost, `rm -f "${remotePath}"`], { cwd: process.cwd() });
+          if (rmResult.code === 0) {
+            console.log(`[docker-compose-strategy] Cleaned up remote temp compose file: ${sshHost}:${remotePath}`);
+          } else {
+            console.warn(`[docker-compose-strategy] Warning: could not delete ${sshHost}:${remotePath}`);
+          }
+        } catch (cleanupError: any) {
+          console.warn(
+            `[docker-compose-strategy] Warning: could not delete ${sshHost}:${remotePath}: ${cleanupError?.message || cleanupError}`
+          );
+        }
+      }
       if (tempComposePath !== null) {
         try {
           await fs.promises.unlink(tempComposePath);

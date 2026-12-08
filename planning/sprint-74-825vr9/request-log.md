@@ -104,7 +104,7 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Commit 2 (`4a7e5411`): only `planning/sprint-73-e6sq95/` files. BL-002 done.
 - Observed, not changed: the main checkout has uncommitted manifest changes for Sprints 58, 63, 66, 67, 69 and 73 and for `planning/sprint-index.yaml` (sprint tool state).
 
-**BL-003 (REQ-003)**, 2026-12-08T22:37Z–22:50Z, graceful Bit shutdown (D3):
+**BL-003 (REQ-003)**, 2026-12-08T22:37Z–22:47Z, graceful Bit shutdown (D3):
 - `src/common/base-server.ts`: `start()` keeps the listener; `close()` stops accepting HTTP connections after `bit.stopped` is published and, at its end, waits up to 1.5 s for open requests before destroying them; the SIGTERM/SIGINT handlers call the new `shutdownAndExit()` (close, then exit 0; exit 1 on a `close()` error or at `BIT_SHUTDOWN_TIMEOUT_MS`, default 8000); `exitProcess()` is a no-op under Jest. Handlers are registered with `on` instead of `once`, so a repeated signal is ignored instead of killing the process mid-close.
 - `src/common/tool-lifecycle-config.ts`: `BIT_SHUTDOWN_TIMEOUT_MS` (min 100) and the fixed `HTTP_CLOSE_GRACE_MS`.
 - Tests: `src/common/__tests__/base-server-shutdown.test.ts` (21 cases) and the child fixture `src/common/__fixtures__/shutdown-bit-child.ts`. Two cases start a real Bit process and send SIGTERM: exit 0 with the port released, and exit 1 at a 300 ms deadline with a hook that never resolves.
@@ -112,3 +112,16 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - **Behaviour change to note**: because `close()` now stops the HTTP listener, a Bit that received `bit.shutdown` or `bit.drain` stops answering `/healthz` and `/mcp` and its process ends by itself. Before, the drained process kept listening. Documented in `documentation/reference/bit-control-plane.md`.
 - Validation: `tsc --noEmit` clean; ESLint clean on the four touched source files; `jest src/common src/apps`: 137 suites passed, 2 failed (the BL-001 base-caused guards), existing base-server suites unmodified. Link check on the three touched docs: 2 broken links, both pre-existing (`../guides/execution-contexts.md` in `environment-variables.md`).
 - Commit 3. BL-003 done; staging verification is BL-018 S1/S2.
+
+**BL-004 (REQ-003)**, 2026-12-08T22:47Z–23:06Z, single-service deploy to remote Docker contexts (D4):
+- Defects reproduced before the fix:
+  1. `execute()` handed the local path `.docker-compose.<service>.temp.yaml` to a compose that runs on the remote host (code reading; failing test).
+  2. The minimal file had no `bitbrat-base` service, while the orchestrator builds the base image from the compose file it is given and always does so for remote targets (code reading; failing test).
+  3. `build.context: ../..` copied into a file in the repository root: `docker compose … config` on a hand-made copy resolved the context two directories above the repository, and `.` resolved to it (local command, nothing started).
+  4. Found while reading: with a remote path the orchestrator cannot read the file to find what to build, so it would build nothing and `up --no-build` an old image (spec case "without servicesToStart").
+  5. Found while reading: live port discovery counts the redeployed service's own host port as taken, so each single-service deploy would move the service to a new host port and rewrite all ports in `.env.brat` (staging read-only: `utility` publishes 3025, `.env.brat` lists the same).
+- Fix: `docker-compose-strategy.ts` adds the `bitbrat-base` definition and rewrites build contexts in the minimal file (local and remote), copies the file to `<remoteDir>/.docker-compose.<service>.temp.yaml` with `scp`, passes the remote path and `servicesToStart: [service]` to the orchestrator, and removes the local and remote temp files in `finally`. A failed transfer fails the deploy before the orchestrator is created. `port-manager.ts` gains `discoverServicePorts()` and honours `keepPortsOfProject` on the target; `orchestrator.ts` sets it for single-service operations. Bulk deploys are unchanged.
+- Scope note: items 4 and 5 were not in the plan's defect list; both are on the path being fixed and are covered by tests. Item 5 changes local single-service deploys too (the service keeps its port instead of moving).
+- Tests: 28 new cases in three files; 12 of the 13 strategy cases fail on the base strategy. `jest tools/brat`: 131 suites passed. `tsc --noEmit` and ESLint clean on the touched files. No agent-dev residue after the run.
+- Docs: `documentation/tools/brat.md`.
+- Commit 4. BL-004 done; the real remote run is BL-018 S3.

@@ -449,17 +449,24 @@ export class DockerOrchestrator {
       );
     }
 
+    // Sprint 349: Use context-specific COMPOSE_PROJECT_NAME if execution context is provided
+    const composeProjectName = contextName ? `bitbrat-${contextName}` : (env['COMPOSE_PROJECT_NAME'] as string || 'bitbratplatform');
+
+    // Sprint 74 (BL-004): a single-service operation runs while the rest of the project is up. Services
+    // keep the host ports their containers publish now; otherwise the target service's own port counts
+    // as taken and each deploy would move it (and rewrite every other port in .env.brat).
+    const portTarget = this.options.service && targetConfig
+      ? { ...targetConfig, keepPortsOfProject: composeProjectName }
+      : targetConfig;
+
     // Sprint 379: PortManager now receives populated service files for bulk deployments
-    const assignments = await this.portManager.resolvePorts(serviceFiles, env, targetConfig);
+    const assignments = await this.portManager.resolvePorts(serviceFiles, env, portTarget);
 
     console.log(
-      `[orchestrator] Port assignments: ${assignments.map((a) => `${a.service}:${a.port}${a.explicit ? '(explicit)' : '(auto)'}`).join(', ')}`
+      `[orchestrator] Port assignments: ${assignments.map((a) => `${a.service}:${a.port}${a.explicit ? '(explicit)' : a.kept ? '(kept)' : '(auto)'}`).join(', ')}`
     );
 
     const portOverrides = this.portManager.getEnvOverrides(assignments);
-
-    // Sprint 349: Use context-specific COMPOSE_PROJECT_NAME if execution context is provided
-    const composeProjectName = contextName ? `bitbrat-${contextName}` : (env['COMPOSE_PROJECT_NAME'] as string || 'bitbratplatform');
 
     const mergedEnv: Record<string, string | number | boolean> = {
       ...env,

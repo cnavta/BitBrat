@@ -230,11 +230,31 @@ npm run brat -- bit deploy --all [--context <name>] [--concurrency N] [--dry-run
 > are skipped when using `--all`, or cause an error when deployed by name.
 
 #### `brat bit deploy <service>`
-Deploy a specific service.
+Deploy one service and leave everything else running. Works for local and for remote Docker contexts
+(`deployment.docker.host: ssh://…`), such as `staging` (remote support: Sprint 74).
 
 ```bash
-npm run brat -- bit deploy <service> [--context <name>] [--dry-run]
+npm run brat -- bit deploy <service> [--context <name>] [--dry-run] [--force-recreate] [--no-cache]
 ```
+
+What it does on a docker-compose context:
+
+| Step | Local context | Remote context |
+|------|---------------|----------------|
+| Compose file | Writes `.docker-compose.<service>.temp.yaml` in the repository root: the one service, the build-only `bitbrat-base` image definition and the existing network as `external`. No infrastructure service, no `depends_on`. | The same file, copied with `scp` to `<remoteDir>/.docker-compose.<service>.temp.yaml`. Compose runs on the remote host inside `remoteDir`. |
+| Files | Uses the working tree. | Re-syncs the deployment files to `remoteDir` (the same sync as `--all`). |
+| Build | Base image when its cache key changed, then the service image. | Base image, then `build --pull <service>`. |
+| Start | `up -d --no-build` of the minimal file. | `up -d --no-build <service>`. |
+| Cleanup | Deletes the temp file. | Deletes the local and the remote temp file, also after a failure. |
+
+- **Prerequisite**: the context's infrastructure and network already run (one `bit deploy --all` before).
+- **Other containers are not stopped, recreated or rebuilt.** Their start times do not change.
+- **Host port**: the service keeps the host port its running container publishes. Set
+  `<SERVICE>_HOST_PORT` to choose a different one.
+- **Failed transfer**: if the compose file cannot be copied, the deploy stops with the host and path in
+  the error, before any container on the remote host is changed.
+- Environment overlays (`env/<context>/*.yaml`) are resolved from the checkout that runs the deploy, as
+  for `--all`.
 
 ### Infrastructure (IaC)
 

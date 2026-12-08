@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-74-825vr9-backlog
-  updated_at: 2026-12-08T22:47:18Z
+  updated_at: 2026-12-08T22:55:50Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-74-825vr9/execution-plan.md  # approved rev. 2 (REQ-003)
@@ -149,7 +149,7 @@ items:
   - id: BL-004
     title: "Make brat single-service deploy work for remote Docker contexts (D4)"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     source: ["S72 F1", "S72 OBS-009", "S72 REQ-029"]
@@ -164,8 +164,13 @@ items:
       - "Local single-service deploys produce the same commands as before (existing docker-compose-strategy tests pass without modification)."
       - "A failed transfer stops the deploy before any remote container is changed, with an error that names the host and path."
       - "documentation/guides covering brat deploy describe single-service remote deploys."
-    evidence: []
-    updated_at: 2026-12-08T22:33:35Z
+    evidence:
+      - "tools/brat/src/orchestration/deployment/docker-compose-strategy.ts (remote transfer, finalizeMinimalCompose, remote cleanup); tools/brat/src/orchestration/docker/port-manager.ts and orchestrator.ts (keepPortsOfProject)"
+      - "docker-compose-strategy-single-service-remote.test.ts 13/13 (12 fail on the base strategy; the passing one asserts unchanged local commands); orchestrator.single-service-remote.spec.ts 5/5 (exact remote compose commands); port-manager.test.ts 10/10"
+      - "Reproduction of the build context defect with docker compose config: context ../.. in a root-level file resolves two directories above the repository; context . resolves to it (request-log BL-004)"
+      - "jest tools/brat: 131 suites passed, 0 failed; existing docker-compose-strategy and orchestrator tests unmodified"
+      - "documentation/tools/brat.md (brat bit deploy <service>)"
+    updated_at: 2026-12-08T22:55:50Z
     history:
       - at: 2026-12-08T21:52:00Z
         from: null
@@ -176,6 +181,16 @@ items:
         from: todo
         to: todo
         reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+      - at: 2026-12-08T22:47:23Z
+        from: todo
+        to: in-progress
+        reason: "Started: single-service remote deploy (D4)."
+        turn_id: REQ-003
+      - at: 2026-12-08T22:55:50Z
+        from: in-progress
+        to: done
+        reason: "All acceptance criteria met at unit level: three defects reproduced, remote transfer and remote path, base image and build context in the minimal file, only the named service built and started, local commands unchanged, transfer failure stops before the orchestrator; plus the service keeps its host port. Real remote run is BL-018 S3."
         turn_id: REQ-003
 
   - id: BL-005

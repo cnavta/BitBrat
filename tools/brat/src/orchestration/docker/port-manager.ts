@@ -5,6 +5,8 @@ export interface PortAssignment {
   service: string;
   port: number;
   explicit: boolean;
+  /** Sprint 74 (BL-004): the port is the one the service's running container already publishes. */
+  kept?: boolean;
 }
 
 export class PortManager {
@@ -54,12 +56,52 @@ export class PortManager {
     return usedPorts;
   }
 
+  /**
+   * Sprint 74 (BL-004): the host port each compose service of `projectName` publishes right now, read
+   * from the running containers (`<project>-<service>-<n>`). Used by single-service deploys so the
+   * redeployed service keeps its port: without it, live port discovery marks the service's own port as
+   * taken and every such deploy moves the service to a new one. Returns an empty map when discovery
+   * fails (the previous behaviour: a free port is assigned).
+   */
+  public async discoverServicePorts(targetConfig: any, projectName: string): Promise<Map<string, number>> {
+    const ports = new Map<string, number>();
+    try {
+      const isRemote = targetConfig?.host?.startsWith('ssh://');
+      let result: { code: number; stdout: string; stderr: string };
+      if (isRemote && targetConfig?.host && targetConfig?.remoteDir) {
+        const sshHost = targetConfig.host.replace('ssh://', '');
+        result = await execCmd('ssh', [sshHost, 'docker ps --format "{{.Names}}|{{.Ports}}"']);
+      } else {
+        result = await execCmd('docker', ['ps', '--format', '{{.Names}}|{{.Ports}}']);
+      }
+      const prefix = `${projectName}-`;
+      for (const line of (result.stdout || '').split('\n')) {
+        const [name, portsText] = line.trim().split('|');
+        if (!name || !portsText || !name.startsWith(prefix)) continue;
+        const service = name.slice(prefix.length).replace(/-\d+$/, '');
+        const match = /0\.0\.0\.0:(\d+)->/.exec(portsText);
+        if (service && match && !ports.has(service)) ports.set(service, parseInt(match[1], 10));
+      }
+    } catch (error) {
+      console.warn(`[brat] Failed to discover current service ports: ${error}. Ports will be assigned as free ports.`);
+    }
+    return ports;
+  }
+
+  /**
+   * @param targetConfig Deployment target. Sprint 74 (BL-004): when it carries `keepPortsOfProject`
+   *   (a compose project name), a service without an explicit `<SERVICE>_HOST_PORT` keeps the port its
+   *   running container publishes instead of getting the next free one.
+   */
   public async resolvePorts(
     serviceFiles: string[],
     env: { [key: string]: any },
     targetConfig?: any
   ): Promise<PortAssignment[]> {
     const assignments: PortAssignment[] = [];
+    const currentPorts: Map<string, number> | undefined = targetConfig?.keepPortsOfProject
+      ? await this.discoverServicePorts(targetConfig, targetConfig.keepPortsOfProject)
+      : undefined;
 
     // Discover ports already in use by running containers on the target
     // This ensures we don't conflict with services that aren't in our compose file list
@@ -77,6 +119,10 @@ export class PortManager {
         const port = parseInt(String(hostPort), 10);
         assignments.push({ service: serviceName, port, explicit: true });
         usedPorts.add(port);
+      } else if (currentPorts?.has(serviceName)) {
+        const port = currentPorts.get(serviceName)!;
+        assignments.push({ service: serviceName, port, explicit: false, kept: true });
+        usedPorts.add(port);
       } else {
         assignments.push({ service: serviceName, port: -1, explicit: false });
       }
@@ -86,7 +132,7 @@ export class PortManager {
     // Now this considers BOTH explicitly assigned ports AND live container ports
     let nextFreePort = this.defaultStartPort;
     for (const assignment of assignments) {
-      if (!assignment.explicit) {
+      if (!assignment.explicit && !assignment.kept) {
         while (usedPorts.has(nextFreePort)) {
           nextFreePort++;
         }
