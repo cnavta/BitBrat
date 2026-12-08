@@ -96,3 +96,19 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - The sprint MCP `update-sprint-status` reported "Index Validation: 2 errors detected" for the derived `planning/sprint-index.yaml` in the main checkout. Not regenerated (it is outside this worktree and a derived cache).
 - Evidence: `planning/sprint-74-825vr9/evidence/bl-001-baseline.md`. BL-001 done.
 - Commit 1: `planning/sprint-74-825vr9/` (plan rev. 2, backlog, manifest, request log, baseline evidence). Validation: backlog parses (19 items); no code changed.
+
+**BL-002 (REQ-003)**, 2026-12-08T22:36Z–22:37Z:
+- Sprint MCP `complete-sprint` for `sprint-73-e6sq95` (`normal`): validated the three learning artifacts and stamped 22:36:14Z into the Sprint 73 **worktree's** manifest copy (uncommitted there, outside this worktree).
+- **Correction to REQ-002**: Sprint 73 had already been completed through the tool at 21:31:06Z, six minutes before Sprint 74 started. That change sits uncommitted in the main checkout's copy of the manifest. REQ-002's "no completion is recorded" was true only of the committed records on `origin/main`. The earlier time is the one recorded.
+- On this branch: Sprint 73 manifest `complete` (completedAt 21:31:06.478Z, normal), `publication.yaml` `pushStatus: succeeded` with head `3c0d6aa4` (verified with `git ls-remote`; push time not reconstructed), backlog `sprint.status: complete`, Sprint 73 request-log REQ-008.
+- Commit 2 (`4a7e5411`): only `planning/sprint-73-e6sq95/` files. BL-002 done.
+- Observed, not changed: the main checkout has uncommitted manifest changes for Sprints 58, 63, 66, 67, 69 and 73 and for `planning/sprint-index.yaml` (sprint tool state).
+
+**BL-003 (REQ-003)**, 2026-12-08T22:37Z–22:50Z, graceful Bit shutdown (D3):
+- `src/common/base-server.ts`: `start()` keeps the listener; `close()` stops accepting HTTP connections after `bit.stopped` is published and, at its end, waits up to 1.5 s for open requests before destroying them; the SIGTERM/SIGINT handlers call the new `shutdownAndExit()` (close, then exit 0; exit 1 on a `close()` error or at `BIT_SHUTDOWN_TIMEOUT_MS`, default 8000); `exitProcess()` is a no-op under Jest. Handlers are registered with `on` instead of `once`, so a repeated signal is ignored instead of killing the process mid-close.
+- `src/common/tool-lifecycle-config.ts`: `BIT_SHUTDOWN_TIMEOUT_MS` (min 100) and the fixed `HTTP_CLOSE_GRACE_MS`.
+- Tests: `src/common/__tests__/base-server-shutdown.test.ts` (21 cases) and the child fixture `src/common/__fixtures__/shutdown-bit-child.ts`. Two cases start a real Bit process and send SIGTERM: exit 0 with the port released, and exit 1 at a 300 ms deadline with a hook that never resolves.
+- Mutation check: with the pre-sprint handler (close without exit) and no listener close, the 4 selected cases fail; the two child-process cases ran into Jest's 60 s timeout and left the Jest run hanging (killed by hand). The cases now kill leftover children in `afterEach` and bound the wait for exit to 8 s; the repeated mutation run failed in under 1 s per case and left no process behind.
+- **Behaviour change to note**: because `close()` now stops the HTTP listener, a Bit that received `bit.shutdown` or `bit.drain` stops answering `/healthz` and `/mcp` and its process ends by itself. Before, the drained process kept listening. Documented in `documentation/reference/bit-control-plane.md`.
+- Validation: `tsc --noEmit` clean; ESLint clean on the four touched source files; `jest src/common src/apps`: 137 suites passed, 2 failed (the BL-001 base-caused guards), existing base-server suites unmodified. Link check on the three touched docs: 2 broken links, both pre-existing (`../guides/execution-contexts.md` in `environment-variables.md`).
+- Commit 3. BL-003 done; staging verification is BL-018 S1/S2.

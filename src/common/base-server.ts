@@ -1,4 +1,5 @@
 import express, { Express, Request, Response, RequestHandler, NextFunction } from 'express';
+import type { Server as HttpServer } from 'http';
 import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
@@ -53,7 +54,13 @@ import {
   type BitStoppedEventV1,
 } from '../types/events';
 import { FF_BIT_LIFECYCLE_EVENTS } from './feature-flags';
-import { BIT_HEARTBEAT_INTERVAL_MS, heartbeatMessageTtlSeconds, readNumericSetting } from './tool-lifecycle-config';
+import {
+  BIT_HEARTBEAT_INTERVAL_MS,
+  BIT_SHUTDOWN_TIMEOUT_MS,
+  HTTP_CLOSE_GRACE_MS,
+  heartbeatMessageTtlSeconds,
+  readNumericSetting,
+} from './tool-lifecycle-config';
 import { randomUUID } from 'crypto';
 import { collectProfiles, enforceProfileContract } from './profiles/registry';
 import type { ContextBinding, ContextPack, ContextProvider } from './context/types';
@@ -113,6 +120,10 @@ export class Bit {
   private readonly resourceManagers: Record<string, ResourceManager<any>>;
   private readonly resources: ResourceInstances;
   private shutdownBound = false;
+  // Sprint 74 (BL-003): the listener created by start(), closed by close(); and the single in-flight
+  // signal shutdown, so a second signal neither repeats close() nor exits early.
+  private bitHttpServer?: HttpServer;
+  private signalShutdown?: Promise<void>;
   // Sprint 70 (BL-003): Bit lifecycle events. instanceId is unique per process so tool-orchestrator can
   // detect restarts and ignore stale stop events (execution-plan D2/D6).
   private readonly lifecycleInstanceId: string = randomUUID();
@@ -325,7 +336,9 @@ export class Bit {
     }
     this.app.locals.port = port;
     await new Promise<void>((resolve) => {
-      this.app.listen(port, host, () => resolve());
+      // Sprint 74 (BL-003): keep the listener so close() can stop it. Before, the return value was
+      // dropped and the open server kept the process alive after close().
+      this.bitHttpServer = this.app.listen(port, host, () => resolve());
     });
     this.logger.info('listening', { host, port });
     // Bit model: self-publish the MCP registration once listening, when the control plane is enabled.
@@ -446,6 +459,10 @@ export class Bit {
       });
     }
 
+    // Sprint 74 (BL-003): stop accepting HTTP connections now, after `stopped` is announced and before
+    // resources are torn down. Open requests get until the end of close() to finish (see below).
+    const httpClosed = this.beginHttpServerClose();
+
     // Story 2: Clear debug message cache cleanup interval
     if (this.debugCacheCleanupInterval) {
       clearInterval(this.debugCacheCleanupInterval);
@@ -482,6 +499,92 @@ export class Bit {
       }
     }
     try { await shutdownTracing(); } catch {}
+    await this.finishHttpServerClose(httpClosed);
+  }
+
+  /**
+   * Sprint 74 (BL-003): first half of the HTTP shutdown. Stops accepting new connections and drops
+   * idle keep-alive ones. Returns a promise that resolves when the listener has closed, or undefined
+   * when there is no real listener (never started, a subclass with its own server, or a test stub).
+   */
+  private beginHttpServerClose(): Promise<void> | undefined {
+    const server = this.bitHttpServer;
+    this.bitHttpServer = undefined;
+    if (!server || !server.listening) return undefined;
+    const closed = new Promise<void>((resolve) => {
+      server.close(() => resolve());
+    });
+    try { server.closeIdleConnections?.(); } catch { /* ignore */ }
+    // Kept for finishHttpServerClose(), which may have to destroy what is still open.
+    (closed as any).server = server;
+    return closed;
+  }
+
+  /**
+   * Sprint 74 (BL-003): second half. Waits up to HTTP_CLOSE_GRACE_MS for open requests to finish,
+   * then destroys the remaining connections so the listener cannot keep the process alive.
+   */
+  private async finishHttpServerClose(closed: Promise<void> | undefined): Promise<void> {
+    if (!closed) return;
+    const server = (closed as any).server as HttpServer;
+    let timer: NodeJS.Timeout | undefined;
+    const graceful = await Promise.race([
+      closed.then(() => true),
+      new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), HTTP_CLOSE_GRACE_MS); }),
+    ]);
+    if (timer) clearTimeout(timer);
+    if (!graceful) {
+      try { server.closeAllConnections?.(); } catch { /* ignore */ }
+      await closed;
+    }
+    this.logger.info('base_server.http.closed', { graceful });
+  }
+
+  /**
+   * Sprint 74 (BL-003): what the signal handlers run. close(), then exit, so `docker stop` ends within
+   * the grace period instead of in SIGKILL after it. Exit code 0 after a complete close(); exit code 1
+   * when close() throws or is still running after BIT_SHUTDOWN_TIMEOUT_MS (default 8 s). A second
+   * signal while this runs is ignored: it must not repeat close() or exit before the first finishes.
+   * close() itself never exits, so bit.shutdown, tests and embedding code keep their behaviour.
+   */
+  protected shutdownAndExit(reason: string): Promise<void> {
+    if (this.signalShutdown) {
+      this.logger.warn('base_server.shutdown.signal_ignored', { reason });
+      return this.signalShutdown;
+    }
+    const startedAt = Date.now();
+    const timeoutMs = readNumericSetting(BIT_SHUTDOWN_TIMEOUT_MS, process.env, this.logger);
+    let finished = false;
+    const deadline = setTimeout(() => {
+      if (finished) return;
+      finished = true;
+      this.logger.error('base_server.shutdown.timeout', { reason, timeoutMs });
+      this.exitProcess(1);
+    }, timeoutMs);
+    this.signalShutdown = (async () => {
+      let code = 0;
+      try {
+        await this.close(reason);
+      } catch (e: any) {
+        code = 1;
+        this.logger.error('base_server.shutdown.error', { reason, error: e?.message || String(e) });
+      }
+      if (finished) return; // the deadline already exited
+      finished = true;
+      clearTimeout(deadline);
+      this.logger.info('base_server.shutdown.complete', { reason, code, durationMs: Date.now() - startedAt });
+      this.exitProcess(code);
+    })();
+    return this.signalShutdown;
+  }
+
+  /**
+   * Ends the process after a signal shutdown. A no-op under Jest, where many Bits share one process
+   * and an exit would kill the test run; tests override this method to observe the exit code.
+   */
+  protected exitProcess(code: number): void {
+    if ((global as any).jest || process.env.JEST_WORKER_ID) return;
+    process.exit(code);
   }
 
   /**
@@ -981,14 +1084,19 @@ export class Bit {
     }
   }
 
-  /** Register SIGTERM/SIGINT handlers to shutdown resources in reverse order */
+  /**
+   * Register SIGTERM/SIGINT handlers: close() (resources in reverse order), then exit.
+   * `on`, not `once`: after a `once` handler has run, a repeated signal would fall through to Node's
+   * default and kill the process in the middle of close(). shutdownAndExit() ignores repeats instead,
+   * and its deadline bounds a hung shutdown.
+   */
   private registerSignalHandlers(): void {
-    const handler = async (signal: NodeJS.Signals) => {
-      // Delegate to unified close() to ensure consistent, idempotent teardown
-      await this.close(`signal:${signal}`);
+    const handler = (signal: NodeJS.Signals) => {
+      // Unified close() for consistent, idempotent teardown, then exit (Sprint 74, BL-003).
+      void this.shutdownAndExit(`signal:${signal}`);
     };
-    process.once('SIGTERM', handler);
-    process.once('SIGINT', handler);
+    process.on('SIGTERM', handler);
+    process.on('SIGINT', handler);
   }
 
   private buildHealthBody() {

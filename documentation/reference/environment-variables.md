@@ -45,6 +45,7 @@ LOG_LEVEL value resolution:
 | `NATS_URL` | `nats://nats:4222` | ⚠️ | NATS server URL (if MESSAGE_BUS_DRIVER=nats) |
 | `BUS_PREFIX` | ` ` (empty) | ❌ | Topic prefix for multi-tenancy |
 | `NATS_STREAM_MAX_AGE_SECONDS` | `604800` (7 days) | ❌ | How long the NATS stream keeps messages (Sprint 71) |
+| `BIT_SHUTDOWN_TIMEOUT_MS` | `8000` | ❌ | Longest time a Bit spends shutting down after SIGTERM/SIGINT before it exits with code 1 (Sprint 74) |
 | `NODE_ENV` | `development` | ✅ | Node.js environment (development/production) |
 | `PORT` | `3000` | ✅ | HTTP server port |
 | `PERSISTENCE_DRIVER` | `postgres` | ✅ | Persistence backend (postgres/firestore) |
@@ -196,6 +197,28 @@ NATS_URL=nats://nats1:4222,nats://nats2:4222
 - Heartbeats expire sooner through a per-message TTL. Pub/Sub ignores this variable; its subscriptions keep unacknowledged messages for the default 7 days.
 
 **Details**: [NATS technical architecture §1.1](../architecture/nats-technical-architecture.md#11-infrastructure-configuration)
+
+---
+
+### BIT_SHUTDOWN_TIMEOUT_MS
+
+**Description**: The deadline for a Bit's shutdown after `SIGTERM` or `SIGINT` (for example `docker stop`). Sprint 74 (BL-003). Read by the `Bit` base class, so it applies to every service.
+
+**Format**: Whole number of milliseconds, 100 or more
+
+**Default**: `8000` (below Docker's 10-second stop grace period)
+
+**Required**: ❌ No. It is not listed under any `architecture.yaml` `env:` list.
+
+**Behavior**:
+- On the signal a Bit runs `close()`: it stops heartbeats, publishes `bit.stopped`, stops accepting HTTP connections, runs shutdown hooks, unsubscribes and releases resources. It then logs `base_server.shutdown.complete` and exits with code **0**.
+- If `close()` is still running at the deadline, the Bit logs `base_server.shutdown.timeout` at `error` and exits with code **1**. If `close()` throws, it logs `base_server.shutdown.error` and exits with code 1.
+- Open HTTP requests get up to 1.5 seconds to finish at the end of `close()`; connections still open after that are destroyed (`base_server.http.closed` reports `graceful: false`).
+- A second signal during shutdown is ignored (`base_server.shutdown.signal_ignored`).
+- Any other value (empty, 0, negative, not a whole number) falls back to the default and logs `config.numeric_setting.invalid`.
+- Keep it below the platform's stop grace period (Docker 10 s, Cloud Run 10 s). A larger value brings back the unlogged `SIGKILL` (exit code 137) for a hung shutdown.
+
+**Details**: [Bit model, Shutdown](../concepts/bit-model.md#shutdown)
 
 ---
 

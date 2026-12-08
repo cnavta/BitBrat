@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-74-825vr9-backlog
-  updated_at: 2026-12-08T22:36:03Z
+  updated_at: 2026-12-08T22:47:18Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-74-825vr9/execution-plan.md  # approved rev. 2 (REQ-003)
@@ -62,7 +62,7 @@ items:
   - id: BL-002
     title: "Record Sprint 73's completion and correct its publication record (D2)"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: partnership
     source: ["REQ-002 finding (execution-plan §2.2)", "AGENTS.md S2, S3"]
@@ -74,8 +74,9 @@ items:
       - "planning/sprint-73-e6sq95/sprint-manifest.yaml has status complete, completedAt and completionMode set by the sprint MCP complete-sprint tool."
       - "planning/sprint-73-e6sq95/publication.yaml records pushStatus succeeded and the pushed head 3c0d6aa4, verified with git ls-remote."
       - "The change is one commit on this branch that touches only Sprint 73 record files."
-    evidence: []
-    updated_at: 2026-12-08T22:33:35Z
+    evidence:
+      - "commit 4a7e5411 (planning/sprint-73-e6sq95: manifest, publication.yaml, backlog status, request-log REQ-008)"
+    updated_at: 2026-12-08T22:36:56Z
     history:
       - at: 2026-12-08T21:52:00Z
         from: null
@@ -87,11 +88,21 @@ items:
         to: todo
         reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
         turn_id: REQ-003
+      - at: 2026-12-08T22:36:14Z
+        from: todo
+        to: in-progress
+        reason: "Started: the human declared Sprint 73 complete (D2, REQ-003)."
+        turn_id: REQ-003
+      - at: 2026-12-08T22:36:56Z
+        from: in-progress
+        to: done
+        reason: "Sprint 73 records corrected on this branch; declaration quoted in REQ-003; head verified with git ls-remote."
+        turn_id: REQ-003
 
   - id: BL-003
     title: "Make every Bit exit within the stop grace period after close() (D3)"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     source: ["S71 F3", "S72 F2", "S72 verification follow-ups", "S71 REQ-024 finding 2"]
@@ -107,8 +118,12 @@ items:
       - "Unit tests with an injected exit function cover: clean exit 0, deadline exit 1, a second signal during shutdown, no exit under Jest. They fail on the base code."
       - "One child-process test starts a minimal Bit, sends SIGTERM and asserts exit code 0 in under 5 s with the HTTP port released."
       - "BIT_SHUTDOWN_TIMEOUT_MS is documented in documentation/reference/environment-variables.md and the Bit model documentation."
-    evidence: []
-    updated_at: 2026-12-08T22:33:35Z
+    evidence:
+      - "src/common/base-server.ts (shutdownAndExit, exitProcess, beginHttpServerClose/finishHttpServerClose); src/common/tool-lifecycle-config.ts (BIT_SHUTDOWN_TIMEOUT_MS, HTTP_CLOSE_GRACE_MS)"
+      - "src/common/__tests__/base-server-shutdown.test.ts: 21/21 pass; with the pre-sprint signal handler and no listener close, 4 of the 4 selected tests fail (child processes never exit)"
+      - "jest src/common src/apps: 137 suites passed; only the 2 base-caused failures of BL-001; existing base-server tests unmodified"
+      - "docs: environment-variables.md (BIT_SHUTDOWN_TIMEOUT_MS), concepts/bit-model.md (Shutdown), reference/bit-control-plane.md"
+    updated_at: 2026-12-08T22:47:18Z
     history:
       - at: 2026-12-08T21:52:00Z
         from: null
@@ -119,6 +134,16 @@ items:
         from: todo
         to: todo
         reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+      - at: 2026-12-08T22:36:56Z
+        from: todo
+        to: in-progress
+        reason: "Started: graceful shutdown in the Bit base class (D3)."
+        turn_id: REQ-003
+      - at: 2026-12-08T22:47:18Z
+        from: in-progress
+        to: done
+        reason: "All acceptance criteria met: listener kept and closed in close(), signal handler closes then exits 0, deadline and close() errors exit 1, no exit under Jest; 21 tests incl. two real child processes; mutation-checked."
         turn_id: REQ-003
 
   - id: BL-004
