@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-73-e6sq95-backlog
-  updated_at: 2026-12-08T00:06:15Z
+  updated_at: 2026-12-08T00:56:40Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
 
@@ -409,7 +409,7 @@ items:
   - id: BL-010
     title: "Validate multi-namespace connections end to end on staging"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: partnership
     dependencies: [BL-009]
@@ -420,8 +420,10 @@ items:
       - "llm-bot's registry holds only tools whose namespaces fall under the configured namespaces (compared with a read-only tool_registry query)."
       - "An @BitBrat chat that needs a tool from a configured namespace gets a reply, and tool-orchestrator logs that tool call with its arguments (toolArgsKeys not empty)."
       - "The human decides whether the staging overlay keeps the variable or is reverted, and that decision is recorded."
-    evidence: []
-    updated_at: 2026-12-07T23:50:21Z
+    evidence:
+      - "planning/sprint-73-e6sq95/evidence/bl-010-staging-e2e.md"
+      - "Decision REQ-007: keep TOOL_ORCHESTRATOR_NAMESPACES=utility,image-gen-mcp,domain,creative/image on staging; overlay copied to the main checkout (untracked)"
+    updated_at: 2026-12-08T00:56:40Z
     history:
       - at: 2026-12-07T19:58:00Z
         from: null
@@ -438,6 +440,21 @@ items:
         to: todo
         reason: "Depends on BL-012 transitively through BL-009; the staging E2E now exercises the fixed orchestrator namespace endpoints."
         turn_id: REQ-005
+      - at: 2026-12-08T00:06:23Z
+        from: todo
+        to: in-progress
+        reason: "Started: read-only staging prep done (namespaces chosen, prerequisites checked); awaiting human confirmation of the staging steps before any write."
+        turn_id: REQ-004
+      - at: 2026-12-08T00:48:56Z
+        from: in-progress
+        to: in-progress
+        reason: "Human confirmed the staging steps (REQ-006); deploy 19/0; criteria 2-4 verified; awaiting the human's keep/revert decision for the overlay."
+        turn_id: REQ-006
+      - at: 2026-12-08T00:56:40Z
+        from: in-progress
+        to: done
+        reason: "All acceptance criteria met; human decided to keep the variable set on staging (REQ-007)."
+        turn_id: REQ-007
 
   - id: BL-011
     title: "Produce verification, retro and key learnings, and push the completion handoff"

@@ -119,3 +119,27 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Commit 9: BL-012 orchestrator fix, base auth extraction, test, guide.
 - BL-009 (done): added `validate_deliverable.sh` (deps, artifacts, code/config contracts, docs + link check, build, `brat config validate`, ESLint on every TS file changed since `72c75d78`, targeted suites, full `npx jest --ci`, residue checks). First run: 38 passed, 0 failed. A rerun of the full suite then failed once in `mcp-client-profile-retry.test.ts`: under load the manager's 100 ms scheduled retry for `beta` was already `connecting` when the test asserted `error`. Behavior correct, assertion timing-dependent; it now accepts either state (the never-connected and retried checks stay). After the fix: 5/5 isolated and two full runs green (518 suites, 5770 tests, 0 failed; baseline 512/5681). No residue. Evidence: `evidence/bl-009-validation.txt`.
 - Commit 10: validation script, flake fix, evidence.
+
+---
+
+## REQ-006 – Staging E2E confirmation (BL-010)
+**Timestamp**: 2026-12-08T00:20:00Z
+**Question asked**: confirm the staging writes for BL-010: add `TOOL_ORCHESTRATOR_NAMESPACES: utility,image-gen-mcp,domain,creative/image` to the worktree's untracked `env/staging/llm-bot.yaml`, then `npm run brat -- bit deploy --all --loki --context staging` from the worktree (~9 min, recreates the stack, ships the orchestrator auth fix), followed by read-only checks and an `@BitBrat` chat check.
+**Human decision**: "Proceed as described (Recommended)".
+
+**Read-only prep already done** (REQ-004 turn): staging `platform_tool_registry` has 259 tools, all servable; namespaces are mostly origin-Bit names (`utility` 25, `image-gen-mcp` 12, …); only `grockle` is under `domain`/`creative/image` (shared-tool case on real data). Worktree `env/staging/` and `.secure.staging/{.env,gcp-credentials.json}` are identical to the main checkout (`diff -rq`, `cmp`). Both llm-bot and tool-orchestrator containers have `MCP_AUTH_TOKEN` (names only inspected).
+
+**Execution (REQ-006)**:
+- Overlay: appended `TOOL_ORCHESTRATOR_NAMESPACES: utility,image-gen-mcp,domain,creative/image` to the worktree's untracked `env/staging/llm-bot.yaml` (the file had no trailing newline; original saved outside the repo).
+- Deploy 00:34:46Z–00:46:52Z from the worktree at `95de5458`, `npm run brat -- bit deploy --all --loki --context staging`, ssh/scp wrappers without multiplexing (tested 8/8, 3/3 first), stall watchdog. One stall alert (121 s silent in the image `npm ci`), checked at once; the build continued. Result: 19 succeeded, 0 failed; 27 containers as before.
+- Verified (read-only): llm-bot logged one `gateway_connected` per namespace and `namespaces_connected` (4 connected, 0 failed, 38 tools); `/_debug/mcp` lists the four `tool-orchestrator:<ns>` servers connected; llm-bot's 38 tool ids equal the `tool_registry` query for those namespaces (`diff` identical); `grockle` shared by `domain` and `creative/image`, registered once. Orchestrator endpoints: 401 without token, 200 with, 400 for `Bad_NS`; root `/mcp` unchanged (401/200). Chat check `74d5b980-…`: llm-bot called `mcp_utility_counter_get` via `/mcp/utility`, orchestrator logged `hasArgs: true` on the namespace route (that path logs `hasArgs`, not `toolArgsKeys`), reply quoted the counter name, `llm_bot.processed` OK. All 6 `auth_failed` entries are the probe's own unauthenticated requests; 12 `connect_error` entries are the startup race before tool-orchestrator listened. Evidence: `evidence/bl-010-staging-e2e.md`.
+- Open: the human's keep/revert decision for the staging overlay (BL-010 last criterion).
+
+---
+
+## REQ-007 – Staging overlay decision (BL-010)
+**Timestamp**: 2026-12-08T00:55:00Z
+**Question asked**: keep `TOOL_ORCHESTRATOR_NAMESPACES` set on staging (llm-bot: 38 tools from four namespaces instead of ~288 from root `/mcp`), revert now, or revert later?
+**Human decision**: "Keep it set".
+
+**Actions**: copied the worktree's `env/staging/llm-bot.yaml` to the main checkout (untracked; `cmp` confirmed the main copy equalled the pre-sprint original first, and equals the worktree copy after). Note: until this branch merges, a deploy from the main checkout runs pre-Sprint-73 llm-bot code, which ignores the variable and uses root `/mcp`; after the merge the main checkout's deploys keep the four namespaces.
