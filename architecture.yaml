@@ -4,7 +4,7 @@ description: >-
   Node/TypeScript, Twurple, Firestore, OpenAI. Deployed on Cloud Run.
 project:
   name: BitBrat Platform
-  version: 0.55.0
+  version: 0.41.2
   status: experimental
   description: >
     A cloud-native microservices suite that listens to Twitch, Kick and other events and provides tools to react to
@@ -193,7 +193,7 @@ infrastructure:
       offlineCapable: true
     intent:
       - Primary development environment for local iteration
-      - Self-hosted production alternative (staging.bitbrat.lan)
+      - Self-hosted production alternative (bitbrat.lan)
       - Zero cloud costs for small deployments
       - Full feature parity with cloud deployments
     messaging:
@@ -214,8 +214,6 @@ infrastructure:
         jetstream: true
         persistence: true
         maxPayload: 10485760
-        # Sprint 71 (BL-019): applied as the BITBRAT stream max_age by src/services/message-bus/nats-driver.ts
-        # (DEFAULT_STREAM_MAX_AGE_SECONDS; a unit test keeps the two equal). Override: NATS_STREAM_MAX_AGE_SECONDS.
         retention: 604800
       healthCheck:
         test:
@@ -459,99 +457,6 @@ messaging:
       consumers:
         - persistence
       schema: documentation/schemas/envelope.v1.json
-    # Sprint 70: Bit lifecycle events (event-driven tool discovery). Plain JSON, not Envelope v1.
-    # Producers gated by bit.lifecycle.events.enabled; consumer gated by tool.lifecycle.discovery.enabled.
-    internal.bit.started.v1:
-      producers:
-        - any-service
-      consumers:
-        - tool-orchestrator
-      schema: documentation/schemas/bit-lifecycle-event.v1.json
-    internal.bit.stopped.v1:
-      producers:
-        - any-service
-      consumers:
-        - tool-orchestrator
-      schema: documentation/schemas/bit-lifecycle-event.v1.json
-    # Sprint 71: periodic Bit liveness (BIT_HEARTBEAT_INTERVAL_MS, default 30s). Producers gated by
-    # bit.lifecycle.events.enabled; recorded by tool-orchestrator under tool.lifecycle.discovery.enabled.
-    internal.bit.heartbeat.v1:
-      producers:
-        - any-service
-      consumers:
-        - tool-orchestrator
-      schema: documentation/schemas/bit-lifecycle-event.v1.json
-    # Sprint 71: tool lifecycle events, plain JSON (not Envelope v1).
-    # DEPRECATED in Sprint 72 (D18): no longer published; replaced by internal.tool.*.v2 (InternalEventV2).
-    # Kept (never mutated) for reference and old consumers.
-    internal.tool.registered.v1:
-      deprecated: true
-      replacedBy: internal.tool.registered.v2
-      producers: []
-      consumers: []
-      schema: documentation/schemas/tool-lifecycle-event.v1.json
-    internal.tool.updated.v1:
-      deprecated: true
-      replacedBy: internal.tool.updated.v2
-      producers: []
-      consumers: []
-      schema: documentation/schemas/tool-lifecycle-event.v1.json
-    internal.tool.deprecated.v1:
-      deprecated: true
-      replacedBy: internal.tool.deprecated.v2
-      producers: []
-      consumers: []
-      schema: documentation/schemas/tool-lifecycle-event.v1.json
-    internal.tool.removed.v1:
-      deprecated: true
-      replacedBy: internal.tool.removed.v2
-      producers: []
-      consumers: []
-      schema: documentation/schemas/tool-lifecycle-event.v1.json
-    # Sprint 72 (D18): tool lifecycle events as InternalEventV2 (type tool.<eventType>.v2), published by
-    # tool-orchestrator after each registry write. Gated by tool.lifecycle.events.enabled. correlationId is the
-    # cause's; the bus idempotencyKey attribute is the payload's eventId.
-    internal.tool.registered.v2:
-      producers:
-        - tool-orchestrator
-      consumers: []
-      schema: documentation/schemas/tool-lifecycle-event.v2.json
-    internal.tool.updated.v2:
-      producers:
-        - tool-orchestrator
-      consumers: []
-      schema: documentation/schemas/tool-lifecycle-event.v2.json
-    internal.tool.deprecated.v2:
-      producers:
-        - tool-orchestrator
-      consumers: []
-      schema: documentation/schemas/tool-lifecycle-event.v2.json
-    internal.tool.removed.v2:
-      producers:
-        - tool-orchestrator
-      consumers: []
-      schema: documentation/schemas/tool-lifecycle-event.v2.json
-    # Sprint 72: external MCP server import (InternalEventV2). Clients send type mcp.import.requested.v1 as a
-    # plain api-gateway frame (internal.ingress.v1); event-router rule mcp-import-request routes it to this
-    # routing-slip step topic. Handled under tool.external.import.enabled (default false).
-    internal.mcp.import.requested.v1:
-      producers:
-        - event-router
-      consumers:
-        - tool-orchestrator
-      schema: documentation/schemas/mcp-import-event.v1.json
-    # Sprint 72: import outcome notifications. The same event also returns to the requester through the
-    # routing slip's egress (next()).
-    internal.mcp.import.completed.v1:
-      producers:
-        - tool-orchestrator
-      consumers: []
-      schema: documentation/schemas/mcp-import-event.v1.json
-    internal.mcp.import.failed.v1:
-      producers:
-        - tool-orchestrator
-      consumers: []
-      schema: documentation/schemas/mcp-import-event.v1.json
 conventions:
   intent: >
     Configuration follows hierarchical resolution (env var > .secure/.env > yaml > defaults) with strict separation
@@ -623,9 +528,6 @@ defaults:
         - internal.finalize.v1
     security:
       allowUnauthenticated: true
-    # NOTE: every key listed under env: is REQUIRED (Bit.ensureRequiredEnv exits if missing).
-    # Optional feature flags such as ENABLE_BIT_LIFECYCLE_EVENTS (Sprint 70, manifest key
-    # bit.lifecycle.events.enabled, default false) are delivered via env/<context>/global.yaml instead.
     env:
       - LOG_LEVEL
       - MESSAGE_BUS_DRIVER
@@ -693,6 +595,8 @@ services:
     topics:
       publishes:
         - internal.ingress.v1
+        # Sprint 24: Publishes 'initial' snapshots for unified persistence flow
+        # All ingested events immediately published as 'initial' snapshots after successful ingress
         - internal.persistence.snapshot.v1
       consumes:
         - internal.egress.v1.{instanceId}
@@ -832,10 +736,6 @@ services:
       - LLM_BOT_INSTANCE_MEM_MAX_MSGS
       - LLM_BOT_INSTANCE_MEM_MAX_CHARS
       - LLM_BOT_INSTANCE_MEM_TTL_MS
-      - ENABLE_TOOL_ORCHESTRATOR  # Sprint 65: Feature flag for tool provider selection (tool-gateway vs tool-orchestrator)
-      - TOOL_ORCHESTRATOR_URL  # Sprint 65: URL for tool-orchestrator MCP endpoint (default: http://tool-orchestrator:3000/mcp)
-      - TOOL_ORCHESTRATOR_NAMESPACES  # Sprint 73: comma-delimited namespaces (e.g. platform,domain/creative); one connection per /mcp/<namespace> instead of root /mcp. Unset or empty: root /mcp. Set with no valid entry: no tool-orchestrator connection (fail closed)
-      - MCP_GATEWAY_URL  # Legacy: URL for tool-gateway MCP endpoint (used when ENABLE_TOOL_ORCHESTRATOR=false)
   persistence:
     category: platform
     profile: core
@@ -854,7 +754,7 @@ services:
         - persistence
     topics:
       consumes:
-        - internal.persistence.snapshot.v1
+        - internal.persistence.snapshot.v1  # Sprint 24: Snapshot-only persistence flow
         - internal.persistence.finalize.v1
         - internal.deadletter.v1
         - internal.router.dlq.v1
@@ -996,12 +896,8 @@ services:
     profile: gateway
     mcp:
       exposure: platform+domain
-    active: false  # Sprint 66: Deprecated - replaced by tool-orchestrator
-    deprecated: true
-    deprecatedAt: "2026-11-24"
-    deprecationReason: "Replaced by tool-orchestrator (Sprint 61). Causing canonicalName pollution in tool registry."
-    replacementService: "tool-orchestrator"
-    description: "[DEPRECATED] MCP Proxy for centralized MCP tool management and security. Use tool-orchestrator instead."
+    active: true
+    description: MCP Proxy for centralized MCP tool management and security
     kind: gateway
     entry: src/apps/tool-gateway.ts
     dependencies:
@@ -1084,11 +980,6 @@ services:
         - caching
     env:
       - REFLEX_CACHE_POLL_INTERVAL_MS
-      - ENABLE_TOOL_ORCHESTRATOR  # Sprint 65: Feature flag for tool provider selection (tool-gateway vs tool-orchestrator)
-      - TOOL_ORCHESTRATOR_URL  # Sprint 65: URL for tool-orchestrator MCP endpoint (default: http://tool-orchestrator:3000/mcp)
-      - MCP_GATEWAY_URL  # Legacy: URL for tool-gateway MCP endpoint (used when ENABLE_TOOL_ORCHESTRATOR=false)
-    secrets:
-      - MCP_AUTH_TOKEN  # Sprint 65: Authentication token for MCP tool execution
   context-pack:
     profile: core
     mcp:
@@ -1162,48 +1053,6 @@ services:
       - COUNTER_MAX_TTL_SECONDS
       - REDIS_URL
       - DATABASE_URL
-  tool-orchestrator:
-    profile: core
-    mcp:
-      exposure: platform-only
-    active: true
-    description: 'Generated Bit: tool-orchestrator'
-    kind: pipeline-service
-    entry: src/apps/tool-orchestrator-service.ts
-    port: 3000
-    # Sprint 72: documents the bus contract (consumed for documentation and generated compose dependencies).
-    topics:
-      consumes:
-        - internal.mcp.registration.v1
-        - internal.bit.started.v1
-        - internal.bit.stopped.v1
-        - internal.bit.heartbeat.v1
-        - internal.mcp.import.requested.v1
-      produces:
-        - internal.tool.registered.v2
-        - internal.tool.updated.v2
-        - internal.tool.deprecated.v2
-        - internal.tool.removed.v2
-        - internal.mcp.import.completed.v1
-        - internal.mcp.import.failed.v1
-    env:
-      - LOKI_URL
-      - LOKI_TIMEOUT_MS
-      - HEALTHY_ERROR_THRESHOLD
-      - DEGRADED_ERROR_THRESHOLD
-      - HEALTH_UPDATE_INTERVAL_MS
-      - HEALTH_STALE_THRESHOLD_MS
-      - DATABASE_URL
-      - POSTGRES_POOL_SIZE  # Sprint 66: Increased pool size needed for concurrent tool registration (505 tools)
-      - MCP_MAX_TOOLS_LIST  # Sprint 66: Max tools to expose via MCP tools/list (default: 200, prevents SSE write buffer overflow)
-      # Sprint 70: ENABLE_LIFECYCLE_TOOL_DISCOVERY (manifest tool.lifecycle.discovery.enabled, default false) is an
-      # optional flag delivered via env/<context>/tool-orchestrator.yaml or global.yaml; intentionally not listed here
-      # because listed keys are required.
-      # Sprint 71: ENABLE_TOOL_HEARTBEAT_MONITOR, ENABLE_TOOL_STATUS_ENFORCEMENT, ENABLE_TOOL_LIFECYCLE_EVENTS and
-      # ENABLE_TOOL_EXECUTION_METRICS (manifest tool.*.enabled, all default false) are delivered the same way, as are
-      # the optional numeric settings BIT_HEARTBEAT_TIMEOUT_MS, HEARTBEAT_CHECK_INTERVAL_MS,
-      # TOOL_METRICS_AGGREGATE_INTERVAL_MS and TOOL_METRICS_RETENTION_DAYS (code defaults in
-      # src/common/tool-lifecycle-config.ts). Every Bit also reads the optional BIT_HEARTBEAT_INTERVAL_MS.
 executionContexts:
   local:
     description: Local Docker development environment
@@ -1244,11 +1093,11 @@ executionContexts:
       - development
       - local
   staging:
-    description: Remote staging environment on staging.bitbrat.lan
+    description: Remote staging environment on bitbrat.lan
     deployment:
       type: docker-compose
       docker:
-        host: ssh://root@staging.bitbrat.lan
+        host: ssh://root@bitbrat.lan
         remoteDir: /opt/bitbrat-staging
         additionalSyncPaths:
           - .brat/hooks
@@ -1263,7 +1112,7 @@ executionContexts:
         driver: postgres
         autoDiscover: true
       loki:
-        url: http://staging.bitbrat.lan:3100
+        url: http://bitbrat.lan:3100
       envOverlay:
         path: env/staging
         files:
