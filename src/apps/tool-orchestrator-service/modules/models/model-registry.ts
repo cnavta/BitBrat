@@ -5,7 +5,7 @@
  */
 
 import { IDocumentStore, QueryFilter } from '../../../../common/persistence/interfaces';
-import { Logger } from 'pino';
+import type { ModuleLogger as Logger } from '../types/logger';
 import {
   ModelRegistryDocument,
   ModelQueryFilters,
@@ -29,33 +29,33 @@ export class ModelRegistry implements IModelRegistry {
    * Register a new model in the registry
    */
   async registerModel(model: ModelRegistryDocument): Promise<void> {
-    this.logger.debug({ modelId: model.id, provider: model.provider }, 'model_registry.register_model');
+    this.logger.debug('model_registry.register_model', { modelId: model.id, provider: model.provider });
 
     // Check if model already exists
     const existing = await this.getModel(model.id);
     if (existing) {
-      this.logger.warn({
+      this.logger.warn('model_registry.model_already_exists', {
         modelId: model.id,
         displayName: model.displayName,
-      }, 'model_registry.model_already_exists');
+      });
       throw new Error(`Model with ID "${model.id}" already exists. Use updateModel() to modify.`);
     }
 
     await this.store.set(COLLECTION_NAME, model.id, model);
 
-    this.logger.info({
+    this.logger.info('model_registry.model_registered', {
       modelId: model.id,
       displayName: model.displayName,
       provider: model.provider,
       tier: model.tier,
-    }, 'model_registry.model_registered');
+    });
   }
 
   /**
    * Get a model by ID
    */
   async getModel(id: string): Promise<ModelRegistryDocument | null> {
-    this.logger.debug({ modelId: id }, 'model_registry.get_model');
+    this.logger.debug('model_registry.get_model', { modelId: id });
     return await this.store.get<ModelRegistryDocument>(COLLECTION_NAME, id);
   }
 
@@ -63,7 +63,7 @@ export class ModelRegistry implements IModelRegistry {
    * List models with optional filters
    */
   async listModels(filters: ModelQueryFilters): Promise<ModelRegistryDocument[]> {
-    this.logger.debug({ filters }, 'model_registry.list_models');
+    this.logger.debug('model_registry.list_models', { filters });
 
     const queryFilters: QueryFilter[] = [];
 
@@ -101,10 +101,10 @@ export class ModelRegistry implements IModelRegistry {
       filteredModels = this.applyCapabilityFilter(models, filters.capabilities);
     }
 
-    this.logger.debug({
+    this.logger.debug('model_registry.list_models_result', {
       totalFound: models.length,
       afterCapabilityFilter: filteredModels.length,
-    }, 'model_registry.list_models_result');
+    });
 
     return filteredModels;
   }
@@ -116,7 +116,7 @@ export class ModelRegistry implements IModelRegistry {
     id: string,
     updates: Partial<ModelRegistryDocument>
   ): Promise<void> {
-    this.logger.debug({ modelId: id, updates }, 'model_registry.update_model');
+    this.logger.debug('model_registry.update_model', { modelId: id, updates });
 
     const existing = await this.getModel(id);
     if (!existing) {
@@ -130,18 +130,18 @@ export class ModelRegistry implements IModelRegistry {
 
     await this.store.set(COLLECTION_NAME, id, updates, true); // merge=true
 
-    this.logger.info({ modelId: id }, 'model_registry.model_updated');
+    this.logger.info('model_registry.model_updated', { modelId: id });
   }
 
   /**
    * Get model roles
    */
   async getModelRoles(modelId: string): Promise<string[]> {
-    this.logger.debug({ modelId }, 'model_registry.get_model_roles');
+    this.logger.debug('model_registry.get_model_roles', { modelId });
 
     const model = await this.getModel(modelId);
     if (!model) {
-      this.logger.warn({ modelId }, 'model_registry.model_not_found');
+      this.logger.warn('model_registry.model_not_found', { modelId });
       return [];
     }
 
@@ -152,11 +152,11 @@ export class ModelRegistry implements IModelRegistry {
    * Get model tier
    */
   async getModelTier(modelId: string): Promise<string> {
-    this.logger.debug({ modelId }, 'model_registry.get_model_tier');
+    this.logger.debug('model_registry.get_model_tier', { modelId });
 
     const model = await this.getModel(modelId);
     if (!model) {
-      this.logger.warn({ modelId }, 'model_registry.model_not_found');
+      this.logger.warn('model_registry.model_not_found', { modelId });
       throw new Error(`Model not found: ${modelId}`);
     }
 
@@ -168,11 +168,11 @@ export class ModelRegistry implements IModelRegistry {
    * Defaults to 'tool-use' scope, falls back to 'general' if not found
    */
   async getTrustScores(modelId: string, scope: string = 'tool-use'): Promise<ModelTrust | null> {
-    this.logger.debug({ modelId, scope }, 'model_registry.get_trust_scores');
+    this.logger.debug('model_registry.get_trust_scores', { modelId, scope });
 
     const model = await this.getModel(modelId);
     if (!model) {
-      this.logger.warn({ modelId }, 'model_registry.model_not_found');
+      this.logger.warn('model_registry.model_not_found', { modelId });
       return null;
     }
 
@@ -183,20 +183,20 @@ export class ModelRegistry implements IModelRegistry {
     if (!trustScore && scope !== 'general') {
       trustScore = model.trust.find((t) => t.scope === 'general');
       if (trustScore) {
-        this.logger.debug({
+        this.logger.debug('model_registry.trust_score_fallback', {
           modelId,
           requestedScope: scope,
           fallbackScope: 'general',
-        }, 'model_registry.trust_score_fallback');
+        });
       }
     }
 
     if (!trustScore) {
-      this.logger.warn({
+      this.logger.warn('model_registry.trust_score_not_found', {
         modelId,
         scope,
         availableScopes: model.trust.map((t) => t.scope),
-      }, 'model_registry.trust_score_not_found');
+      });
       return null;
     }
 
@@ -207,11 +207,11 @@ export class ModelRegistry implements IModelRegistry {
    * Validate if a model has access to a specific tool
    */
   async validateToolAccess(modelId: string, toolId: string): Promise<boolean> {
-    this.logger.debug({ modelId, toolId }, 'model_registry.validate_tool_access');
+    this.logger.debug('model_registry.validate_tool_access', { modelId, toolId });
 
     const model = await this.getModel(modelId);
     if (!model) {
-      this.logger.warn({ modelId }, 'model_registry.model_not_found');
+      this.logger.warn('model_registry.model_not_found', { modelId });
       return false;
     }
 
@@ -223,22 +223,22 @@ export class ModelRegistry implements IModelRegistry {
         this.matchesPattern(toolId, pattern)
       );
       if (isDenied) {
-        this.logger.debug({
+        this.logger.debug('model_registry.tool_access_denied', {
           modelId,
           toolId,
           reason: 'denied_by_policy',
-        }, 'model_registry.tool_access_denied');
+        });
         return false;
       }
     }
 
     // If allow list is empty, allow all (except denied)
     if (policy.allowedTools.length === 0) {
-      this.logger.debug({
+      this.logger.debug('model_registry.tool_access_granted', {
         modelId,
         toolId,
         reason: 'no_allowlist',
-      }, 'model_registry.tool_access_granted');
+      });
       return true;
     }
 
@@ -248,17 +248,17 @@ export class ModelRegistry implements IModelRegistry {
     );
 
     if (isAllowed) {
-      this.logger.debug({
+      this.logger.debug('model_registry.tool_access_granted', {
         modelId,
         toolId,
         reason: 'allowed_by_policy',
-      }, 'model_registry.tool_access_granted');
+      });
     } else {
-      this.logger.debug({
+      this.logger.debug('model_registry.tool_access_denied', {
         modelId,
         toolId,
         reason: 'not_in_allowlist',
-      }, 'model_registry.tool_access_denied');
+      });
     }
 
     return isAllowed;
@@ -268,11 +268,11 @@ export class ModelRegistry implements IModelRegistry {
    * Get model tool policy
    */
   async getModelToolPolicy(modelId: string): Promise<ToolPolicy> {
-    this.logger.debug({ modelId }, 'model_registry.get_model_tool_policy');
+    this.logger.debug('model_registry.get_model_tool_policy', { modelId });
 
     const model = await this.getModel(modelId);
     if (!model) {
-      this.logger.warn({ modelId }, 'model_registry.model_not_found');
+      this.logger.warn('model_registry.model_not_found', { modelId });
       throw new Error(`Model not found: ${modelId}`);
     }
 

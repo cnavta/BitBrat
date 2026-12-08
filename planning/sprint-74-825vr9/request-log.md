@@ -167,3 +167,16 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Result for the suites that use the fake: 50 suites passed unchanged. No order-dependent code was found. The Sprint 72 comparison is the only place that compares stored JSON with fresh JSON, and it is order-insensitive.
 - The fake can now catch the Sprint 72 defect: with `sameJson()` replaced by a plain `JSON.stringify` comparison, 5 tests in 3 suites fail (mutation, restored; `external-tool-rows.ts` has no diff).
 - Commit 7. BL-007 done.
+
+**BL-008 (REQ-003)**, 2026-12-08T23:31Z–23:36Z, logger argument order in tool-orchestrator modules:
+- Cause: the five modules import pino's `Logger` type and call `logger.info({ …context }, 'event.name')`, but receive the platform logger (`src/common/logging.ts`, message first) through an `as any` cast. Line printed before the fix, captured from the real logger: `{"0":"t","1":"o","2":"o","3":"l", … ,"level":"debug", …}`: the event name spread into numbered keys, the context object in `msg`.
+- Fix:
+  1. 119 two-argument calls swapped with a script that uses the TypeScript parser (the text of each argument is unchanged): tool-registry.ts 52, model-registry.ts 24, loki-client.ts 17, tool-observer.ts 18, health-updater.ts 8.
+  2. Two calls in loki-client.ts had a context and no message. They are now `loki.query.http_error` and `loki.query.success`, after the existing `loki.query_range.*` names. These are the only new event names.
+  3. `modules/types/logger.ts` defines the message-first `ModuleLogger`; the five modules use it instead of pino's type, and four casts in `src/apps/tool-orchestrator-service.ts` are gone. The compiler now rejects the old order in these modules.
+- Guard: `__tests__/logger-call-order.test.ts` parses every production file under `src/apps/tool-orchestrator-service/` and the service entry file and fails on a logger call whose first argument is an object literal. It first proves on inline samples that it recognises the pattern.
+- Deviation 1: the guard found a 122nd call in a sixth file, `modules/gateway/tool-gateway.ts:1402` (`tool_invocation_event.logging_failed`). Fixed (argument order only), because the acceptance criterion for the guard covers the directory.
+- For a human decision, not changed: `modules/gateway/tool-gateway.ts` lines 1309, 1311, 1396 and 1398 call `this.logger?.info(logData)` / `this.logger?.error(event)` with an object variable as the only argument. The platform logger prints that object under `msg`. Whether the Loki queries of ToolObserver expect the tool invocation event at the top level or under `msg` was not investigated.
+- Elsewhere in `src/` (production files): 0 object-literal-first logger calls.
+- Process note: one verification command failed harmlessly (an unquoted list variable is not split in zsh); nothing was changed by it, checked with `git status` and a re-count.
+- Commit 8. BL-008 done.

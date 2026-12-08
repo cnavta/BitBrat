@@ -1400,8 +1400,8 @@ export class ToolGateway implements IToolGateway {
     } catch (loggingError) {
       // Fail-open: Logging errors should never block tool execution
       this.logger?.warn(
-        { error: (loggingError as Error).message },
-        'tool_invocation_event.logging_failed'
+        'tool_invocation_event.logging_failed',
+        { error: (loggingError as Error).message }
       );
     }
   }

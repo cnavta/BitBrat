@@ -131,11 +131,11 @@ describe('ToolRegistry - Namespace Query Methods', () => {
 
       // Verify logging includes namespaces and toolCount
       expect(loggerSpy).toHaveBeenCalledWith(
+        'tool_registry.query_by_namespaces',
         expect.objectContaining({
           namespaces: ['platform', 'domain'],
           toolCount: 1,
-        }),
-        'tool_registry.query_by_namespaces'
+        })
       );
     });
 
@@ -288,11 +288,11 @@ describe('ToolRegistry - Namespace Query Methods', () => {
       await registry.queryToolsByNamespacePrefix(['platform']);
 
       expect(loggerSpy).toHaveBeenCalledWith(
+        'tool_registry.query_by_namespace_prefix',
         expect.objectContaining({
           prefixes: ['platform'],
           toolCount: 1,
-        }),
-        'tool_registry.query_by_namespace_prefix'
+        })
       );
     });
 

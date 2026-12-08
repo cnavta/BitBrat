@@ -5,7 +5,7 @@
  */
 
 import { IDocumentStore, QueryFilter } from '../../../../common/persistence/interfaces';
-import { Logger } from 'pino';
+import type { ModuleLogger as Logger } from '../types/logger';
 import {
   ToolRegistryDocument,
   ToolQueryFilters,
@@ -50,16 +50,16 @@ export class ToolRegistry implements IToolRegistry {
    * Sprint 67: Auto-assigns namespaces if not provided
    */
   async registerTool(tool: ToolRegistryDocument): Promise<void> {
-    this.logger.debug({ toolId: tool.id, source: tool.source }, 'tool_registry.register_tool');
+    this.logger.debug('tool_registry.register_tool', { toolId: tool.id, source: tool.source });
 
     // Check for duplicates before registering
     const duplicates = await this.findDuplicates(tool);
     if (duplicates.length > 0) {
-      this.logger.warn({
+      this.logger.warn('tool_registry.duplicate_detected', {
         toolId: tool.id,
         canonicalName: tool.canonicalName,
         existingTools: duplicates.map((t) => t.id),
-      }, 'tool_registry.duplicate_detected');
+      });
       throw new Error(
         `Tool with canonical name "${tool.canonicalName}" already exists. Use resolveConflict() to merge.`
       );
@@ -68,11 +68,11 @@ export class ToolRegistry implements IToolRegistry {
     // Sprint 67: Auto-assign namespaces if not provided
     if (!tool.namespaces || tool.namespaces.length === 0) {
       tool.namespaces = this.assignNamespaces(tool);
-      this.logger.debug({
+      this.logger.debug('tool_registry.namespaces_auto_assigned', {
         toolId: tool.id,
         canonicalName: tool.canonicalName,
         namespaces: tool.namespaces,
-      }, 'tool_registry.namespaces_auto_assigned');
+      });
     }
 
     // Sprint 67: Validate namespace paths
@@ -81,12 +81,12 @@ export class ToolRegistry implements IToolRegistry {
     // Register the tool
     await this.store.set(COLLECTION_NAME, tool.id, tool);
 
-    this.logger.info({
+    this.logger.info('tool_registry.tool_registered', {
       toolId: tool.id,
       canonicalName: tool.canonicalName,
       source: tool.source,
       namespaces: tool.namespaces,
-    }, 'tool_registry.tool_registered');
+    });
 
     // Sprint 67: Update namespace metadata (tool counts)
     // Run asynchronously to not block registration
@@ -98,10 +98,10 @@ export class ToolRegistry implements IToolRegistry {
           }
         }
       } catch (err) {
-        this.logger.warn({
+        this.logger.warn('tool_registry.namespace_metadata_update_failed', {
           toolId: tool.id,
           error: err instanceof Error ? err.message : String(err),
-        }, 'tool_registry.namespace_metadata_update_failed');
+        });
       }
     });
   }
@@ -110,7 +110,7 @@ export class ToolRegistry implements IToolRegistry {
    * Get a tool by ID
    */
   async getTool(id: string): Promise<ToolRegistryDocument | null> {
-    this.logger.debug({ toolId: id }, 'tool_registry.get_tool');
+    this.logger.debug('tool_registry.get_tool', { toolId: id });
     return await this.store.get<ToolRegistryDocument>(COLLECTION_NAME, id);
   }
 
@@ -118,7 +118,7 @@ export class ToolRegistry implements IToolRegistry {
    * Query tools with filters
    */
   async queryTools(filters: ToolQueryFilters): Promise<ToolRegistryDocument[]> {
-    this.logger.debug({ filters }, 'tool_registry.query_tools');
+    this.logger.debug('tool_registry.query_tools', { filters });
 
     const queryFilters: QueryFilter[] = [];
 
@@ -175,10 +175,10 @@ export class ToolRegistry implements IToolRegistry {
       filteredTools = this.applyRbacFilter(tools, filters.rbacFilter);
     }
 
-    this.logger.debug({
+    this.logger.debug('tool_registry.query_tools_result', {
       totalFound: tools.length,
       afterRbacFilter: filteredTools.length,
-    }, 'tool_registry.query_tools_result');
+    });
 
     return filteredTools;
   }
@@ -201,9 +201,9 @@ export class ToolRegistry implements IToolRegistry {
   async queryToolsByNamespaces(namespaces: string[]): Promise<ToolRegistryDocument[]> {
     if (!namespaces || namespaces.length === 0) {
       // Empty array = all tools (fallback for backward compatibility)
-      this.logger.debug({
+      this.logger.debug('tool_registry.query_by_namespaces_empty', {
         fallback: 'all tools',
-      }, 'tool_registry.query_by_namespaces_empty');
+      });
       return this.queryTools({});
     }
 
@@ -216,10 +216,10 @@ export class ToolRegistry implements IToolRegistry {
       }]
     });
 
-    this.logger.debug({
+    this.logger.debug('tool_registry.query_by_namespaces', {
       namespaces,
       toolCount: tools.length,
-    }, 'tool_registry.query_by_namespaces');
+    });
 
     return tools;
   }
@@ -243,9 +243,9 @@ export class ToolRegistry implements IToolRegistry {
   async queryToolsByNamespacePrefix(prefixes: string[]): Promise<ToolRegistryDocument[]> {
     if (!prefixes || prefixes.length === 0) {
       // Empty array = all tools (fallback for backward compatibility)
-      this.logger.debug({
+      this.logger.debug('tool_registry.query_by_namespace_prefix_empty', {
         fallback: 'all tools',
-      }, 'tool_registry.query_by_namespace_prefix_empty');
+      });
       return this.queryTools({});
     }
 
@@ -272,10 +272,10 @@ export class ToolRegistry implements IToolRegistry {
 
     const tools = Array.from(toolMap.values());
 
-    this.logger.debug({
+    this.logger.debug('tool_registry.query_by_namespace_prefix', {
       prefixes,
       toolCount: tools.length,
-    }, 'tool_registry.query_by_namespace_prefix');
+    });
 
     return tools;
   }
@@ -287,7 +287,7 @@ export class ToolRegistry implements IToolRegistry {
     id: string,
     updates: Partial<ToolRegistryDocument>
   ): Promise<void> {
-    this.logger.debug({ toolId: id, updates }, 'tool_registry.update_tool');
+    this.logger.debug('tool_registry.update_tool', { toolId: id, updates });
 
     const existing = await this.getTool(id);
     if (!existing) {
@@ -299,20 +299,20 @@ export class ToolRegistry implements IToolRegistry {
 
     await this.store.set(COLLECTION_NAME, id, updates, true); // merge=true
 
-    this.logger.info({ toolId: id }, 'tool_registry.tool_updated');
+    this.logger.info('tool_registry.tool_updated', { toolId: id });
   }
 
   /**
    * Delete a tool from the registry
    */
   async deleteTool(id: string, ctx?: ToolRemovalContext): Promise<void> {
-    this.logger.debug({ toolId: id }, 'tool_registry.delete_tool');
+    this.logger.debug('tool_registry.delete_tool', { toolId: id });
     // Read first only when someone listens: the event carries the origin, and a missing row emits nothing.
     const existing = this.removalObserver
       ? await this.store.get<ToolRegistryDocument>(COLLECTION_NAME, id).catch(() => null)
       : null;
     await this.store.delete(COLLECTION_NAME, id);
-    this.logger.info({ toolId: id }, 'tool_registry.tool_deleted');
+    this.logger.info('tool_registry.tool_deleted', { toolId: id });
 
     if (this.removalObserver && existing) {
       try {
@@ -327,7 +327,7 @@ export class ToolRegistry implements IToolRegistry {
         );
       } catch (err) {
         // Fail-open: the delete already succeeded.
-        this.logger.warn({ toolId: id, error: err instanceof Error ? err.message : String(err) }, 'tool_registry.removal_observer_failed');
+        this.logger.warn('tool_registry.removal_observer_failed', { toolId: id, error: err instanceof Error ? err.message : String(err) });
       }
     }
   }
@@ -346,10 +346,10 @@ export class ToolRegistry implements IToolRegistry {
    * Resolve duplicate conflict by selecting preferred source
    */
   async resolveConflict(toolId: string, preferredSource: string): Promise<void> {
-    this.logger.info({
+    this.logger.info('tool_registry.resolve_conflict', {
       toolId,
       preferredSource,
-    }, 'tool_registry.resolve_conflict');
+    });
 
     const tool = await this.getTool(toolId);
     if (!tool) {
@@ -365,10 +365,10 @@ export class ToolRegistry implements IToolRegistry {
         await this.deleteTool(duplicate.id, {
           trigger: 'dedupe', removedBy: 'tool-orchestrator', reason: `duplicate of ${toolId} (preferred source: ${preferredSource})`,
         });
-        this.logger.info({
+        this.logger.info('tool_registry.conflict_resolved_deleted', {
           deletedToolId: duplicate.id,
           deletedSource: duplicate.source,
-        }, 'tool_registry.conflict_resolved_deleted');
+        });
       }
     }
 
@@ -377,10 +377,10 @@ export class ToolRegistry implements IToolRegistry {
       await this.deleteTool(tool.id, {
         trigger: 'dedupe', removedBy: 'tool-orchestrator', reason: `duplicate resolved in favour of source ${preferredSource}`,
       });
-      this.logger.info({
+      this.logger.info('tool_registry.conflict_resolved_deleted_original', {
         deletedToolId: tool.id,
         deletedSource: tool.source,
-      }, 'tool_registry.conflict_resolved_deleted_original');
+      });
     }
   }
 
@@ -397,11 +397,11 @@ export class ToolRegistry implements IToolRegistry {
       lastErrorAt?: string;
     }
   ): Promise<void> {
-    this.logger.debug({ toolId, health }, 'tool_registry.update_health');
+    this.logger.debug('tool_registry.update_health', { toolId, health });
 
     const tool = await this.getTool(toolId);
     if (!tool) {
-      this.logger.warn({ toolId }, 'tool_registry.update_health_tool_not_found');
+      this.logger.warn('tool_registry.update_health_tool_not_found', { toolId });
       return;
     }
 
@@ -424,10 +424,10 @@ export class ToolRegistry implements IToolRegistry {
       lastHealthCheckAt: new Date(),
     });
 
-    this.logger.info({
+    this.logger.info('tool_registry.health_updated', {
       toolId,
       status: health.status,
-    }, 'tool_registry.health_updated');
+    });
   }
 
   /**
@@ -437,10 +437,10 @@ export class ToolRegistry implements IToolRegistry {
     serverName: string,
     tools: McpToolDefinition[]
   ): Promise<string[]> {
-    this.logger.info({
+    this.logger.info('tool_registry.import_from_mcp', {
       serverName,
       toolCount: tools.length,
-    }, 'tool_registry.import_from_mcp');
+    });
 
     const importedIds: string[] = [];
 
@@ -482,30 +482,30 @@ export class ToolRegistry implements IToolRegistry {
             rbac: toolDoc.rbac, // FIX: Include RBAC in update to prevent NULL persistence
             lastUpdatedAt: new Date(),
           });
-          this.logger.debug({
+          this.logger.debug('tool_registry.import_mcp_updated', {
             toolId: toolDoc.id,
-          }, 'tool_registry.import_mcp_updated');
+          });
         } else {
           // Register new tool
           await this.store.set(COLLECTION_NAME, toolDoc.id, toolDoc);
-          this.logger.debug({
+          this.logger.debug('tool_registry.import_mcp_registered', {
             toolId: toolDoc.id,
-          }, 'tool_registry.import_mcp_registered');
+          });
         }
         importedIds.push(toolDoc.id);
       } catch (err) {
-        this.logger.error({
+        this.logger.error('tool_registry.import_mcp_failed', {
           toolId: toolDoc.id,
           error: err instanceof Error ? err.message : String(err),
-        }, 'tool_registry.import_mcp_failed');
+        });
       }
     }
 
-    this.logger.info({
+    this.logger.info('tool_registry.import_from_mcp_complete', {
       serverName,
       imported: importedIds.length,
       total: tools.length,
-    }, 'tool_registry.import_from_mcp_complete');
+    });
 
     return importedIds;
   }
@@ -514,10 +514,10 @@ export class ToolRegistry implements IToolRegistry {
    * Import tools from Bit service (tool-gateway)
    */
   async importFromBit(bitName: string, tools: BitBratTool[]): Promise<string[]> {
-    this.logger.info({
+    this.logger.info('tool_registry.import_from_bit', {
       bitName,
       toolCount: tools.length,
-    }, 'tool_registry.import_from_bit');
+    });
 
     const importedIds: string[] = [];
 
@@ -618,10 +618,10 @@ export class ToolRegistry implements IToolRegistry {
             await this.deleteTool(bitTool.id, {
               trigger: 'discovery', removedBy: 'tool-orchestrator', reason: `legacy id migrated to ${sanitizedId}`,
             });
-            this.logger.debug({
+            this.logger.debug('tool_registry.import_bit_id_migrated', {
               oldId: bitTool.id,
               newId: sanitizedId,
-            }, 'tool_registry.import_bit_id_migrated');
+            });
             existing = null; // Force registration with new ID
           }
         }
@@ -638,30 +638,30 @@ export class ToolRegistry implements IToolRegistry {
             tags: toolDoc.tags,
             lastUpdatedAt: new Date(),
           });
-          this.logger.debug({
+          this.logger.debug('tool_registry.import_bit_updated', {
             toolId: sanitizedId,
-          }, 'tool_registry.import_bit_updated');
+          });
         } else {
           // Register new tool
           await this.store.set(COLLECTION_NAME, sanitizedId, toolDoc);
-          this.logger.debug({
+          this.logger.debug('tool_registry.import_bit_registered', {
             toolId: sanitizedId,
-          }, 'tool_registry.import_bit_registered');
+          });
         }
         importedIds.push(sanitizedId);
       } catch (err) {
-        this.logger.error({
+        this.logger.error('tool_registry.import_bit_failed', {
           toolId: sanitizedId,
           error: err instanceof Error ? err.message : String(err),
-        }, 'tool_registry.import_bit_failed');
+        });
       }
     }
 
-    this.logger.info({
+    this.logger.info('tool_registry.import_from_bit_complete', {
       bitName,
       imported: importedIds.length,
       total: tools.length,
-    }, 'tool_registry.import_from_bit_complete');
+    });
 
     return importedIds;
   }
@@ -705,29 +705,29 @@ export class ToolRegistry implements IToolRegistry {
 
     const compositionId = definition.metadata.name;
 
-    this.logger.info({
+    this.logger.info('tool_registry.register_composition_start', {
       compositionId,
       registeringModelId,
       userRoles,
       stepCount: definition.spec.steps.length,
-    }, 'tool_registry.register_composition_start');
+    });
 
     // Step 1: Extract all tool IDs from composition steps (including nested compositions)
     const toolIds = await this.extractToolIds(definition.spec.steps);
 
-    this.logger.debug({
+    this.logger.debug('tool_registry.register_composition_extracted_tools', {
       compositionId,
       toolCount: toolIds.length,
       toolIds,
-    }, 'tool_registry.register_composition_extracted_tools');
+    });
 
     // Step 2: Get the registering model
     const registeringModel = await this.modelRegistry.getModel(registeringModelId);
     if (!registeringModel) {
-      this.logger.warn({
+      this.logger.warn('tool_registry.register_composition_model_not_found', {
         compositionId,
         registeringModelId,
-      }, 'tool_registry.register_composition_model_not_found');
+      });
 
       throw new Error(
         `Registering model not found: ${registeringModelId}. ` +
@@ -740,11 +740,11 @@ export class ToolRegistry implements IToolRegistry {
       const tool = await this.getTool(toolId);
 
       if (!tool) {
-        this.logger.warn({
+        this.logger.warn('tool_registry.register_composition_tool_not_found', {
           compositionId,
           toolId,
           registeringModelId,
-        }, 'tool_registry.register_composition_tool_not_found');
+        });
 
         throw new Error(
           `Constituent tool not found: ${toolId}. ` +
@@ -760,13 +760,13 @@ export class ToolRegistry implements IToolRegistry {
       );
 
       if (!rbacResult.allowed) {
-        this.logger.warn({
+        this.logger.warn('tool_registry.register_composition_rbac_denied', {
           compositionId,
           toolId,
           registeringModelId,
           reason: rbacResult.reason,
           details: rbacResult.details,
-        }, 'tool_registry.register_composition_rbac_denied');
+        });
 
         throw new Error(
           `Model ${registeringModelId} lacks access to tool ${toolId}: ${rbacResult.reason}. ` +
@@ -775,11 +775,11 @@ export class ToolRegistry implements IToolRegistry {
         );
       }
 
-      this.logger.debug({
+      this.logger.debug('tool_registry.register_composition_tool_access_validated', {
         compositionId,
         toolId,
         registeringModelId,
-      }, 'tool_registry.register_composition_tool_access_validated');
+      });
     }
 
     // Step 4: Calculate inherited RBAC from constituent tools
@@ -817,13 +817,13 @@ export class ToolRegistry implements IToolRegistry {
     // Step 6: Store composition in registry
     await this.store.set(COLLECTION_NAME, compositionId, compositionTool);
 
-    this.logger.info({
+    this.logger.info('tool_registry.register_composition_success', {
       compositionId,
       registeringModelId,
       constituentToolCount: toolIds.length,
       constituentTools: toolIds,
       inheritedRbac,
-    }, 'tool_registry.register_composition_success');
+    });
   }
 
   /**
@@ -863,10 +863,10 @@ export class ToolRegistry implements IToolRegistry {
     // Filter out nulls (TypeScript type refinement)
     const validTools = tools.filter(t => t !== null) as ToolRegistryDocument[];
 
-    this.logger.debug({
+    this.logger.debug('tool_registry.calculate_inherited_rbac_start', {
       toolCount: validTools.length,
       toolIds,
-    }, 'tool_registry.calculate_inherited_rbac_start');
+    });
 
     // RULE 1: Union of user required roles (composition needs ALL)
     const userRequiredRoles = [
@@ -917,10 +917,10 @@ export class ToolRegistry implements IToolRegistry {
       minTrustThresholds,
     };
 
-    this.logger.info({
+    this.logger.info('tool_registry.calculate_inherited_rbac_complete', {
       toolCount: validTools.length,
       inherited,
-    }, 'tool_registry.calculate_inherited_rbac_complete');
+    });
 
     return inherited;
   }
@@ -1018,11 +1018,11 @@ export class ToolRegistry implements IToolRegistry {
       }
     }
 
-    this.logger.debug({
+    this.logger.debug('tool_registry.merge_min_trust_thresholds', {
       toolCount: tools.length,
       thresholdsCount: allThresholds.length,
       merged,
-    }, 'tool_registry.merge_min_trust_thresholds');
+    });
 
     return merged;
   }
@@ -1071,11 +1071,11 @@ export class ToolRegistry implements IToolRegistry {
           const constituentToolIds = referencedTool.sourceMetadata?.composition?.toolIds;
 
           if (constituentToolIds && constituentToolIds.length > 0) {
-            this.logger.debug({
+            this.logger.debug('tool_registry.extract_tool_ids_nested_composition', {
               compositionId: toolId,
               constituentToolCount: constituentToolIds.length,
               constituentToolIds,
-            }, 'tool_registry.extract_tool_ids_nested_composition');
+            });
 
             // Recursively expand each constituent tool (in case any are also compositions)
             for (const constituentToolId of constituentToolIds) {
@@ -1091,9 +1091,9 @@ export class ToolRegistry implements IToolRegistry {
             }
           } else {
             // Composition has no constituent tools (malformed) - log warning but don't fail
-            this.logger.warn({
+            this.logger.warn('tool_registry.extract_tool_ids_empty_composition', {
               compositionId: toolId,
-            }, 'tool_registry.extract_tool_ids_empty_composition');
+            });
           }
         } else {
           // Primitive tool - add directly
@@ -1103,11 +1103,11 @@ export class ToolRegistry implements IToolRegistry {
       // IfValueStep does not invoke tools, so we skip it
     }
 
-    this.logger.debug({
+    this.logger.debug('tool_registry.extract_tool_ids_result', {
       stepCount: steps.length,
       uniqueToolCount: toolIds.size,
       toolIds: Array.from(toolIds),
-    }, 'tool_registry.extract_tool_ids_result');
+    });
 
     return Array.from(toolIds);
   }
@@ -1227,16 +1227,16 @@ export class ToolRegistry implements IToolRegistry {
         lastUpdatedAt: new Date(),
       });
 
-      this.logger.debug({
+      this.logger.debug('tool_registry.namespace_metadata_updated', {
         namespace: namespacePath,
         toolCount,
         parent,
-      }, 'tool_registry.namespace_metadata_updated');
+      });
     } catch (err) {
-      this.logger.error({
+      this.logger.error('tool_registry.namespace_metadata_update_error', {
         namespace: namespacePath,
         error: err instanceof Error ? err.message : String(err),
-      }, 'tool_registry.namespace_metadata_update_error');
+      });
       throw err;
     }
   }
@@ -1283,11 +1283,11 @@ export class ToolRegistry implements IToolRegistry {
 
     // Defensive validation: Handle missing canonicalName
     if (!name || name.trim() === '') {
-      this.logger.warn({
+      this.logger.warn('tool_registry.namespace_assignment_invalid_name', {
         toolId: tool.id,
         source: tool.source,
         fallback: 'uncategorized',
-      }, 'tool_registry.namespace_assignment_invalid_name');
+      });
       return ['uncategorized'];
     }
 
@@ -1408,24 +1408,24 @@ export class ToolRegistry implements IToolRegistry {
     // Fallback: Uncategorized
     // ========================================
     if (namespaces.length === 0) {
-      this.logger.warn({
+      this.logger.warn('tool_registry.namespace_assignment_no_match', {
         toolId: tool.id,
         canonicalName: name,
         source: tool.source,
         fallback: 'uncategorized',
-      }, 'tool_registry.namespace_assignment_no_match');
+      });
       namespaces.push('uncategorized');
     }
 
     // Remove duplicates and return
     const uniqueNamespaces = Array.from(new Set(namespaces));
 
-    this.logger.debug({
+    this.logger.debug('tool_registry.namespaces_assigned', {
       toolId: tool.id,
       canonicalName: name,
       source: tool.source,
       namespaces: uniqueNamespaces,
-    }, 'tool_registry.namespaces_assigned');
+    });
 
     return uniqueNamespaces;
   }

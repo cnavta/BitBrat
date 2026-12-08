@@ -4,7 +4,7 @@
  * Sprint 59: Observability - ToolObserver + Loki Integration
  */
 
-import { Logger } from 'pino';
+import type { ModuleLogger as Logger } from '../types/logger';
 import { ToolObserver } from './tool-observer';
 import { IToolRegistry } from '../registry/interfaces';
 import { HealthStatus } from '../types';
@@ -52,26 +52,26 @@ export class HealthUpdater {
     }
 
     this.isRunning = true;
-    this.logger.info({
+    this.logger.info('health_updater.started', {
       intervalMs: this.config.updateIntervalMs,
       staleThresholdMs: this.config.staleThresholdMs,
-    }, 'health_updater.started');
+    });
 
     // Run immediately on start
     this.updateHealthStatus().catch((err) => {
       const errorMessage = err instanceof Error ? err.message : String(err);
-      this.logger.error({
+      this.logger.error('health_updater.initial_update_failed', {
         error: errorMessage,
-      }, 'health_updater.initial_update_failed');
+      });
     });
 
     // Then schedule periodic updates
     this.updateTimer = setInterval(() => {
       this.updateHealthStatus().catch((err) => {
         const errorMessage = err instanceof Error ? err.message : String(err);
-        this.logger.error({
+        this.logger.error('health_updater.periodic_update_failed', {
           error: errorMessage,
-        }, 'health_updater.periodic_update_failed');
+        });
       });
     }, this.config.updateIntervalMs);
   }
@@ -103,9 +103,9 @@ export class HealthUpdater {
       // Get all registered tools
       const allTools = await this.registry.queryTools({});
 
-      this.logger.debug({
+      this.logger.debug('health_updater.querying_tools', {
         toolCount: allTools.length,
-      }, 'health_updater.querying_tools');
+      });
 
       const now = Date.now();
       const timeRange = {
@@ -132,31 +132,31 @@ export class HealthUpdater {
           });
           updatedCount++;
 
-          this.logger.debug({
+          this.logger.debug('health_updater.tool_updated', {
             toolId: tool.id,
             status: healthStatus.status,
             totalInvocations: metrics.totalInvocations,
             errorRate: metrics.errorRate,
-          }, 'health_updater.tool_updated');
+          });
         } catch (err) {
           errorCount++;
-          this.logger.warn({
+          this.logger.warn('health_updater.tool_update_failed', {
             toolId: tool.id,
             error: err instanceof Error ? err.message : String(err),
-          }, 'health_updater.tool_update_failed');
+          });
         }
       }
 
-      this.logger.info({
+      this.logger.info('health_updater.update_complete', {
         totalTools: allTools.length,
         updated: updatedCount,
         errors: errorCount,
-      }, 'health_updater.update_complete');
+      });
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : String(err);
-      this.logger.error({
+      this.logger.error('health_updater.update_failed', {
         error: errorMessage,
-      }, 'health_updater.update_failed');
+      });
       throw err;
     }
   }

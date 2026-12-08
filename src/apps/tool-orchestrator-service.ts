@@ -199,7 +199,7 @@ export class ToolOrchestratorServer extends Bit {
       this.getLogger().info('tool_orchestrator.mcp_server_store_initialized');
 
       // Initialize ToolRegistry module
-      this.toolRegistry = new ToolRegistry(store, this.getLogger() as any);
+      this.toolRegistry = new ToolRegistry(store, this.getLogger());
 
       // Sprint 71 (BL-009): tool lifecycle events. Constructed unconditionally; the flag is checked on
       // every publish, so `bit.flags.set` can turn events on or off at runtime.
@@ -208,7 +208,7 @@ export class ToolOrchestratorServer extends Bit {
       this.getLogger().info('tool_orchestrator.tool_registry_initialized');
 
       // Initialize ModelRegistry module
-      this.modelRegistry = new ModelRegistry(store, this.getLogger() as any);
+      this.modelRegistry = new ModelRegistry(store, this.getLogger());
       this.getLogger().info('tool_orchestrator.model_registry_initialized');
 
       // Sprint 65 Task 1.2: Initialize MCP Client Manager
@@ -338,7 +338,7 @@ export class ToolOrchestratorServer extends Bit {
           healthyErrorThreshold,
           degradedErrorThreshold,
         },
-        this.getLogger() as any
+        this.getLogger()
       );
       this.getLogger().info('tool_orchestrator.tool_observer_initialized', {
         lokiUrl,
@@ -366,7 +366,7 @@ export class ToolOrchestratorServer extends Bit {
           healthyErrorThreshold,
           degradedErrorThreshold,
         },
-        this.getLogger() as any
+        this.getLogger()
       );
 
       // Start background health updates
