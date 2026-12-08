@@ -28,6 +28,13 @@ export interface McpSetupFlags {
 const DEFAULT_SERVER_NAME = 'bitbrat-dev';
 
 /**
+ * Launcher the MCP client starts, relative to the repository root.
+ * It is plain JavaScript, so it also works in a worktree that has no build yet
+ * and, unlike `npm run`, prints no banner on stdout.
+ */
+const DEV_MCP_LAUNCHER = 'tools/brat/bin/dev-mcp.js';
+
+/**
  * Get the appropriate config file path based on scope
  */
 function getConfigPath(scope: 'local' | 'user' | 'project', projectRoot: string): string {
@@ -73,8 +80,8 @@ function writeConfig(configPath: string, config: any): void {
 function buildServerConfig(flags: McpSetupFlags, projectRoot: string): any {
   const config: any = {
     type: 'stdio',
-    command: 'npm',
-    args: ['run', 'brat', '--', 'dev-mcp', 'start'],
+    command: 'node',
+    args: [DEV_MCP_LAUNCHER],
     env: {
       MCP_DEV_TOKEN: '${MCP_DEV_TOKEN:-test-token-123}',
     },
@@ -161,7 +168,7 @@ export async function cmdMcpSetup(flags: McpSetupFlags): Promise<void> {
         '3. The server will be automatically available in Claude Code sessions',
         '',
         'Command to test:',
-        `   npm run brat -- dev-mcp start${flags.target ? ` --target ${flags.target}` : ''}`,
+        `   node ${serverConfig.args.join(' ')}`,
       ],
     };
 

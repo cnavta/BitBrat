@@ -6,6 +6,7 @@
 
 import { DevMcpServer } from '../dev-mcp/server.js';
 import { createLogger } from '../orchestration/logger';
+import { reserveStdoutForProtocol } from '../dev-mcp/stdio-guard';
 
 export interface DevMcpFlags {
   /** Execution context name */
@@ -25,6 +26,9 @@ export async function cmdDevMcp(
   action: string,
   flags: DevMcpFlags
 ): Promise<void> {
+  // Stdout carries the MCP protocol: logs and console output go to stderr.
+  reserveStdoutForProtocol();
+
   const logger = createLogger({
     base: { component: 'dev-mcp-cli' },
     level: flags.logLevel || 'info'

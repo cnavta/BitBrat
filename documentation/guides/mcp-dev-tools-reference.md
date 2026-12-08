@@ -23,8 +23,10 @@ export MCP_DEV_TOKEN="your-token-here"
 ### Start Server
 
 ```bash
-npm run brat -- dev-mcp start [--target <target>]
+node tools/brat/bin/dev-mcp.js [--context <context>]
 ```
+
+The launcher runs `brat dev-mcp start` with the same arguments. MCP clients must use it instead of `npm run brat -- dev-mcp start`: see [Connecting an MCP Client](./dev-mcp-messaging.md#connecting-an-mcp-client).
 
 ### Claude Code Configuration
 
@@ -34,8 +36,8 @@ Add to `.claude/mcp.json`:
 {
   "mcpServers": {
     "bitbrat-dev": {
-      "command": "npm",
-      "args": ["run", "brat", "--", "dev-mcp", "start"],
+      "command": "node",
+      "args": ["tools/brat/bin/dev-mcp.js"],
       "env": {
         "MCP_DEV_TOKEN": "your-token-here"
       }

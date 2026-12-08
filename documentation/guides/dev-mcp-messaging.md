@@ -20,6 +20,40 @@ Dev MCP Messaging Tools provide MCP-based interfaces for sending chat messages a
 - Response correlation and timeout handling
 - Audit logging for security and debugging
 
+## Connecting an MCP Client
+
+The dev MCP server speaks MCP over stdio. Start it with the launcher `tools/brat/bin/dev-mcp.js`, not with `npm run`.
+
+```json
+{
+  "mcpServers": {
+    "bitbrat-dev": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["tools/brat/bin/dev-mcp.js", "--context", "staging"],
+      "env": {
+        "MCP_DEV_TOKEN": "${MCP_DEV_TOKEN}",
+        "DEV_MCP_AUTH_TOKEN": "${DEV_MCP_AUTH_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+`brat mcp setup` writes this entry. `.mcp.json` is git-ignored: each developer keeps their own.
+
+| Property | Behaviour |
+|----------|-----------|
+| Arguments | Everything after the launcher path goes to `brat dev-mcp start` (`--context`, `--log-level`, `--audit-log`) |
+| Path | Relative to the directory the client starts the server in. Claude Code starts it in the session's project directory, which for a sprint is the worktree |
+| Build used | This checkout's `dist/` when it exists |
+| Fresh worktree (no `dist/`) | The main checkout's build. One stderr line names it: `[bitbrat-dev-mcp] No build in <worktree>; using the build in <main checkout>. …` The tools then run the main checkout's code. Run `npm run build` in the worktree and reconnect to use the worktree's code |
+| No build anywhere | Exit status 1 and one stderr line: `[bitbrat-dev-mcp] No brat build found … Run "npm install && npm run build" in <dir>, then reconnect.` |
+| stdout | MCP protocol messages only. Logs go to stderr, where the client records them. The launcher also moves any other stdout line of the server to stderr |
+| `node` | Must be on the client's `PATH`. For a client started from an IDE, use the absolute path of `node` as `command` |
+
+`npm run brat -- dev-mcp start` still works in a terminal, but is not suitable for a client: npm prints a banner on stdout, and in a worktree without `dist/` the script exits before the MCP handshake.
+
 ## Quick Start
 
 ### 1. Deploy api-gateway
@@ -369,6 +403,25 @@ Permission denied: event.inject.v2 is not available for anonymous connections
 Authenticate with a Bearer token. The only exception is the local-only `API_GATEWAY_DEV_AUTO_GRANT`.
 
 ## Troubleshooting
+
+### MCP Client Reports `Connection closed`
+
+The server process ended before it answered the MCP `initialize` request. The client's log of the server's stderr gives the reason (Claude Code: `~/Library/Caches/claude-cli-nodejs/<project>/mcp-logs-bitbrat-dev/` on macOS).
+
+| stderr | Cause | Fix |
+|--------|-------|-----|
+| `Cannot find module '…/dist/tools/brat/src/oclif-entry.js'` | The entry in `.mcp.json` runs `npm run brat` in a worktree that has no build | Change the entry to the launcher: see [Connecting an MCP Client](#connecting-an-mcp-client) |
+| `[bitbrat-dev-mcp] No brat build found …` | Neither the worktree nor the main checkout has a build | Run `npm install && npm run build` in the directory the line names, then reconnect |
+| `Error: No authentication token found` | `MCP_DEV_TOKEN` (or `MCP_AUTH_TOKEN`) is not set for the server process | Set it in the entry's `env` |
+| `Could not find repository root (architecture.yaml not found)` | The client started the server outside a BitBrat checkout | Start the client in the repository or a worktree of it |
+| `node: command not found`, or no stderr at all | `node` is not on the client's `PATH` | Use the absolute path of `node` as `command` |
+
+Check the launcher by hand. It must print one JSON line that contains `"serverInfo"`, and nothing else, on stdout:
+
+```bash
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"check","version":"0"}}}' \
+  | MCP_DEV_TOKEN=check node tools/brat/bin/dev-mcp.js --context local 2>/dev/null
+```
 
 ### Connection Errors
 

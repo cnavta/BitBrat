@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-74-825vr9-backlog
-  updated_at: 2026-12-08T22:55:50Z
+  updated_at: 2026-12-08T23:19:34Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-74-825vr9/execution-plan.md  # approved rev. 2 (REQ-003)
@@ -196,7 +196,7 @@ items:
   - id: BL-005
     title: "Make the bitbrat-dev MCP server connect reliably: stderr-only logs and a launcher that works in a fresh worktree (D6)"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: partnership
     source: ["S71 F9", "S71 OBS-008", "S73 REQ-007 (chat script used instead)", "REQ-002 probe (failed again this session)"]
@@ -212,8 +212,15 @@ items:
       - "Automated tests cover: launcher with a local build, with the fallback, with neither; and the stdout probe."
       - "documentation/guides/dev-mcp-messaging.md shows the launcher-based .mcp.json entry and the troubleshooting steps for Connection closed."
       - "The human's git-ignored .mcp.json is changed only by the human or after explicit approval; the decision is recorded."
-    evidence: []
-    updated_at: 2026-12-08T22:33:35Z
+    evidence:
+      - "Reproduction: configured command in a directory without dist/ exits 1 with 'Error: Cannot find module .../dist/tools/brat/src/oclif-entry.js'; Claude Code's own log of 2026-12-08T21:40:53Z shows the same error with cwd = this worktree"
+      - "Probe over real stdio (initialize, tools/list, one tools/call, SIGTERM): non-protocol stdout lines 16 before (5 startup, 5 session, 6 shutdown; 20 through npm) and 0 after, directly and through the launcher; 0 through the launcher on the main checkout's older build with this worktree's dist/ moved aside"
+      - "tools/brat/bin/dev-mcp.js; tools/brat/src/dev-mcp/stdio-guard.ts; tools/brat/src/orchestration/logger.ts; oclif-commands/dev-mcp/start.ts; cli/dev-mcp.ts; cli/mcp-setup.ts; dev-mcp/tools/messaging.ts"
+      - "tools/brat/bin/dev-mcp.test.ts 13/13 (real git repository and worktree; 4 mutations each fail it); dev-mcp/__tests__/stdout-protocol.test.ts 2/2 (fails without the guard); dev-mcp/__tests__/stdio-guard.test.ts 4/4; cli/__tests__/dev-mcp-stdout.test.ts 2/2 (fails without the handler guard); cli/__tests__/mcp-setup.test.ts 8/8"
+      - "jest tools/brat three times in a row: 135 suites passed, 0 failed"
+      - "documentation/guides/dev-mcp-messaging.md (Connecting an MCP Client; MCP Client Reports Connection closed), mcp-setup.md, mcp-dev-tools-reference.md, SETUP-MCP.md, tools/brat/README-MCP-SETUP.md"
+      - "D6: .mcp.json not changed by the agent (git-ignored, human-owned); entry to apply is in request-log BL-005"
+    updated_at: 2026-12-08T23:19:34Z
     history:
       - at: 2026-12-08T21:52:00Z
         from: null
@@ -224,6 +231,16 @@ items:
         from: todo
         to: todo
         reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+      - at: 2026-12-08T22:55:50Z
+        from: todo
+        to: in-progress
+        reason: "Started: dev MCP stderr logging and launcher (D6)."
+        turn_id: REQ-003
+      - at: 2026-12-08T23:19:34Z
+        from: in-progress
+        to: done
+        reason: "Acceptance criteria met with a probe over real stdio and automated tests. Not yet exercised by the real Claude Code client: that needs the human's .mcp.json entry changed to the launcher (D6) and a new session."
         turn_id: REQ-003
 
   - id: BL-006

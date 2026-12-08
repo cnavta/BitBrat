@@ -125,3 +125,22 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Tests: 28 new cases in three files; 12 of the 13 strategy cases fail on the base strategy. `jest tools/brat`: 131 suites passed. `tsc --noEmit` and ESLint clean on the touched files. No agent-dev residue after the run.
 - Docs: `documentation/tools/brat.md`.
 - Commit 4. BL-004 done; the real remote run is BL-018 S3.
+
+**BL-005 (REQ-003)**, 2026-12-08T22:55Z–23:19Z, dev MCP server: stderr-only logs and a launcher (D6):
+- Cause, now confirmed instead of inferred: Claude Code's own log (`~/Library/Caches/claude-cli-nodejs/<project>/mcp-logs-bitbrat-dev/`, 2026-12-08T21:40:53Z) shows the server started with cwd = this worktree and ended with `Error: Cannot find module '…/sprint-74-825vr9/dist/tools/brat/src/oclif-entry.js'`. The `cwd` key of the entry in `.mcp.json` (main checkout) was not applied. Reproduced: the configured command in a directory with `package.json` and no `dist/` exits 1 with the same error.
+- Stdout baseline, measured with a probe over real stdio (initialize, tools/list, one tools/call, SIGTERM): 16 non-protocol lines with `node` (5 startup, 5 session, 6 shutdown) and 20 with `npm run` (4 more banner lines). The plan's figure (7 at startup, 4 at shutdown) came from a shorter probe without a tool call.
+- Fix:
+  1. `orchestration/logger.ts`: `setDefaultLogDestination()` and a `destination` option. Default stays stdout, so other brat commands do not change.
+  2. `dev-mcp/stdio-guard.ts`: `reserveStdoutForProtocol()` sets the default to stderr and sends `console.log/info/debug` to stderr. Called in `DevMcpStart.init()` before the command logger exists, and in `cmdDevMcp()` for the legacy CLI.
+  3. `dev-mcp/tools/messaging.ts`: four `console.log` logger shims now use `console.error`.
+  4. `tools/brat/bin/dev-mcp.js`: plain JavaScript, Node.js built-ins only. Uses this checkout's build, else the main checkout's build found through `git rev-parse --git-common-dir` (one stderr line), else exits 1 with one stderr line. Starts the entry with `process.execPath`, forwards SIGINT/SIGTERM/SIGHUP, exits with the server's code, and moves any stdout line that is not JSON-RPC to stderr.
+  5. `cli/mcp-setup.ts`: `brat mcp setup` now writes `node tools/brat/bin/dev-mcp.js …` instead of `npm run brat -- dev-mcp start …`.
+- Scope notes: item 5 and the stdout filter in item 4 are not named in the acceptance criteria. Item 5: the generator would otherwise keep writing the entry that fails. Filter: the fallback build is by definition older than this fix; with this worktree's `dist/` moved aside, the launcher ran the main checkout's build of Nov 30 (17 tools, logs on stdout) and the probe saw 0 non-protocol lines.
+- Test fixture defect found and fixed: one full-suite run failed "forwards SIGTERM" once. Probable cause (not reproduced a second time, 8 runs under CPU load): the stand-in server announced its start before it installed its SIGTERM handler. The handler is now installed first. Three full `jest tools/brat` runs afterwards: 135 suites passed each.
+- Launcher exit: it sets `process.exitCode` instead of calling `process.exit()`, so the last stderr/stdout lines reach a piped reader.
+- Observed, not changed: a `tools/call` for an unknown tool with `--context staging` logs "Establishing new connection" and "PostgreSQL store initialized" before "Unknown tool" (about 50 ms, so no network round trip was seen). The context connection is set up before the tool name is checked.
+- Observed, not changed: 15 relative links in the edited documents were already broken at HEAD (for example `../reference/brat-cli.md`, and all six in `documentation/SETUP-MCP.md`). The three links added here resolve.
+- D6 record: `.mcp.json` is git-ignored and was not changed. Entry for the human to apply (keep the existing `env` block as it is):
+  `"command": "node", "args": ["tools/brat/bin/dev-mcp.js", "--context", "staging"]`. If `node` is not on the client's PATH, use the absolute path that the entry uses for npm today, with `node` in place of `npm`. The `cwd` key can be removed. The launcher exists only on branches that contain this commit; in the main checkout the old entry keeps working until this sprint is merged.
+- Not verified: a connection from the real Claude Code client through the launcher (needs the entry changed and a new session).
+- Commit 5. BL-005 done.
