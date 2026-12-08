@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-73-e6sq95-backlog
-  updated_at: 2026-12-08T00:01:23Z
+  updated_at: 2026-12-08T00:06:15Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
 
@@ -366,7 +366,7 @@ items:
   - id: BL-009
     title: "Create validate_deliverable.sh and run full validation"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     dependencies: [BL-002, BL-003, BL-004, BL-005, BL-006, BL-007, BL-008, BL-012]
@@ -375,8 +375,10 @@ items:
       - "planning/sprint-73-e6sq95/validate_deliverable.sh runs npm run build, ESLint on touched files, the targeted tests and the full Jest suite, and exits non-zero on failure."
       - "The script passes, apart from failures recorded as pre-existing in BL-001."
       - "After the full suite, git status shows no agent-dev residue in the commit."
-    evidence: []
-    updated_at: 2026-12-07T23:50:21Z
+    evidence:
+      - "planning/sprint-73-e6sq95/validate_deliverable.sh (38 passed, 0 failed)"
+      - "planning/sprint-73-e6sq95/evidence/bl-009-validation.txt (full jest: 518 suites passed, 5770 tests, 0 failed; no pre-existing failures)"
+    updated_at: 2026-12-08T00:06:15Z
     history:
       - at: 2026-12-07T19:58:00Z
         from: null
@@ -393,6 +395,16 @@ items:
         to: todo
         reason: "Dependencies revised: BL-012 added (validation must cover the orchestrator fix)."
         turn_id: REQ-005
+      - at: 2026-12-08T00:01:26Z
+        from: todo
+        to: in-progress
+        reason: "Started: validate_deliverable.sh and full validation (dependencies BL-002..BL-008, BL-012 done)."
+        turn_id: REQ-004
+      - at: 2026-12-08T00:06:15Z
+        from: in-progress
+        to: done
+        reason: "validate_deliverable.sh passes; full suite green twice after fixing a timing flake in a Sprint 73 test; no residue."
+        turn_id: REQ-004
 
   - id: BL-010
     title: "Validate multi-namespace connections end to end on staging"

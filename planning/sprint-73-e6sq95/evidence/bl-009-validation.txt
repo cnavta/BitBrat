@@ -1,0 +1,11 @@
+# BL-009 final validation (2026-12-08T00:06:15Z)
+validate_deliverable.sh (full): Passed 38, Failed 0, Warnings 1 (uncommitted backlog edit), exit 0
+full npx jest --ci after flake fix, run 1:
+Test Suites: 38 skipped, 518 passed, 518 of 556 total
+Tests:       316 skipped, 42 todo, 5770 passed, 6128 total
+run 2:
+Test Suites: 38 skipped, 518 passed, 518 of 556 total
+Tests:       316 skipped, 42 todo, 5770 passed, 6128 total
+baseline (BL-001): 512 suites passed / 5681 tests; delta +6 suites / +89 tests (Sprint 73 tests)
+flake found and fixed: mcp-client-profile-retry.test.ts asserted beta status 'error'; a scheduled 100 ms retry can already be 'connecting' under load (1 failure in a rerun); now accepts either; 5/5 isolated + 2 full runs green
+residue: none (.brat/ephemeral-contexts.yaml clean, no env/agent-dev-*)

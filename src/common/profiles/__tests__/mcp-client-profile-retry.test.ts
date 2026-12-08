@@ -58,7 +58,8 @@ describe('McpClientProfile namespace retry (real manager)', () => {
     expect(Object.values(registry.getTools()).map((t) => t.id).sort()).toEqual(['mcp:add', 'mcp:echo', 'mcp:fail']);
     await expect(registry.getTool('mcp:echo')!.execute!({ text: 'ok' }, {} as any)).resolves.toBe('ok');
     expect(mcp.manager.getStats().getServerStats('tool-orchestrator:alpha')?.status).toBe('connected');
-    expect(mcp.manager.getStats().getServerStats('tool-orchestrator:beta')?.status).toBe('error');
+    // 'error' after a failed attempt, or 'connecting' if a scheduled retry is already running (timing).
+    expect(['error', 'connecting']).toContain(mcp.manager.getStats().getServerStats('tool-orchestrator:beta')?.status);
     expect(logger.warn).toHaveBeenCalledWith('mcp.client_manager.reconnect_scheduled', expect.objectContaining({ name: 'tool-orchestrator:beta' }));
 
     const betaCalls = () => connectSpy.mock.calls.filter(([cfg]) => cfg.name === 'tool-orchestrator:beta').length;
