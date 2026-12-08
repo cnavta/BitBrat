@@ -7,7 +7,8 @@ meta:
 sprint:
   id: sprint-73-e6sq95
   goal: "Enable llm-bot to connect to multiple namespaced tool-orchestrator MCP endpoints (/mcp/<namespace>), configured as a comma-delimited list of namespaces via an environment variable, instead of only the root /mcp URL."
-  status: ready-for-handoff
+  status: complete
+  completion_mode: normal
   wip_limit: 1
 
 items:

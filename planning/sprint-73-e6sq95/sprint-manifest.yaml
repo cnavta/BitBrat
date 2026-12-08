@@ -5,7 +5,9 @@ goal: Enable llm-bot to connect to multiple namespaced tool-orchestrator MCP
   namespaces via an environment variable, instead of only the root /mcp URL.
 owner: christophernavta
 createdAt: 2026-12-07T19:48:45.477Z
-status: ready-for-handoff
+status: complete
 links:
   branch: feature/sprint-73-e6sq95-sprint-73-llm-bot-multi-namesp
 notes: Sprint initialized via MCP start-sprint tool
+completedAt: 2026-12-08T21:31:06.478Z
+completionMode: normal

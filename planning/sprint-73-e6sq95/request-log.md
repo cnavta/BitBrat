@@ -149,3 +149,16 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Final `validate_deliverable.sh`: 38 passed, 0 failed, 1 warning (uncommitted BL-011 start entry).
 - Sprint status `ready-for-handoff` (manifest and backlog). Only the human can mark the sprint complete.
 - Commit 12: closeout artifacts. Then one push of the branch to `origin` (new remote branch); no PR (the human opens PRs).
+
+---
+
+## REQ-008 – Completion recorded (from Sprint 74)
+**Timestamp**: 2026-12-08T22:36:14Z
+**Human**: "D2 - Sprint complete" (Sprint 74 `request-log.md` REQ-003, answering whether Sprint 73 is complete).
+
+**Record**: `completionMode: normal`. The branch was pushed at `3c0d6aa4` and merged to `main` as Release 0.55.0 (`5b6ed3e2`) before these records were corrected, so the correction is committed on the Sprint 74 branch (Sprint 74 BL-002).
+- `sprint-manifest.yaml`: `status: complete`, `completedAt: 2026-12-08T21:31:06.478Z`. That is the first `complete-sprint` run, found as an uncommitted change in the main checkout's copy of the manifest; it predates the start of Sprint 74 (21:37:08Z). A second run from Sprint 74 (22:36:14Z) stamped the Sprint 73 worktree's uncommitted copy; the earlier time is the one recorded here.
+- `publication.yaml`: `pushStatus: succeeded`, `headCommit: 3c0d6aa4…` (verified with `git ls-remote`); the push time was not recorded at the time and is not reconstructed.
+- `backlog.yaml`: `sprint.status: complete`.
+- No PR URL is recorded; the human creates PRs.
+
