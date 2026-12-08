@@ -732,6 +732,62 @@ TOOL_ORCHESTRATOR_NAMESPACES=platform,domain/creative
 
 ---
 
+#### LLM_TOOL_COUNT_WARN
+
+**Description**: (llm-bot, Sprint 74) llm-bot logs a warning when it offers more tools than this to the model in one request. Warning only: every tool is still offered, in the same order.
+
+**Format**: Whole number, 1 or more; `0` switches the warning off
+
+**Default**: `100`
+
+**Required**: ❌ No. It is not listed under any `architecture.yaml` `env:` list.
+
+**Behavior**:
+- Log event `llm_bot.tool_count_above_threshold` (warn) with `toolCount`, `threshold` and `correlationId`.
+- The count is taken after role, scope and behavioral filtering: it is what the model receives, not the registry size.
+- Logged once for each distinct tool list, so again when a tool is added or removed. Users with different roles have different lists; each list is reported once.
+- Nothing is logged at the threshold or below it.
+- An invalid value (not a whole number, negative) means the default and one `config.numeric_setting.invalid` warning at startup.
+
+**Example**:
+```bash
+# Warn above 60 tools
+LLM_TOOL_COUNT_WARN=60
+```
+
+**What to do about the warning**: give llm-bot fewer namespaces ([`TOOL_ORCHESTRATOR_NAMESPACES`](#tool_orchestrator_namespaces)), or raise the threshold when the model handles the list well.
+
+---
+
+### Tool Orchestrator
+
+#### MCP_NAMESPACE_TOOL_COUNT_WARN
+
+**Description**: (tool-orchestrator, Sprint 74) tool-orchestrator logs a warning when one `/mcp/<namespace>` endpoint serves more tools than this. Warning only: the endpoint serves every tool, in the same order. Namespace endpoints have no cap; root `/mcp` is capped by `MCP_MAX_TOOLS_LIST` (default 200) and is not covered by this setting.
+
+**Format**: Whole number, 1 or more; `0` switches the warning off
+
+**Default**: `100`
+
+**Required**: ❌ No. It is not listed under any `architecture.yaml` `env:` list.
+
+**Behavior**:
+- Log event `mcp_server.namespace_tool_count_above_threshold` (warn) with `namespaces`, `toolCount`, `threshold` and `repeatsAfterMs`.
+- At most one warning per namespace every 10 minutes (fixed). The endpoint builds its tool list on every request, so a busy endpoint would otherwise warn on every request.
+- The count includes sub-namespaces, as the endpoint does (`/mcp/platform` includes `platform/admin`).
+- Nothing is logged at the threshold or below it.
+- An invalid value means the default and one `config.numeric_setting.invalid` warning at startup.
+
+**Example**:
+```bash
+# Warn above 150 tools per namespace endpoint
+MCP_NAMESPACE_TOOL_COUNT_WARN=150
+```
+
+**Details**: [MCP endpoints: root and namespaces](../guides/tool-orchestrator.md#mcp-endpoints-root-and-namespaces-sprint-73)
+
+---
+
 ### Ingress-Egress Service
 
 #### DISCORD_ENABLED

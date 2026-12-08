@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-74-825vr9-backlog
-  updated_at: 2026-12-08T23:54:45Z
+  updated_at: 2026-12-08T23:59:59Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-74-825vr9/execution-plan.md  # approved rev. 2 (REQ-003)
@@ -520,7 +520,7 @@ items:
   - id: BL-012
     title: "Warn when tool counts exceed a threshold in llm-bot and on namespace endpoints (D8)"
     priority: P2
-    status: todo
+    status: done
     approval: approved
     owner: partnership
     source: ["S73 F2", "S71 F2", "S73 execution-plan §12 risk row"]
@@ -534,8 +534,15 @@ items:
       - "No tool is dropped or reordered; tool lists before and after are identical in tests."
       - "Invalid threshold values fall back to the default with one warn at startup."
       - "Both variables are documented in documentation/reference/environment-variables.md."
-    evidence: []
-    updated_at: 2026-12-08T22:33:35Z
+    evidence:
+      - "Thresholds as confirmed in D8: LLM_TOOL_COUNT_WARN and MCP_NAMESPACE_TOOL_COUNT_WARN, default 100, 0 switches the warning off; optional settings, not in architecture.yaml (test asserts it)"
+      - "src/common/tool-count-warning.ts (new): ToolListWarner (once per distinct list, bounded memory), IntervalWarner (once per namespace per 10 minutes, bounded)"
+      - "llm-bot: llm_bot.tool_count_above_threshold (warn) with toolCount and threshold, counted after role/scope/behavioral filtering; warner created at startup in llm-bot-service.ts and passed to processEvent"
+      - "tool-orchestrator: mcp_server.namespace_tool_count_above_threshold (warn) in getMcpServerForNamespaces for namespace endpoints only; setting read once in setupNamespaceMcpRoutes"
+      - "Tests: tool-count-warning.test.ts 27, processor.tool-count-warning.spec.ts 6 (generateText receives all 101 tools in registry order), mcp-namespace-tool-count-warning.test.ts 7 (real SDK client; 101 names identical and in order with the warning and with it off), llm-bot-tool-count-setting.test.ts 4 (invalid value: default and one warn at startup). With both warnings disabled in the code 10 of these fail"
+      - "Docs: environment-variables.md (both variables), llm-bot.md, tool-orchestrator guide"
+      - "tsc and eslint clean; llm-bot, tool-orchestrator, apps and profile suites: 92 passed, 13 skipped (896 tests)"
+    updated_at: 2026-12-08T23:59:59Z
     history:
       - at: 2026-12-08T21:52:00Z
         from: null
@@ -546,6 +553,16 @@ items:
         from: todo
         to: todo
         reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+      - at: 2026-12-08T23:54:55Z
+        from: todo
+        to: in-progress
+        reason: "Started. Thresholds confirmed by the human in D8 (100 and 100, warn only)."
+        turn_id: REQ-003
+      - at: 2026-12-08T23:59:59Z
+        from: in-progress
+        to: done
+        reason: "Both warnings implemented, warn only; tests show identical tool lists with and without the warning."
         turn_id: REQ-003
 
   - id: BL-013

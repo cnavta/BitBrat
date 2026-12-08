@@ -505,6 +505,7 @@ tool-orchestrator serves registry tools to MCP clients (Streamable HTTP, statele
 - `GET` answers 405 (no server-to-client stream); clients handle this.
 - **Before Sprint 73** the namespace endpoints answered every request with 500 `MCP request handler not available` (the route called a handler that did not exist) and had no auth check. Sprint 73 serves them through the same SDK handler as `/mcp` (`createMcpHandler` + `toNodeHandler`) and applies the same `MCP_AUTH_TOKEN` check (`Bit.mcpAuthMiddleware`).
 - Client: llm-bot connects to one endpoint per entry in `TOOL_ORCHESTRATOR_NAMESPACES` ([llm-bot tool provider connections](../services/llm-bot.md#tool-provider-connections)).
+- **Large namespaces (Sprint 74)**: a namespace endpoint has no cap. When it serves more than [`MCP_NAMESPACE_TOOL_COUNT_WARN`](../reference/environment-variables.md#mcp_namespace_tool_count_warn) tools (default 100; `0` = off), tool-orchestrator logs `mcp_server.namespace_tool_count_above_threshold` (warn), at most once per namespace every 10 minutes. No tool is dropped or reordered.
 - Test: `src/apps/tool-orchestrator-service/__tests__/mcp-namespace-endpoints.test.ts` (real SDK client over HTTP).
 
 ### Which Arguments Arrived (log field `toolArgsKeys`)

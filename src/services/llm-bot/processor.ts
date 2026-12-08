@@ -30,6 +30,7 @@ import { dispositionStateKey, type DispositionSnapshotV1 } from '../../types/dis
 import { deriveDispositionUserKey } from '../disposition/observation';
 import { buildDispositionAnnotations, isDispositionSnapshotActive } from './disposition-context';
 import { withTimeout } from '../../common/async-timeout';
+import type { ToolListWarner } from '../../common/tool-count-warning';
 
 // Best-effort disposition lookup must not hang the request hot path if Firestore is
 // slow/unreachable (or unconfigured, e.g. in tests). Bound it; on timeout the caller's
@@ -424,6 +425,8 @@ export async function processEvent(
     fetchDisposition?: (userKey: string) => Promise<DispositionSnapshotV1 | undefined>;
     personalityStore?: IPersonalityStore;
     documentStore?: any; // IDocumentStore from persistence layer
+    /** Sprint 74 (BL-012): reports a tool list above LLM_TOOL_COUNT_WARN, once per distinct list. */
+    toolCountWarner?: ToolListWarner;
   }
 ): Promise<'SKIP'|'OK'|'ERROR'> {
   const logger = (server as any).getLogger?.();
@@ -886,6 +889,19 @@ export async function processEvent(
             }
           } : undefined
         };
+      }
+
+      // Sprint 74 (BL-012, D8): warn only. Every tool is still offered, in the same order.
+      const offeredToolNames = Object.keys(wrappedTools);
+      if (deps?.toolCountWarner?.shouldWarn(offeredToolNames)) {
+        logger.warn('llm_bot.tool_count_above_threshold', {
+          correlationId: corr,
+          toolCount: offeredToolNames.length,
+          threshold: deps.toolCountWarner.threshold,
+          setting: 'LLM_TOOL_COUNT_WARN',
+          message: 'More tools are offered to the model than the threshold; none was dropped. '
+            + 'Reported once for each distinct tool list.',
+        });
       }
 
       // Log tool preparation stats (Sprint 66)

@@ -209,3 +209,12 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
   4. The token: 0 occurrences in the output of runs 2 and 3 (counted with `grep -c`, value never printed).
 - Observation, not investigated: `mcp_operation.started` on staging shows `userId: api-gateway:anonymous` for this chat, although the connection carried a token (the same in the Sprint 73 run).
 - Commit 11. BL-011 done.
+
+**BL-012 (REQ-003)**, 2026-12-08T23:54Z–23:59Z, tool-count warnings (D8: 100 and 100, warn only):
+- llm-bot: `llm_bot.tool_count_above_threshold` (warn) when a request offers the model more than `LLM_TOOL_COUNT_WARN` tools. The count is taken where the tools are handed to `generateText`, after role, scope and behavioral filtering.
+- Interpretation of "one warn per tool-list change": the offered list depends on the user, so comparing with the previous request would warn on every request when two users with different roles alternate. `ToolListWarner` instead reports each distinct list once (a hash of the sorted names; it remembers 64 lists, then starts again). A test covers the alternating case.
+- tool-orchestrator: `mcp_server.namespace_tool_count_above_threshold` (warn) when a `/mcp/<namespace>` endpoint serves more than `MCP_NAMESPACE_TOOL_COUNT_WARN` tools. The endpoint builds its list on every request, so `IntervalWarner` allows one warning per namespace per 10 minutes (fixed constant, 256 namespaces remembered). Root `/mcp` is not covered: it has its cap and its own `mcp_server.tools_truncated` warning.
+- Additions not in the acceptance criteria: `0` switches a warning off.
+- Both settings are optional numeric settings (`readNumericSetting`), read once at startup, not listed in `architecture.yaml`.
+- Expected on staging at the defaults: no warning (llm-bot had 42 tools, the largest namespace 25 on 2026-12-08).
+- Commit 12. BL-012 done.

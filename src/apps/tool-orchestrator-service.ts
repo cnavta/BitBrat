@@ -48,6 +48,7 @@ import {
   readNumericSetting,
   readAllowedHosts,
 } from '../common/tool-lifecycle-config';
+import { IntervalWarner, MCP_NAMESPACE_TOOL_COUNT_WARN } from '../common/tool-count-warning';
 import { HeartbeatMonitor } from './tool-orchestrator-service/modules/lifecycle/heartbeat-monitor';
 import type { IDocumentStore } from '../common/persistence/interfaces';
 import { BitLifecycleCoordinator, type ToolTransitionBatch } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
@@ -166,6 +167,9 @@ export class ToolOrchestratorServer extends Bit {
   private bitLifecycle?: BitLifecycleCoordinator;
   // Sprint 71 (BL-007): degrades Bits that stop heartbeating (tool.heartbeat.monitor.enabled)
   private heartbeatMonitor?: HeartbeatMonitor;
+
+  // Sprint 74 (BL-012): limits the namespace tool-count warning to once per namespace per interval.
+  private namespaceToolCountWarner?: IntervalWarner;
   // Sprint 71 (BL-009): tool lifecycle events (tool.lifecycle.events.enabled, checked per publish); internal.tool.*.v2 since Sprint 72
   private toolEvents?: ToolEventPublisher;
   // Sprint 71 (BL-010/011): per-execution metrics (tool.execution.metrics.enabled, checked per execution)
@@ -659,6 +663,11 @@ export class ToolOrchestratorServer extends Bit {
    */
   private setupNamespaceMcpRoutes(): void {
     const logger = this.getLogger();
+
+    // Sprint 74 (BL-012, D8): read once here, so an invalid value is reported once at startup.
+    this.namespaceToolCountWarner = new IntervalWarner(
+      readNumericSetting(MCP_NAMESPACE_TOOL_COUNT_WARN, process.env, logger),
+    );
 
     // Sprint 73 (D10): the same MCP_AUTH_TOKEN check as the base class's /mcp route. Before Sprint 73 these
     // routes had none (they also never served MCP, see handleMcpRequest).
@@ -1973,6 +1982,20 @@ Returns composition metadata (id, name, version, contentHash).`,
         throw new Error('ToolRegistry not initialized');
       }
       tools = this.servableTools(await this.toolRegistry.queryToolsByNamespaces(namespaces));
+    }
+
+    // Sprint 74 (BL-012, D8): namespace endpoints have no cap (root /mcp has MCP_MAX_TOOLS_LIST).
+    // Warn only: the list is served complete and in the same order. The list is built on every
+    // request, so the warning is limited to once per namespace per interval.
+    if (namespaces.length > 0 && this.namespaceToolCountWarner?.shouldWarn(namespaces.join(','), tools.length)) {
+      logger.warn('mcp_server.namespace_tool_count_above_threshold', {
+        namespaces,
+        toolCount: tools.length,
+        threshold: this.namespaceToolCountWarner.threshold,
+        setting: 'MCP_NAMESPACE_TOOL_COUNT_WARN',
+        repeatsAfterMs: this.namespaceToolCountWarner.intervalMs,
+        message: 'This namespace endpoint serves more tools than the threshold; none was dropped.',
+      });
     }
 
     logger.info('mcp_server.namespace_filter', {

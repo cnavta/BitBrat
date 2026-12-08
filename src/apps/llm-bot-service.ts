@@ -11,6 +11,8 @@ import { createPersonalityStore, type IPersonalityStore } from '../services/llm-
 import { randomUUID } from 'crypto';
 import { features, FF_TOOL_LIFECYCLE_EVENTS } from '../common/feature-flags';
 import { wireToolListRefresh } from '../services/llm-bot/tool-refresh';
+import { readNumericSetting } from '../common/tool-lifecycle-config';
+import { LLM_TOOL_COUNT_WARN, ToolListWarner } from '../common/tool-count-warning';
 
 // ---- Minimal helper exports retained for backward compatibility with existing tests ----
 
@@ -99,6 +101,9 @@ class LlmBotServer extends Bit {
   // Sprint 344: PersonalityStore abstraction for PostgreSQL migration
   private personalityStore?: IPersonalityStore;
 
+  // Sprint 74 (BL-012): created at startup, so an invalid LLM_TOOL_COUNT_WARN is reported once.
+  private toolCountWarner?: ToolListWarner;
+
   // Provide sensible defaults via BaseServer CONFIG_DEFAULTS so getConfig() can honor them
   protected static CONFIG_DEFAULTS: Record<string, any> = {
     SERVICE_NAME: 'llm-bot',
@@ -181,6 +186,8 @@ class LlmBotServer extends Bit {
   }
 
   private async setupApp(app: Express, _cfg: any) {
+    this.toolCountWarner = new ToolListWarner(readNumericSetting(LLM_TOOL_COUNT_WARN, process.env, this.getLogger()));
+
     app.get('/_debug/mcp', (req, res) => {
       const stats = this.mcpManager.getStats();
       res.json({
@@ -252,7 +259,8 @@ class LlmBotServer extends Bit {
               const status = await processEvent(this, data as InternalEventV2, {
                 registry: this.registry,
                 personalityStore: this.personalityStore,
-                documentStore: this.getResource<any>('documentStore')
+                documentStore: this.getResource<any>('documentStore'),
+                toolCountWarner: this.toolCountWarner,
               });
               
               // If status is OK but no candidates were generated, we might want to log it
