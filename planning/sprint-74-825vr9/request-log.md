@@ -1,0 +1,98 @@
+# Request Log – sprint-74-825vr9
+
+## Request 1
+**Timestamp**: 2026-12-08T21:37:08.423Z
+**Prompt**: Start sprint
+**Interpretation**: User initiated sprint via MCP start-sprint tool (unified worktree model)
+
+**Details**:
+- Title: Sprint 74: Follow-up Items from Sprints 72-73
+- Goal: Execute on follow-up items and open issues carried over from the last couple of sprints (including the sprint 72 external MCP import and sprint 73 llm-bot multi-namespace MCP connections work), as identified in their retros, key-learnings and handoff records.
+- Owner: castiron-cnavta
+
+**Actions**:
+- Created git worktree: .worktrees/sprint-74-825vr9/
+- Created feature branch: feature/sprint-74-825vr9-sprint-74-follow-up-items-from
+- Created planning directory in worktree: .worktrees/sprint-74-825vr9/planning/sprint-74-825vr9/
+- Created sprint-manifest.yaml in worktree
+
+**Artifacts** (all in worktree, on feature branch):
+- .worktrees/sprint-74-825vr9/planning/sprint-74-825vr9/sprint-manifest.yaml
+- .worktrees/sprint-74-825vr9/planning/sprint-74-825vr9/request-log.md
+
+**Note**: This sprint uses the unified worktree model where ALL sprint work (code + planning artifacts)
+happens in the worktree. After PR merge, planning artifacts will be in main repo at planning/sprint-74-825vr9/
+
+---
+
+## REQ-002 – Planning: follow-up review of Sprints 71–73, Sprint Execution Plan and prioritized backlog
+**Timestamp**: 2026-12-08T21:37:00Z – 2026-12-08T21:56:00Z
+**Human intent**: "Assume the role of Lead Implementor. We have just started sprint 74. The goal of this sprint is to handle the top-priority follow-up items and bugs that have been discovered but not remediated in the last 3 sprints. Your first task is to examine those three sprint's documentation and associated artifacts, understand the existing state of the code in the relevant areas, then create a Sprint Execution Plan and Prioritized Trackable YAML Backlog breaking down the top prioritiy items into accomplishable and verifiable tasks."
+
+**LLM interpretation**: Planning phase only (AGENTS.md §2.4); no implementation before human approval. "The last 3 sprints" are Sprints 71, 72 and 73. The manifest title says "Sprints 72-73"; the plan proposes aligning it on approval (D9).
+
+**Artifacts read**: `retro.md`, `verification-report.md`, `key-learnings.md`, `publication.yaml`, `sprint-manifest.yaml` and the closing request-log turns of `sprint-71-ygjyxw`, `sprint-72-5vrcoa` and `sprint-73-e6sq95`; the Sprint 73 execution plan and backlog (format); `documentation/reference/execution-plan-template.md` and `backlog-example.yaml`. `documentation/reference/backlog-template.md`, named in AGENTS.md §2.3.1, does not exist; the §2.3.1 shape and the example file were used.
+
+**Inventory**: 31 follow-up candidates (23 retro FOLLOW records and 8 items from verification reports and staging notes). 4 are already resolved, 10 stay open by design (human-owned, not due, or outside the repository), and 17 map to BL-003 … BL-016. See execution-plan §3.
+
+**Code survey** (read-only; findings in execution-plan §3.1):
+- `src/common/base-server.ts`: the signal handler awaits `close()` and returns; the `listen()` result is discarded; only `restart()` exits.
+- `tools/brat/src/orchestration/deployment/docker-compose-strategy.ts` and `tools/brat/src/orchestration/docker/orchestrator.ts`: the single-service path hands a local temp compose path to a remote compose; the bulk path transfers its file; remote hook sync and secure-file copy run before `dryRun` is consulted.
+- `src/apps/tool-orchestrator-service/modules/lifecycle/__fixtures__/fake-document-store.ts`: insertion-order clones; 17 importers.
+- Logger call style: 121 `(object, 'msg')` calls in five tool-orchestrator modules against a `(msg, context)` logger.
+- `src/common/profiles/llm-profile.ts:226-275`: per-tool registry query on every LLM request.
+- `src/apps/tool-orchestrator-service.ts`: `toolArgsKeys` on the root path only; unreachable explicit `POST /mcp` route.
+- `infrastructure/docker-compose/docker-compose.local.yaml`: `query-analyzer` and `llm-bot` depend on `tool-gateway`.
+- `tools/brat/src/dev-mcp/tools/agent-dev.test.ts:168-177`: real provision handler in a unit test.
+
+**Probes run** (no repository or staging state changed; `git status` afterwards shows only `planning/sprint-74-825vr9/`):
+- `git fetch origin main`; `origin/main` = `5b6ed3e2` (Release 0.55.0).
+- bitbrat-dev MCP server, which failed to connect at the start of this session ("Connection closed"): started with the configured command and no tokens → exits with "No authentication token found"; started with the configured environment passed through (values never printed) → `initialize` ok, `tools/list` 18 tools, 7 non-protocol stdout lines at startup and 4 at shutdown. `dist/` in this worktree has modification time 16:41:23 local, the worktree was created at 16:37:08. Throwaway probe script kept outside the repository (`/tmp/s74-devmcp-probe.js`).
+
+**Findings that gate the sprint**:
+1. **Branch base** (execution-plan §2.1): the sprint branch has no commits of its own and is based on `0e1694a4` "Merge branch 'main' into unjust/crankle-floodpants" (local only, 2026-12-08 13:08 -0500). That merge resolves `architecture.yaml`, `package.json`, `package-lock.json` and `CHANGELOG.md` toward the stale local `main` (0.41.2): no `tool-orchestrator` service, `tool-gateway` active, Sprint 70–73 topics and `TOOL_ORCHESTRATOR_NAMESPACES` missing, `openai` back at `^6.46.0`. The main checkout is on the same commit. A staging deploy from the main checkout in this state would not deploy tool-orchestrator.
+2. **Sprint 73 not closed** (execution-plan §2.2): merged as Release 0.55.0, but the manifest says `ready-for-handoff`, `publication.yaml` says `pushStatus: pending`, and no completion declaration is recorded.
+
+**Outputs**:
+- `planning/sprint-74-825vr9/execution-plan.md` (draft rev. 1; decisions D1–D9)
+- `planning/sprint-74-825vr9/backlog.yaml` (BL-001 … BL-019; parsed with js-yaml: 19 items, 0 structural problems, dependencies resolve; estimates total 41.5 h, of which 4 h are stretch)
+
+**Decision points for the human**:
+- D1: re-point the sprint branch to `origin/main`; and what to do with the main checkout's `unjust/crankle-floodpants` (not touched by the plan).
+- D2: declare Sprint 73 complete, or direct otherwise.
+- D3: unflagged close-then-exit shutdown for every Bit with an 8 s deadline.
+- D6: dev MCP launcher falls back to the main checkout's build; who edits `.mcp.json`.
+- D7: remove llm-bot's registry schema lookup.
+- D8: tool-count warning thresholds (100 / 100), warning only.
+- D9: P3 items are stretch; manifest title and goal change to "Sprints 71–73".
+- Scope size: about 37 h without the stretch items; the human may cut P2 items.
+
+**Status**: Awaiting approval. No code changed; nothing committed.
+
+---
+
+## REQ-003 – Plan decisions and approval
+**Timestamp**: 2026-12-08T22:33:35Z
+**Human**: "D1 - keep as is / D2 - Sprint complete / D3 - Approved / D6 - Approved / D8 - Approved / D9 - Let's do P1 and P2 items"
+
+**LLM interpretation**:
+- **D1 "keep as is"**: the sprint branch stays on `0e1694a4`; the main checkout and `unjust/crankle-floodpants` are not touched. BL-001 no longer re-points the branch; it records the baseline on the kept base (materially revised). Consequences of the base are reported with evidence as they are reached, and before any staging deploy (BL-018).
+- **D2 "Sprint complete"**: the completion declaration for `sprint-73-e6sq95` (`completionMode: normal`), to be recorded by BL-002.
+- **D3, D6, D8**: approved as written.
+- **D9 "Let's do P1 and P2 items"**: BL-014, BL-015 and BL-016 (P3) are deferred by this direction. The P0 items (BL-001, BL-002, BL-017, BL-019) stay, because they are the protocol's gates and not optional scope. The manifest title and goal now name Sprints 71–73.
+- **D4, D5, D7** were not named. They are the content of BL-004, BL-006 and BL-009, which are P1/P2 items and so inside "do P1 and P2 items". D7 keeps its own stop condition: if the BL-009 baseline shows that any registry lookup matches, work stops and the human decides.
+- The message is taken as approval of the execution plan (rev. 2) and as the instruction to begin implementation.
+
+**Actions**:
+- `execution-plan.md` → Approved rev. 2 (status line, §2.1 decision, D1, D2, D9, AC 1, scope, risks).
+- `backlog.yaml`: BL-001 … BL-013 and BL-017 … BL-019 `approval: approved`; BL-001 revised; BL-014 … BL-016 `deferred`; sprint status `in-progress`.
+- `sprint-manifest.yaml`: title and goal aligned; status `in-progress` through the sprint MCP `update-sprint-status` tool.
+
+**BL-001 (REQ-003)**, 2026-12-08T22:34Z–22:36Z:
+- `npm run build` exit 0; `brat config validate` exit 0.
+- Full `npx jest`: 556 suites, 516 passed, 2 failed, 38 skipped (5768 tests passed, 2 failed). Both failures are source guards that expect `tool-orchestrator` in `architecture.yaml` (`feature-flags-sprint71.test.ts`, `feature-flags-sprint72.test.ts`); they are caused by the kept base and stay red for this sprint. No residue.
+- Base declares `tool-gateway` active and does not define `tool-orchestrator` (origin/main: the reverse).
+- Staging, read-only over ssh: 27 containers from the Sprint 73 deploy, `context-pack` unhealthy (pre-existing, not investigated), 259 active tools, llm-bot on 4 namespaces with 38 tools, 0 of 168 registry schema lookups matched, JSONB key order confirmed.
+- The sprint MCP `update-sprint-status` reported "Index Validation: 2 errors detected" for the derived `planning/sprint-index.yaml` in the main checkout. Not regenerated (it is outside this worktree and a derived cache).
+- Evidence: `planning/sprint-74-825vr9/evidence/bl-001-baseline.md`. BL-001 done.
+- Commit 1: `planning/sprint-74-825vr9/` (plan rev. 2, backlog, manifest, request log, baseline evidence). Validation: backlog parses (19 items); no code changed.

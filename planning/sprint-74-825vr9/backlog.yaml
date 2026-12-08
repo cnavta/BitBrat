@@ -1,0 +1,611 @@
+meta:
+  backlog_id: sprint-74-825vr9-backlog
+  updated_at: 2026-12-08T22:36:03Z
+  status_values: [todo, in-progress, blocked, done, deferred, cancelled]
+  approval_values: [not-required, pending, approved]
+  plan: planning/sprint-74-825vr9/execution-plan.md  # approved rev. 2 (REQ-003)
+  priority_meaning:
+    P0: "Gates the sprint: baseline, records, validation, closeout."
+    P1: "Top-priority follow-ups: recurring cost or reliability impact in every recent sprint."
+    P2: "Confirmed defects and validation gaps; small and LLM-ownable."
+    P3: "Stretch; deferred by the human in REQ-003 (\"Let's do P1 and P2 items\")."
+  source_key: "S71 F3 = Sprint 71 retro.md FOLLOW-003; OBS/LEARN refer to the same sprint's retro.md and key-learnings.md."
+
+sprint:
+  id: sprint-74-825vr9
+  goal: "Remediate the top-priority follow-up items and bugs that Sprints 71, 72 and 73 found but did not fix: a correct sprint baseline, cheap and safe staging iteration (graceful Bit shutdown, single-service remote deploy, side-effect-free dry-run, a dev MCP server that connects), and removal of known test, log and hot-path defects."
+  status: in-progress
+  wip_limit: 1
+
+items:
+  - id: BL-001
+    title: "Record the build, test and staging baseline on the kept branch base (D1)"
+    priority: P0
+    status: done
+    approval: approved
+    owner: partnership
+    source: ["REQ-002 finding (execution-plan §2.1)"]
+    estimate_hours: 1
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - "The branch base stays 0e1694a4 (human decision D1, REQ-003); the main checkout and the branch unjust/crankle-floodpants are not modified."
+      - "npm run build and brat config validate are run on this base and their results recorded; failures are recorded with the decisive error line, not fixed here."
+      - "The full npx jest result is recorded with every failing test listed and attributed (caused by the base's four-file difference to origin/main, or pre-existing), so later regressions can be told apart."
+      - "The services that architecture.yaml on this base declares active are listed next to origin/main's, as the input for the BL-018 deploy decision."
+      - "Read-only staging baseline recorded: running containers and their image build times, tool count, llm-bot namespace connections, exit codes of stopped containers if any. No staging write."
+    evidence:
+      - "planning/sprint-74-825vr9/evidence/bl-001-baseline.md"
+    updated_at: 2026-12-08T22:36:03Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan. The branch base 0e1694a4 reverts architecture.yaml and package files toward 0.41.2; the fix needs the human's decision (D1)."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: todo
+        reason: "Materially revised: the human decided D1 as \"keep as is\", so the item no longer re-points the branch to origin/main; it records the baseline on the kept base. Plan approved."
+        turn_id: REQ-003
+      - at: 2026-12-08T22:34:40Z
+        from: todo
+        to: in-progress
+        reason: "Started: baseline on the kept base 0e1694a4."
+        turn_id: REQ-003
+      - at: 2026-12-08T22:36:03Z
+        from: in-progress
+        to: done
+        reason: "Baseline recorded on 0e1694a4: build and config validate pass; full jest 516 passed, 2 failed (both caused by the base: no tool-orchestrator in architecture.yaml), 38 skipped; staging read-only baseline taken."
+        turn_id: REQ-003
+
+  - id: BL-002
+    title: "Record Sprint 73's completion and correct its publication record (D2)"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: partnership
+    source: ["REQ-002 finding (execution-plan §2.2)", "AGENTS.md S2, S3"]
+    estimate_hours: 0.5
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "The human's completion declaration for sprint-73-e6sq95 (or other direction) is quoted in this sprint's request log."
+      - "planning/sprint-73-e6sq95/sprint-manifest.yaml has status complete, completedAt and completionMode set by the sprint MCP complete-sprint tool."
+      - "planning/sprint-73-e6sq95/publication.yaml records pushStatus succeeded and the pushed head 3c0d6aa4, verified with git ls-remote."
+      - "The change is one commit on this branch that touches only Sprint 73 record files."
+    evidence: []
+    updated_at: 2026-12-08T22:33:35Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan. Sprint 73 is merged as Release 0.55.0 but its manifest says ready-for-handoff; only the human can complete a sprint."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+
+  - id: BL-003
+    title: "Make every Bit exit within the stop grace period after close() (D3)"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    source: ["S71 F3", "S72 F2", "S72 verification follow-ups", "S71 REQ-024 finding 2"]
+    estimate_hours: 4
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "Bit keeps the http.Server returned by listen; close() stops accepting connections and closes idle ones, and stays idempotent."
+      - "On SIGTERM or SIGINT a Bit runs close() and then exits with code 0. The exit is in the signal handler, not in close(), and never happens under Jest."
+      - "If close() has not finished after BIT_SHUTDOWN_TIMEOUT_MS (default 8000, validated as a positive integer), the Bit logs base_server.shutdown.timeout at error and exits with code 1."
+      - "bit.stopped is still published before resources are torn down, and heartbeats stop first (Sprint 70 and 71 order unchanged)."
+      - "bit.restart and bit.shutdown keep their current behaviour; existing base-server tests pass without modification."
+      - "Unit tests with an injected exit function cover: clean exit 0, deadline exit 1, a second signal during shutdown, no exit under Jest. They fail on the base code."
+      - "One child-process test starts a minimal Bit, sends SIGTERM and asserts exit code 0 in under 5 s with the HTTP port released."
+      - "BIT_SHUTDOWN_TIMEOUT_MS is documented in documentation/reference/environment-variables.md and the Bit model documentation."
+    evidence: []
+    updated_at: 2026-12-08T22:33:35Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan. Confirmed: the signal handler awaits close() and returns (base-server.ts:985-991); the listen() result is discarded (:328)."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+
+  - id: BL-004
+    title: "Make brat single-service deploy work for remote Docker contexts (D4)"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    source: ["S72 F1", "S72 OBS-009", "S72 REQ-029"]
+    estimate_hours: 5
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "Each defect is reproduced first with a failing test or a recorded command trace: the local temp compose path handed to a remote compose, the missing bitbrat-base image, and the build context."
+      - "For a remote context, execute() copies the minimal compose file to <remoteDir>/.docker-compose.<service>.temp.yaml and passes that remote path to the orchestrator; the local temp file is removed afterwards."
+      - "The service image builds on the remote host: the base image is built or reused there, and the build context resolves inside remoteDir."
+      - "Only the named service is built and recreated; no infrastructure service and no other Bit is stopped (asserted on the compose arguments in a unit test)."
+      - "Local single-service deploys produce the same commands as before (existing docker-compose-strategy tests pass without modification)."
+      - "A failed transfer stops the deploy before any remote container is changed, with an error that names the host and path."
+      - "documentation/guides covering brat deploy describe single-service remote deploys."
+    evidence: []
+    updated_at: 2026-12-08T22:33:35Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan. Confirmed: docker-compose-strategy.ts:402,465,475 writes and passes a local path; the bulk path transfers its file (:1424-1444)."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+
+  - id: BL-005
+    title: "Make the bitbrat-dev MCP server connect reliably: stderr-only logs and a launcher that works in a fresh worktree (D6)"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: partnership
+    source: ["S71 F9", "S71 OBS-008", "S73 REQ-007 (chat script used instead)", "REQ-002 probe (failed again this session)"]
+    estimate_hours: 3
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "The connection failure is reproduced first: starting the configured command in a directory without dist/ exits before answering initialize; the exit code and stderr line are recorded."
+      - "Under dev-mcp start, every log line goes to stderr. A probe that speaks MCP over real stdio (initialize, tools/list, shutdown) sees zero non-protocol lines on stdout (base: 7 at startup, 4 at shutdown)."
+      - "A tracked plain-JavaScript launcher starts the server with node directly (no npm banner, no build step of its own) and passes its arguments through."
+      - "When the worktree has no dist/, the launcher uses the main checkout's build, found through git's common directory, and prints one stderr line naming the build it used. When neither exists it exits non-zero with one actionable stderr line."
+      - "The launcher never prints environment values."
+      - "Automated tests cover: launcher with a local build, with the fallback, with neither; and the stdout probe."
+      - "documentation/guides/dev-mcp-messaging.md shows the launcher-based .mcp.json entry and the troubleshooting steps for Connection closed."
+      - "The human's git-ignored .mcp.json is changed only by the human or after explicit approval; the decision is recorded."
+    evidence: []
+    updated_at: 2026-12-08T22:33:35Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan. Probable cause: the worktree had no dist/ until 16:41:23, four minutes after it was created; probed with dist present, the server answers initialize and lists 18 tools but writes non-protocol lines to stdout."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+
+  - id: BL-006
+    title: "Make brat bit deploy --dry-run free of side effects on remote contexts (D5)"
+    priority: P2
+    status: todo
+    approval: approved
+    owner: llm
+    source: ["Staging notes from Sprints 70-72 (dry-run rsyncs hooks and copies secure files)", "S72 REQ-029"]
+    estimate_hours: 2
+    dependencies: [BL-004]
+    blocked_reason: null
+    acceptance:
+      - "With --dry-run on a remote context, the single-service and bulk paths run no rsync, no scp, no remote hook, no remote cleanup and no ssh command that writes; asserted with a recording command runner in unit tests that fail on the base code."
+      - "Dry-run prints the files that would be transferred, the hooks that would run and the compose command, with secure-file paths but never their contents."
+      - "Local dry-run output is unchanged apart from the added preview lines."
+      - "The brat deploy documentation states that --dry-run makes no remote change."
+    evidence: []
+    updated_at: 2026-12-08T22:33:35Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan. Confirmed by reading: hooks rsync and secure-file scp run before dryRun is consulted (docker-compose-strategy.ts:211-240, 419-436)."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+
+  - id: BL-007
+    title: "Make FakeDocumentStore return keys in PostgreSQL JSONB order"
+    priority: P2
+    status: todo
+    approval: approved
+    owner: llm
+    source: ["S72 F3", "S72 OBS-005", "S72 LEARN-001", "S72 LEARN-002"]
+    estimate_hours: 2.5
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "The JSONB key order rule is confirmed once against a real PostgreSQL with a read-only SELECT of a jsonb literal, and the result is recorded."
+      - "FakeDocumentStore stores and returns objects with keys in that order at every nesting level; arrays keep their order."
+      - "A fixture test shows that a JSON.stringify comparison of a stored schema containing required with a freshly built one differs, and that the Sprint 72 key-order-insensitive comparison still reports unchanged."
+      - "All suites that import the fake pass. Each new failure is either fixed as a real order-dependence defect with its own test, or stopped on and raised with the human when the fix is outside tool-orchestrator's lifecycle and import modules."
+      - "The fake's header comment lists key order among the PostgreSQL semantics it mirrors."
+    evidence: []
+    updated_at: 2026-12-08T22:33:35Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan. Confirmed: the fake clones with JSON round trips and preserves insertion order; 17 files import it."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+
+  - id: BL-008
+    title: "Fix pino-style logger calls in tool-orchestrator modules and guard against new ones"
+    priority: P2
+    status: todo
+    approval: approved
+    owner: llm
+    source: ["S72 F5", "S72 verification follow-ups"]
+    estimate_hours: 2.5
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "Every logger call in tool-registry.ts, model-registry.ts, loki-client.ts, tool-observer.ts and health-updater.ts uses (message, context) (base: 121 calls pass an object first)."
+      - "Event names and context fields are unchanged; only the argument order changes."
+      - "A guard (ESLint rule or a source-scanning test) fails when a logger call under src/apps/tool-orchestrator-service/ passes an object literal as its first argument; it fails on the base code."
+      - "A unit test captures one tool_registry log line and asserts a string msg and named context fields, with no numeric character keys."
+      - "The count of the same pattern elsewhere in src/ is recorded; occurrences outside the five files are listed for a human decision, not changed."
+    evidence: []
+    updated_at: 2026-12-08T22:33:35Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan. Confirmed: the platform logger is (msg, context) (src/common/logging.ts:173-195); 121 reversed calls in five files."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+
+  - id: BL-009
+    title: "Remove llm-bot's per-request registry schema lookup (D7)"
+    priority: P2
+    status: todo
+    approval: approved
+    owner: llm
+    source: ["S71 F6", "S71 OBS-006", "S71 F2 (residual cost)"]
+    estimate_hours: 2.5
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "Baseline first: on staging, read-only, the number of lookups that returned a row for one llm-bot request is recorded from logs. If any lookup matches, work stops and the human decides (D7)."
+      - "prepareToolsForLlm issues no platform_tool_registry query; tools keep the input schema delivered over MCP."
+      - "A unit test with a recording document store asserts zero queries while preparing tools, and fails on the base code."
+      - "The Sprint 71 BL-021 test that proves the LLM receives tool parameters passes without modification."
+      - "The name-mapping helper is removed if nothing else uses it; no dead code remains on the path."
+      - "documentation/services/llm-bot.md no longer describes schema injection from PostgreSQL."
+    evidence: []
+    updated_at: 2026-12-08T22:33:35Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan. The lookup is still present (src/common/profiles/llm-profile.ts:226-275): one or two queries per tool on every LLM request."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+
+  - id: BL-010
+    title: "Log argument keys on tool-orchestrator's namespace execution path"
+    priority: P2
+    status: todo
+    approval: approved
+    owner: llm
+    source: ["S73 F4", "S73 verification deviation 3", "S71 LEARN-001"]
+    estimate_hours: 1
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "A tool call through /mcp/<namespace> logs toolArgsKeys (key names only, never values) in the same event family as the root path."
+      - "The existing hasArgs field stays, so current log queries keep working."
+      - "mcp-namespace-endpoints.test.ts (real SDK client) asserts the field for a call with arguments and for a call without."
+      - "The tool-orchestrator guide names the log event and field for both paths."
+    evidence: []
+    updated_at: 2026-12-08T22:33:35Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan. Confirmed: the root path logs toolArgsKeys (tool-orchestrator-service.ts:1736), the namespace path only hasArgs (:1841, :2114)."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+
+  - id: BL-011
+    title: "Add a maintained staging tool-argument check under tools/"
+    priority: P2
+    status: todo
+    approval: approved
+    owner: llm
+    source: ["S71 F5", "S71 LEARN-001", "S72 F6", "S72 LEARN-007"]
+    estimate_hours: 2.5
+    dependencies: [BL-010]
+    blocked_reason: null
+    acceptance:
+      - "tools/staging-check/tool-args-check.js takes --context, sends an @BitBrat chat that requires a tool argument through api-gateway, and waits for the reply."
+      - "It exits 0 only when a reply arrives, prints the correlationId, and prints the exact read-only log query that shows toolArgsKeys for that correlationId."
+      - "The token comes from the environment or .mcp.json and is never printed; a test asserts the output contains no token."
+      - "It runs from the workstation and, unchanged, inside a throwaway container on the staging network; both invocations are documented."
+      - "The gateway URL is resolved through ContextResolver, not hard-coded."
+      - "Unit tests cover argument parsing, the timeout exit code and the missing-token message, with the gateway client mocked."
+      - "The staging validation section of the dev MCP messaging guide points to the script; the sprint-folder copies are not modified."
+    evidence: []
+    updated_at: 2026-12-08T22:33:35Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan. The check scripts used in Sprints 71-73 live in closed sprint folders."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+
+  - id: BL-012
+    title: "Warn when tool counts exceed a threshold in llm-bot and on namespace endpoints (D8)"
+    priority: P2
+    status: todo
+    approval: approved
+    owner: partnership
+    source: ["S73 F2", "S71 F2", "S73 execution-plan §12 risk row"]
+    estimate_hours: 2
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "The human has confirmed or changed the thresholds in D8."
+      - "llm-bot logs one warn per tool-list change when the tools offered to the model exceed LLM_TOOL_COUNT_WARN (default 100), with the count and the threshold; nothing is logged at or below it."
+      - "tool-orchestrator logs a warn when one namespace endpoint serves more than MCP_NAMESPACE_TOOL_COUNT_WARN (default 100) tools, at most once per namespace per interval, so a busy endpoint cannot flood the log."
+      - "No tool is dropped or reordered; tool lists before and after are identical in tests."
+      - "Invalid threshold values fall back to the default with one warn at startup."
+      - "Both variables are documented in documentation/reference/environment-variables.md."
+    evidence: []
+    updated_at: 2026-12-08T22:33:35Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan. Root /mcp caps at MCP_MAX_TOOLS_LIST; namespace endpoints have no cap and nothing warns."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+
+  - id: BL-013
+    title: "Stop agent-dev tests from writing into the repository"
+    priority: P2
+    status: todo
+    approval: approved
+    owner: llm
+    source: ["S72 verification (BL-016 first run, excluded suites)", "S72 LEARN-009", "Sprint 70 FOLLOW-006"]
+    estimate_hours: 2
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "Each write is identified first: which tests create .brat/ephemeral-contexts.yaml entries, env/agent-dev-* directories or compose files, with the decisive lines recorded."
+      - "Those tests run against a temporary directory or a mocked context manager and clean up after themselves."
+      - "After a full npx jest, git status --short shows no change outside the sprint's own edits, in two consecutive runs."
+      - "No suite is excluded from validate_deliverable.sh for residue reasons."
+      - "Test coverage of the provision, start, stop and destroy handlers is not reduced: the same assertions run."
+    evidence: []
+    updated_at: 2026-12-08T22:33:35Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan. Confirmed: agent-dev.test.ts:168-177 calls the real provision handler."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+
+  - id: BL-014
+    title: "Remove the unreachable explicit POST /mcp route from tool-orchestrator (stretch)"
+    priority: P3
+    status: deferred
+    approval: not-required
+    owner: llm
+    source: ["S73 F1", "S73 verification known exceptions"]
+    estimate_hours: 1
+    dependencies: [BL-010]
+    blocked_reason: null
+    acceptance:
+      - "A test with a real SDK client first proves that root POST /mcp is answered by the base-class route."
+      - "The explicit /mcp registration in setupNamespaceMcpRoutes and comments that describe it as live are removed."
+      - "Root /mcp behaviour is unchanged: same tool list, same MCP_MAX_TOOLS_LIST cap, same 401 without the token."
+      - "Namespace routes are unchanged; mcp-namespace-endpoints.test.ts passes without modification."
+    evidence: []
+    updated_at: 2026-12-08T22:33:35Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan as a stretch item (D9)."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: deferred
+        reason: "Human direction on D9: \"Let's do P1 and P2 items\". The P3 stretch items are not part of this sprint."
+        turn_id: REQ-003
+
+  - id: BL-015
+    title: "Remove stale tool-gateway dependencies from docker-compose.local.yaml (stretch)"
+    priority: P3
+    status: deferred
+    approval: not-required
+    owner: llm
+    source: ["S72 F9", "S72 REQ-032"]
+    estimate_hours: 1
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "How docker-compose.local.yaml is produced is established first (generated or hand-maintained); a generated file is fixed at its generator."
+      - "No service in the file depends on tool-gateway while tool-gateway is inactive in architecture.yaml; llm-bot and query-analyzer depend on the active tool provider where they need one."
+      - "docker compose -f infrastructure/docker-compose/docker-compose.local.yaml config succeeds."
+      - "A test or a validate_deliverable.sh check fails if a service depends on an inactive service."
+    evidence: []
+    updated_at: 2026-12-08T22:33:35Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan as a stretch item (D9). Confirmed: query-analyzer (:260) and llm-bot (:341) depend on tool-gateway."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: deferred
+        reason: "Human direction on D9: \"Let's do P1 and P2 items\". The P3 stretch items are not part of this sprint."
+        turn_id: REQ-003
+
+  - id: BL-016
+    title: "Reconcile NATS declarations and fix the allow-listed broken documentation links (stretch)"
+    priority: P3
+    status: deferred
+    approval: not-required
+    owner: partnership
+    source: ["S71 F8", "S71 OBS-002", "S73 verification known exceptions (6 broken links)"]
+    estimate_hours: 2
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "The NATS image declared in architecture.yaml and the image in the compose files agree. The change to architecture.yaml is proposed with its justification and applied only with the human's approval."
+      - "tools/init-nats-streams.ts and the NATS architecture document describe the single code-created BITBRAT stream, or the unused script and its npm script are removed with the human's approval."
+      - "Each of the broken documentation links carried on the Sprint 71-73 allow lists is fixed or removed; the sprint's link check runs with an empty allow list for those files."
+    evidence: []
+    updated_at: 2026-12-08T22:33:35Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan as a stretch item (D9). Confirmed: architecture.yaml names nats:2.10-alpine, compose files use nats:2-alpine."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: deferred
+        reason: "Human direction on D9: \"Let's do P1 and P2 items\". The P3 stretch items are not part of this sprint."
+        turn_id: REQ-003
+
+  - id: BL-017
+    title: "Write validate_deliverable.sh for the sprint"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    source: ["AGENTS.md §2.6"]
+    estimate_hours: 1.5
+    dependencies: [BL-003, BL-004, BL-005, BL-006, BL-007, BL-008, BL-009, BL-010, BL-011, BL-012, BL-013]
+    blocked_reason: null
+    acceptance:
+      - "The script runs npm ci, npm run build, brat config validate, ESLint on touched files, the sprint's targeted suites and the full npx jest, and exits non-zero on any failure."
+      - "It checks the base (origin/main is an ancestor; architecture.yaml defines tool-orchestrator), the backlog's validity, the residue state after the full suite, and documentation links in touched files."
+      - "It includes the stdout probe for dev-mcp start and the logger-call guard."
+      - "No suite is excluded without the decisive error line recorded in the script's comment."
+      - "The full suite is run twice; both results are recorded as evidence."
+    evidence: []
+    updated_at: 2026-12-08T22:33:35Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+
+  - id: BL-018
+    title: "Validate the sprint end to end on staging"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: partnership
+    source: ["execution-plan §8", "S71 LEARN-006", "S72 LEARN-006", "S73 LEARN-001"]
+    estimate_hours: 3.5
+    dependencies: [BL-017]
+    blocked_reason: null
+    acceptance:
+      - "Before any staging write, the human has confirmed the exact steps, with each disruptive or permanent effect named."
+      - "S1: one bit deploy --all --loki --context staging of the sprint head from this worktree succeeds for every service; the stop-phase duration is recorded against the 4-5 minute baseline."
+      - "S2: docker stop of three different Bits returns in under 10 s with exit code 0; bit.stopped is recorded for each; after docker start their tools are active again."
+      - "S3: a single-service deploy of one Bit chosen with the human recreates only that container; every other container's start time is unchanged."
+      - "S4: a --dry-run against staging leaves the remote directory's file times unchanged."
+      - "S5: the BL-011 check passes and tool-orchestrator logs non-empty toolArgsKeys on the namespace path for its correlationId."
+      - "S6: tool_registry entries written after the deploy have a string msg and are found by a log query on that message."
+      - "S7: an llm-bot request issues no registry schema lookup, and the reply uses a tool argument."
+      - "S8: the dev MCP server, started through the launcher from a worktree without dist/, connects and completes a message_send round trip."
+      - "Real close() durations are recorded; the BIT_SHUTDOWN_TIMEOUT_MS default is confirmed or adjusted."
+      - "Staging's end state is recorded, and any overlay change is copied to the main checkout only with the human's decision."
+    evidence: []
+    updated_at: 2026-12-08T22:33:35Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan. Staging is the standing validation target; every write needs confirmation."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+
+  - id: BL-019
+    title: "Close out: verification report, retro, key learnings, publication record and handoff push"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    source: ["AGENTS.md §2.7-§2.9.1"]
+    estimate_hours: 2
+    dependencies: [BL-018]
+    blocked_reason: null
+    acceptance:
+      - "verification-report.md reconciles every backlog item, every acceptance criterion of the plan and every deviation, and states for each Sprint 71-73 follow-up whether it is fixed, resolved earlier, or still open."
+      - "retro.md and key-learnings.md follow the templates in documentation/reference/."
+      - "Stretch items that did not start are deferred only on the human's explicit direction, with the turn recorded."
+      - "The branch contains only sprint changes; publication.yaml records the head and the push."
+      - "The branch is pushed once; no PR is opened by the LLM."
+    evidence: []
+    updated_at: 2026-12-08T22:33:35Z
+    history:
+      - at: 2026-12-08T21:52:00Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan."
+        turn_id: REQ-002
+      - at: 2026-12-08T22:33:35Z
+        from: todo
+        to: todo
+        reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
