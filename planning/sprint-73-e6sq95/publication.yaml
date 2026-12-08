@@ -1,0 +1,17 @@
+branch: feature/sprint-73-e6sq95-sprint-73-llm-bot-multi-namesp
+remote: origin
+headCommit: null # the closeout commit that carries this file; the pushed head is reported in the handoff (REQ-004 log)
+pushStatus: pending # pending | succeeded | failed | waived; single handoff push follows this commit
+validation:
+  script: planning/sprint-73-e6sq95/validate_deliverable.sh
+  result: "Passed 38, Failed 0, Warnings 1 (2026-12-08 at 1aa39c7f + closeout artifacts; the warning is the uncommitted BL-011 start entry)"
+  fullJest: "518 suites passed, 38 skipped; 5770 tests passed, 0 failed"
+  staging: "BL-010 passed on staging (REQ-006); the variable stays set (REQ-007). See verification-report.md"
+pr:
+  desired: true
+  owner: human # execution-plan §9: the human opens the PR after the LLM pushes the verified branch once
+  timing: after handoff push
+  status: planned # not-planned | planned | created | failed | waived
+  url: null
+release:
+  decision: human # no version bump, tag or release by the LLM (execution-plan §10)

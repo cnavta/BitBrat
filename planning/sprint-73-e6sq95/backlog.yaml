@@ -1,13 +1,13 @@
 meta:
   backlog_id: sprint-73-e6sq95-backlog
-  updated_at: 2026-12-08T00:56:40Z
+  updated_at: 2026-12-08T00:59:26Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
 
 sprint:
   id: sprint-73-e6sq95
   goal: "Enable llm-bot to connect to multiple namespaced tool-orchestrator MCP endpoints (/mcp/<namespace>), configured as a comma-delimited list of namespaces via an environment variable, instead of only the root /mcp URL."
-  status: in-progress
+  status: ready-for-handoff
   wip_limit: 1
 
 items:
@@ -459,7 +459,7 @@ items:
   - id: BL-011
     title: "Produce verification, retro and key learnings, and push the completion handoff"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     dependencies: [BL-010]
@@ -468,8 +468,11 @@ items:
       - "verification-report.md maps every acceptance criterion in the execution plan to evidence."
       - "retro.md and key-learnings.md follow AGENTS.md section 2.9.1."
       - "The verified branch is pushed once; no PR is opened (the human opens PRs)."
-    evidence: []
-    updated_at: 2026-12-07T23:37:42Z
+    evidence:
+      - "planning/sprint-73-e6sq95/verification-report.md"
+      - "planning/sprint-73-e6sq95/retro.md, key-learnings.md"
+      - "planning/sprint-73-e6sq95/publication.yaml; validate_deliverable.sh final run 38 passed, 0 failed"
+    updated_at: 2026-12-08T00:59:26Z
     history:
       - at: 2026-12-07T19:58:00Z
         from: null
@@ -480,6 +483,16 @@ items:
         from: todo
         to: todo
         reason: "Human approved execution plan rev. 2 and asked to begin implementation."
+        turn_id: REQ-004
+      - at: 2026-12-08T00:56:48Z
+        from: todo
+        to: in-progress
+        reason: "Started: verification report, retro, key learnings, completion push."
+        turn_id: REQ-004
+      - at: 2026-12-08T00:59:26Z
+        from: in-progress
+        to: done
+        reason: "Verification report maps every AC to evidence; retro and key learnings written; validation 38/0; single handoff push follows this commit."
         turn_id: REQ-004
 
   - id: BL-012

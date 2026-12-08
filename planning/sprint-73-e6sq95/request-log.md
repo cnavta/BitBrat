@@ -143,3 +143,9 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Human decision**: "Keep it set".
 
 **Actions**: copied the worktree's `env/staging/llm-bot.yaml` to the main checkout (untracked; `cmp` confirmed the main copy equalled the pre-sprint original first, and equals the worktree copy after). Note: until this branch merges, a deploy from the main checkout runs pre-Sprint-73 llm-bot code, which ignores the variable and uses root `/mcp`; after the merge the main checkout's deploys keep the four namespaces.
+
+**Closeout (REQ-004, BL-011)**:
+- `verification-report.md` (every AC and backlog item mapped to evidence; deviations listed), `retro.md` (OBS-001…006, PART-001…003, FOLLOW-001…004), `key-learnings.md` (LEARN-001…004), `publication.yaml` (push pending, PR by the human).
+- Final `validate_deliverable.sh`: 38 passed, 0 failed, 1 warning (uncommitted BL-011 start entry).
+- Sprint status `ready-for-handoff` (manifest and backlog). Only the human can mark the sprint complete.
+- Commit 12: closeout artifacts. Then one push of the branch to `origin` (new remote branch); no PR (the human opens PRs).
