@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-73-e6sq95-backlog
-  updated_at: 2026-12-07T23:58:29Z
+  updated_at: 2026-12-08T00:01:23Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
 
@@ -456,7 +456,7 @@ items:
   - id: BL-012
     title: "Serve MCP with auth on tool-orchestrator namespace endpoints (D10)"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     dependencies: [BL-001]
@@ -467,11 +467,26 @@ items:
       - "With MCP_AUTH_TOKEN set, a request without the token (Authorization Bearer, x-mcp-token or ?token=) gets 401, as on root /mcp; with the token it succeeds."
       - "An invalid namespace path still answers 400; root /mcp behavior is unchanged."
       - "Existing tool-orchestrator tests pass."
-    evidence: []
-    updated_at: 2026-12-08T00:10:00Z
+    evidence:
+      - "src/apps/tool-orchestrator-service.ts: handleMcpRequest uses createMcpHandler + toNodeHandler; namespace (and dead explicit /mcp) routes wrapped in mcpAuthMiddleware; GET registered (SDK answers 405)"
+      - "src/common/base-server.ts: MCP auth extracted to protected mcpAuthMiddleware() (identical behavior), used by setupMcpRoutes"
+      - "src/apps/tool-orchestrator-service/__tests__/mcp-namespace-endpoints.test.ts 10/10 (real SDK client over HTTP); 8 fail on base"
+      - "jest src/apps src/common: 138 suites passed, 0 failed; eslint + tsc clean"
+      - "documentation/guides/tool-orchestrator.md: 'MCP Endpoints: Root and Namespaces (Sprint 73)'; new links resolve (4 pre-existing broken links untouched)"
+    updated_at: 2026-12-08T00:01:23Z
     history:
       - at: 2026-12-08T00:10:00Z
         from: null
         to: todo
         reason: "Added by human decision after finding that /mcp/<namespace> answers 500 on staging (handler missing) and has no auth."
+        turn_id: REQ-005
+      - at: 2026-12-07T23:58:29Z
+        from: todo
+        to: in-progress
+        reason: "Started: SDK request handling and auth on tool-orchestrator namespace endpoints."
+        turn_id: REQ-005
+      - at: 2026-12-08T00:01:23Z
+        from: in-progress
+        to: done
+        reason: "All acceptance criteria met; 8 of the 10 new tests fail against the base orchestrator (the 2 that pass cover unchanged behavior)."
         turn_id: REQ-005

@@ -2465,12 +2465,12 @@ export class Bit {
   }
 
   /**
-   * MCP SDK 2.0: Setup HTTP routes for MCP server.
-   * Uses toNodeHandler() to create a stateless Express handler that creates a new server per request.
+   * MCP_AUTH_TOKEN check for MCP HTTP endpoints. When the variable is set, a request must carry the token
+   * as `x-mcp-token`, `?token=` or `Authorization: Bearer <token>`, otherwise it gets 401. Sprint 73:
+   * shared with tool-orchestrator's `/mcp/<namespace>` endpoints so they enforce the same check as `/mcp`.
    */
-  private setupMcpRoutes() {
-    // Auth middleware - support Bearer token and custom headers
-    const authMiddleware: RequestHandler = (req, res, next) => {
+  protected mcpAuthMiddleware(): RequestHandler {
+    return (req, res, next) => {
       const authToken = process.env.MCP_AUTH_TOKEN;
       if (authToken) {
         let providedToken = req.headers["x-mcp-token"] || req.query.token;
@@ -2492,6 +2492,15 @@ export class Bit {
       }
       next();
     };
+  }
+
+  /**
+   * MCP SDK 2.0: Setup HTTP routes for MCP server.
+   * Uses toNodeHandler() to create a stateless Express handler that creates a new server per request.
+   */
+  private setupMcpRoutes() {
+    // Auth middleware - support Bearer token and custom headers
+    const authMiddleware = this.mcpAuthMiddleware();
 
     // MCP SDK 2.0: Single /mcp endpoint using createMcpHandler + toNodeHandler
     // createMcpHandler wraps the server factory with a .fetch method compatible with toNodeHandler
