@@ -8,7 +8,9 @@ goal: Remediate the top-priority follow-up items and bugs that Sprints 71, 72
   of the approved backlog).
 owner: castiron-cnavta
 createdAt: 2026-12-08T21:37:08.423Z
-status: ready-for-handoff
+status: complete
 links:
   branch: feature/sprint-74-825vr9-sprint-74-follow-up-items-from
 notes: Sprint initialized via MCP start-sprint tool
+completedAt: 2026-12-09T21:22:28.084Z
+completionMode: normal

@@ -3,7 +3,7 @@
 **Sprint**: sprint-74-825vr9 (follow-up items and bugs from Sprints 71–73)
 **Branch**: `feature/sprint-74-825vr9-sprint-74-follow-up-items-from` (branch point `0e1694a4`; compared against `origin/main` `5b6ed3e2`, Release 0.55.0)
 **Plan**: execution-plan.md rev. 2 (approved in REQ-003; D10 and D11 added in REQ-004)
-**Status**: implementation, local validation and staging end-to-end validation complete; ready for handoff (BL-019).
+**Status**: complete. The human declared "Sprint complete" on 2026-12-09 (REQ-006); implementation, local validation and staging end-to-end validation are done.
 
 ## Summary
 

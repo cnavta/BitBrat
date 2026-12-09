@@ -328,3 +328,17 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Handoff push (REQ-005)**, 2026-12-09T21:04Z:
 - `git push -u origin feature/sprint-74-825vr9-sprint-74-follow-up-items-from`: exit 0, new branch. `git ls-remote` at 21:04:53Z: `778e79a9536006c778ac989aed72b280716d0a00`, equal to the local head. One push; no PR, tag or release by the LLM.
 - `publication.yaml` now says `pushStatus: succeeded` with the pushed head. That change and this entry are in a local commit made after the push; it is not on origin and goes with the completion record once the human declares the sprint complete.
+
+## REQ-006 – Sprint complete
+**Timestamp**: 2026-12-09T21:22:47Z
+**Human**: "Sprint complete. Please complete the sprint using the MCP tooling, finalized all required documentation, then commit and push all changes."
+
+**LLM interpretation**:
+- The completion declaration of AGENTS.md §2.9, mode `normal`.
+- "commit and push all changes" authorizes a second push of this branch, for the completion record and the local commit 8c354c80. It replaces the single-push rule for this turn only. No PR, tag, release or version bump.
+
+**Actions**:
+- Sprint MCP `complete-sprint` (`sprint-74-825vr9`, `normal`): validated `verification-report.md`, `retro.md`, `key-learnings.md`; manifest `status: complete`, `completedAt: 2026-12-09T21:22:28.084Z`, `completionMode: normal`.
+- `publication.yaml`: completion fields set. `verification-report.md` and `retro.md`: status lines name the declaration.
+- No PR exists for the branch (`gh pr list`, read-only); the human opens it.
+- The main checkout has uncommitted sprint-index and older manifest changes from the sprint tooling; not touched (D1).

@@ -1,7 +1,7 @@
 branch: feature/sprint-74-825vr9-sprint-74-follow-up-items-from
 remote: origin
-headCommit: 778e79a9536006c778ac989aed72b280716d0a00 # head of the branch on origin (git ls-remote, 2026-12-09T21:04:53Z); validation ran at 11d95cf2, the commit below it
-pushStatus: succeeded # pending | succeeded | failed | waived; one push, 2026-12-09T21:04Z. This line was changed after the push, in a local commit that is not on origin
+headCommit: 778e79a9536006c778ac989aed72b280716d0a00 # head on origin after the handoff push (git ls-remote, 2026-12-09T21:04:53Z); validation ran at 11d95cf2
+pushStatus: succeeded # pending | succeeded | failed | waived; handoff push 2026-12-09T21:04Z. A second push, requested by the human in REQ-006, carries the completion record; its head is the commit that contains this line or a later one
 validation:
   script: planning/sprint-74-825vr9/validate_deliverable.sh
   result: "Passed 83, Failed 0, Warnings 1 (--install, 2026-12-09T21:00:31Z to 21:02:44Z at 11d95cf2; the warning is 21 documentation links that were already broken in the base versions)"
@@ -17,6 +17,6 @@ pr:
 release:
   decision: human # no version bump, tag or release by the LLM (execution-plan §11)
 completion:
-  declaredAt: null # set when the human says "Sprint complete"
-  completedAt: null
-  completionMode: null
+  declaredAt: "2026-12-09T21:22:47Z" # human: "Sprint complete." (REQ-006); the time the declaration was recorded
+  completedAt: "2026-12-09T21:22:28.084Z" # sprint MCP complete-sprint
+  completionMode: normal
