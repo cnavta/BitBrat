@@ -131,6 +131,10 @@ for f in \
   $SPRINT/check-doc-links.js \
   $SPRINT/dev-mcp-stdout-probe.js \
   $SPRINT/evidence/bl-001-baseline.md \
+  $SPRINT/evidence/bl-018-staging-e2e.md \
+  $SPRINT/verification-report.md \
+  $SPRINT/retro.md \
+  $SPRINT/key-learnings.md \
   src/common/__tests__/base-server-shutdown.test.ts \
   src/common/tool-count-warning.ts \
   src/common/__tests__/tool-count-warning.test.ts \
@@ -163,6 +167,8 @@ STRATEGY=tools/brat/src/orchestration/deployment/docker-compose-strategy.ts
 require_grep "BL-003: a hung shutdown is logged and ends with exit 1" "'base_server.shutdown.timeout'" src/common/base-server.ts
 require_grep "BL-003: BIT_SHUTDOWN_TIMEOUT_MS is an optional numeric setting" "name: 'BIT_SHUTDOWN_TIMEOUT_MS', defaultValue: 8_000" src/common/tool-lifecycle-config.ts
 require_grep "BL-004: the single-service compose file is completed for remote hosts" "private finalizeMinimalCompose(" "$STRATEGY"
+require_grep "BL-004/BL-018: the single-service compose file names the external network by its declared Docker name" "name: externalNetworkName," "$STRATEGY"
+forbid_grep "BL-004/BL-018: the external network is not named by its compose key" "name: networkName," "$STRATEGY"
 require_grep "BL-005: dev-mcp start keeps stdout for the protocol" "reserveStdoutForProtocol();" tools/brat/src/oclif-commands/dev-mcp/start.ts
 require_grep "BL-005: brat mcp setup writes the launcher entry" "tools/brat/bin/dev-mcp.js" tools/brat/src/cli/mcp-setup.ts
 require_grep "BL-006: a dry run does not sync to the remote host" "[dry-run] Would sync" tools/brat/src/orchestration/docker/orchestrator.ts

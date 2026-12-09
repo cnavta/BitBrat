@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-74-825vr9-backlog
-  updated_at: 2026-12-09T20:58:22Z
+  updated_at: 2026-12-09T20:59:03Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-74-825vr9/execution-plan.md  # approved rev. 2 (REQ-003)
@@ -824,7 +824,7 @@ items:
   - id: BL-019
     title: "Close out: verification report, retro, key learnings, publication record and handoff push"
     priority: P0
-    status: todo
+    status: in-progress
     approval: approved
     owner: llm
     source: ["AGENTS.md §2.7-§2.9.1"]
@@ -838,7 +838,7 @@ items:
       - "The branch contains only sprint changes; publication.yaml records the head and the push."
       - "The branch is pushed once; no PR is opened by the LLM."
     evidence: []
-    updated_at: 2026-12-08T22:33:35Z
+    updated_at: 2026-12-09T20:59:03Z
     history:
       - at: 2026-12-08T21:52:00Z
         from: null
@@ -850,6 +850,11 @@ items:
         to: todo
         reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
         turn_id: REQ-003
+      - at: 2026-12-09T20:59:03Z
+        from: todo
+        to: in-progress
+        reason: "Started: closeout documents, final validation, sprint status, single push."
+        turn_id: REQ-005
 
   - id: BL-020
     title: "Restore the four files that differ from origin/main to origin/main's content (D10)"

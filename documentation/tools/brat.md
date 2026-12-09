@@ -241,7 +241,7 @@ What it does on a docker-compose context:
 
 | Step | Local context | Remote context |
 |------|---------------|----------------|
-| Compose file | Writes `.docker-compose.<service>.temp.yaml` in the repository root: the one service, the build-only `bitbrat-base` image definition and the existing network as `external`. No infrastructure service, no `depends_on`. | The same file, copied with `scp` to `<remoteDir>/.docker-compose.<service>.temp.yaml`. Compose runs on the remote host inside `remoteDir`. |
+| Compose file | Writes `.docker-compose.<service>.temp.yaml` in the repository root: the one service, the build-only `bitbrat-base` image definition and the existing network as `external`, under the Docker name the context's compose file declares for it (staging: `bitbrat-staging-network`). No infrastructure service, no `depends_on`. | The same file, copied with `scp` to `<remoteDir>/.docker-compose.<service>.temp.yaml`. Compose runs on the remote host inside `remoteDir`. |
 | Files | Uses the working tree. | Re-syncs the deployment files to `remoteDir` (the same sync as `--all`). |
 | Build | Base image when its cache key changed, then the service image. | Base image, then `build --pull <service>`. |
 | Start | `up -d --no-build` of the minimal file. | `up -d --no-build <service>`. |
