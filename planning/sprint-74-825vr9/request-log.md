@@ -251,3 +251,27 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - The BL-017 evidence line quoted a regular expression with `\.` inside a double-quoted YAML string, which is not a valid escape. The backlog helper did not escape backslashes. Commit bb7c71d6 therefore contains a `backlog.yaml` that does not parse. The validation run recorded in `evidence/bl-017-validation.txt` ran before that line was written, so its backlog check passed on the earlier content.
 - Found one step later, when the parse check after the BL-018 transition failed. That failure also skipped this log entry, and the commit that followed claimed "backlog.yaml parses", which was false at that moment. The commit was amended before anything was pushed: the escape is fixed, the helper escapes backslashes, and the file parses (19 items; checked with js-yaml).
 - Nothing else is affected: no code or test reads the backlog.
+
+## REQ-004 – Decisions on the four old files and on the staging run
+**Timestamp**: 2026-12-09T03:54:02Z
+**Human** (answers to two questions put by the LLM):
+- Question 1, what to do about the four files in which the kept base differs from `origin/main`: "Restore on branch (Recommended)"
+- Question 2, whether the staging steps are confirmed: "Confirmed, go ahead"
+
+**The questions as asked** (so the answers can be read against them):
+1. "The sprint branch's kept base (0e1694a4) differs from origin/main in four files, all in an older state: architecture.yaml (no tool-orchestrator service, staging host bitbrat.lan, which no longer resolves), package.json and package-lock.json (version 0.41.2, openai ^6), and CHANGELOG.md. A PR from this branch into main would carry them, and I cannot deploy to staging from this worktree. What should I do about these four files?" The chosen option read: "I add one commit on the sprint branch that sets the four files to origin/main's content. The PR then holds only Sprint 74 changes, the two expected-red test suites pass, and staging can be deployed from this worktree. The base commit itself is not rewritten."
+2. "Sprint 74 staging validation (BL-018) writes to the shared staging host. The steps: (1) one `brat bit deploy --all --loki --context staging`, which recreates every container including postgres, NATS and redis, with services down for several minutes (about 12 minutes in Sprint 73); (2) `docker stop` then `docker start` of three Bits: utility, scheduler, story-engine-mcp; (3) one single-service redeploy of utility; (4) one `--dry-run` deploy, which should write nothing; (5) about three @BitBrat chat messages. Do you confirm these steps?" The chosen option read: "I run steps 1 to 5 now with the usual safeguards (non-multiplexed SSH with retries, background deploy with a 120 s stall alarm, .secure.staging copied from the main checkout and compared, never read) and record the results."
+
+**LLM interpretation**:
+- **D10 (new)**: the four files are set to `origin/main`'s content in one commit on the sprint branch. D1 stands as far as the base commit goes (it is not rewritten; the main checkout and `unjust/crankle-floodpants` are not touched). Its effect on the tree's content ends with that commit. New backlog item BL-020.
+- **D11 (new)**: the five staging steps are confirmed as listed, and only those. Anything outside the list (an overlay change, a migration, a flag, a second `--all` deploy, stopping another container) needs a new confirmation.
+- BL-018 is unblocked after BL-020, because the validation deploy needs the restored `architecture.yaml`.
+
+**Actions**: BL-020 added (`todo`, approved). BL-018 stays `blocked` until BL-020 is done.
+
+**BL-020 (REQ-004)**, 2026-12-09T03:54Z–03:57Z, the four files restored (D10):
+- `git checkout origin/main -- architecture.yaml package.json package-lock.json CHANGELOG.md`. Effect in this tree: version 0.55.0, `openai ^7.47.0`, `tool-orchestrator` defined and active, staging host `staging.bitbrat.lan`.
+- `npm ci` with the restored lock file, build, `brat config validate`: pass.
+- Full `npx jest` twice: 536 suites passed, 0 failed (5986 tests). The two expected-red suites of the baseline pass, as predicted in BL-001.
+- `validate_deliverable.sh`: diffs are now taken against `5b6ed3e2` (origin/main at sprint start); a new check requires the four files to equal it; a missing `tool-orchestrator` is a failure, no longer a warning. Passed 77, Failed 0, Warnings 2.
+- Commit 16. BL-020 done.

@@ -14,22 +14,24 @@
 # staging end-to-end validation (BL-018), recorded in verification-report.md: agent-dev contexts are
 # unreliable (Sprint 70) and staging is the agreed test target (Sprint 72).
 #
-# The base (execution-plan D1): the human kept the sprint branch on 0e1694a4. That commit contains
-# origin/main (5b6ed3e2) and, on top of it, a merge that carries an older architecture.yaml,
-# package.json, package-lock.json and CHANGELOG.md (version 0.41.2). Its architecture.yaml does not
-# define tool-orchestrator and names the staging host bitbrat.lan. The script checks and reports
-# this as a warning. It has one consequence for the full suite:
+# The base (execution-plan D1, then D10 in REQ-004): the sprint branch starts at 0e1694a4, a commit
+# that contains origin/main (5b6ed3e2) plus an older architecture.yaml, package.json,
+# package-lock.json and CHANGELOG.md (version 0.41.2, no tool-orchestrator service). On the human's
+# decision D10 the four files were set back to origin/main's content in one sprint commit (BL-020).
+# The script therefore compares against origin/main's commit and requires that the four files equal it.
 #
-# EXPECTED FAILURES on this base (no suite is excluded; both run and must fail in exactly this way).
-# Recorded in evidence/bl-001-baseline.md before any sprint commit:
+# EXPECTED FAILURES: none since BL-020. While the old architecture.yaml was in the tree
+# (BL-001 to BL-017), two source-guard tests failed because it had no tool-orchestrator service
+# (evidence/bl-001-baseline.md):
 #   src/common/__tests__/feature-flags-sprint71.test.ts
 #     "Sprint 71 settings are never required keys (D10 source guard) computes none of them as
 #      required for any service": `Expected value: "tool-orchestrator"`
 #   src/common/__tests__/feature-flags-sprint72.test.ts
 #     "Sprint 72 settings are never required keys (D12 source guard) computes none of them as
 #      required for any service": `Expected: ArrayContaining ["tool-orchestrator", "api-gateway"]`
-# Cause: architecture.yaml on the base has no tool-orchestrator service. When architecture.yaml
-# defines tool-orchestrator (after the branch is brought onto origin/main), nothing may fail.
+# No suite is excluded. If architecture.yaml ever lacks tool-orchestrator again, the script reports
+# it as a failure of the base check and accepts exactly those two test failures, so that the rest
+# of the suite can still be judged.
 #
 # The full suite runs twice (BL-013): the second run shows that the first left nothing behind
 # that changes a result. The working tree and the git-ignored .env.brat are compared before and
@@ -40,7 +42,8 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 SPRINT=planning/sprint-74-825vr9
-BASE="${SPRINT_BASE:-0e1694a4}"   # sprint branch point, kept by D1
+BRANCH_POINT=0e1694a4               # sprint branch point (D1); contains origin/main
+BASE="${SPRINT_BASE:-5b6ed3e2}"     # origin/main at sprint start (Release 0.55.0); diffs are taken against it
 FULL_RUNS=2
 INSTALL=false
 for arg in "$@"; do
@@ -83,11 +86,17 @@ forbid_grep() {
 echo "🔍 Sprint 74 validation (root: $ROOT, base: $BASE)"
 echo
 
-echo "🌿 Base (execution-plan D1)"
-if git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then
-  pass "the sprint base $BASE is an ancestor of HEAD"
+echo "🌿 Base (execution-plan D1 and D10)"
+if git merge-base --is-ancestor "$BRANCH_POINT" HEAD 2>/dev/null && git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then
+  pass "the branch point $BRANCH_POINT and origin/main at sprint start ($BASE) are ancestors of HEAD"
 else
-  fail "the sprint base $BASE is not an ancestor of HEAD"
+  fail "the branch point $BRANCH_POINT or $BASE is not an ancestor of HEAD"
+fi
+FOUR_FILES_DIFF="$(git diff --name-only "$BASE" -- architecture.yaml package.json package-lock.json CHANGELOG.md | tr '\n' ' ')"
+if [[ -z "$FOUR_FILES_DIFF" ]]; then
+  pass "architecture.yaml, package.json, package-lock.json and CHANGELOG.md equal origin/main's at sprint start (D10)"
+else
+  fail "files that must equal origin/main's differ: $FOUR_FILES_DIFF"
 fi
 if git rev-parse --verify --quiet origin/main >/dev/null && git merge-base --is-ancestor origin/main HEAD 2>/dev/null; then
   pass "origin/main is an ancestor of HEAD"
@@ -99,7 +108,7 @@ if grep -qE '^  tool-orchestrator:' architecture.yaml; then
   pass "architecture.yaml defines tool-orchestrator"
 else
   HAS_TOOL_ORCHESTRATOR=false
-  warn "architecture.yaml does not define tool-orchestrator (D1). Two feature-flags suites are expected to fail; do not deploy --all from this tree without a decision (BL-018)"
+  fail "architecture.yaml does not define tool-orchestrator; do not deploy from this tree"
 fi
 echo
 
@@ -326,7 +335,7 @@ else
       if $HAS_TOOL_ORCHESTRATOR; then
         pass "full test suite (npx jest), run $n of $FULL_RUNS: $SUMMARY"
       else
-        pass "full test suite (npx jest), run $n of $FULL_RUNS: only the two expected failures of this base. $(echo "$SUMMARY" | head -1)"
+        pass "full test suite (npx jest), run $n of $FULL_RUNS: only the two failures caused by architecture.yaml without tool-orchestrator. $(echo "$SUMMARY" | head -1)"
       fi
       rm -f "$RESULT" "$LOG"
     else

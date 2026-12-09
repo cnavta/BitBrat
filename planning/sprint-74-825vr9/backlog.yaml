@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-74-825vr9-backlog
-  updated_at: 2026-12-09T00:29:03Z
+  updated_at: 2026-12-09T03:57:20Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-74-825vr9/execution-plan.md  # approved rev. 2 (REQ-003)
@@ -813,3 +813,42 @@ items:
         to: todo
         reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
         turn_id: REQ-003
+
+  - id: BL-020
+    title: "Restore the four files that differ from origin/main to origin/main's content (D10)"
+    priority: P0
+    status: done
+    approval: approved
+    owner: llm
+    source: ["REQ-004 decision D10", "BL-017 finding (base 0e1694a4 differs from origin/main in four files)"]
+    estimate_hours: 0.5
+    dependencies: [BL-017]
+    blocked_reason: null
+    acceptance:
+      - "One commit on the sprint branch sets architecture.yaml, package.json, package-lock.json and CHANGELOG.md to the content of origin/main (5b6ed3e2); the base commit is not rewritten and no other file changes in that commit except sprint records."
+      - "git diff origin/main HEAD lists none of the four files."
+      - "npm ci, npm run build and brat config validate pass with the restored files."
+      - "The two feature-flags suites that were expected to fail on the kept base pass; the full npx jest has no failure, twice."
+      - "validate_deliverable.sh passes with the base checks updated to the new state."
+    evidence:
+      - "architecture.yaml, package.json, package-lock.json and CHANGELOG.md checked out from origin/main (5b6ed3e2): git diff 5b6ed3e2 lists none of them; the base commit 0e1694a4 is not rewritten"
+      - "evidence/bl-020-validation.txt: validate_deliverable.sh --install 2026-12-09T03:54:27Z to 03:57:05Z, exit 0. Passed 77, Failed 0, Warnings 2 (21 links already broken in the base versions; uncommitted BL-020 files)"
+      - "Full npx jest, both runs: 536 suites passed, 0 failed, 38 skipped; 5986 tests passed, 0 failed, 316 skipped. The two feature-flags suites that failed on the old architecture.yaml pass"
+      - "validate_deliverable.sh now compares against 5b6ed3e2, requires the four files to equal it, and fails if architecture.yaml lacks tool-orchestrator"
+    updated_at: 2026-12-09T03:57:20Z
+    history:
+      - at: 2026-12-09T03:54:02Z
+        from: null
+        to: todo
+        reason: "Created on the human's decision D10 in REQ-004 (\"Restore on branch (Recommended)\")."
+        turn_id: REQ-004
+      - at: 2026-12-09T03:54:02Z
+        from: todo
+        to: in-progress
+        reason: "Started on the human's decision D10."
+        turn_id: REQ-004
+      - at: 2026-12-09T03:57:20Z
+        from: in-progress
+        to: done
+        reason: "The four files equal origin/main's; clean install, build, config validate and the full suite (twice, no failure) pass."
+        turn_id: REQ-004
