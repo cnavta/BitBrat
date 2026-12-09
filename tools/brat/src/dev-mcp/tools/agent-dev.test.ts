@@ -5,11 +5,29 @@
  * Full integration tests require Docker and are handled in E2E test suite.
  */
 
-import { agentDevProvisionTool, agentDevStartTool, agentDevStopTool, agentDevDestroyTool, agentDevTools } from './agent-dev';
+import * as fs from 'fs';
+import * as path from 'path';
+import { agentDevProvisionTool, agentDevStartTool, agentDevStopTool, agentDevDestroyTool, agentDevTools, setAgentDevManager } from './agent-dev';
+import { AgentDevContextManager } from '../agent-dev-context-manager';
+import { createTempRepoRoot, type TempRepoRoot } from '../test-utils/temp-repo-root';
 import type { TargetConnection } from '../types';
 
 describe('Agent-Dev MCP Tools - Sprint 358', () => {
   let mockConnection: TargetConnection;
+
+  // Sprint 74 (BL-013): the handlers work on a temporary root. Before, 'provision returns JSON
+  // response' provisioned a real context into the working repository and left it there.
+  let temp: TempRepoRoot;
+
+  beforeAll(() => {
+    temp = createTempRepoRoot();
+    setAgentDevManager(new AgentDevContextManager(temp.root));
+  });
+
+  afterAll(() => {
+    setAgentDevManager(undefined);
+    temp.cleanup();
+  });
 
   beforeEach(() => {
     // Create mock connection
@@ -174,6 +192,15 @@ describe('Agent-Dev MCP Tools - Sprint 358', () => {
       // Should be valid JSON (either success or error)
       const text = (result.content[0] as any).text;
       expect(() => JSON.parse(text)).not.toThrow();
+
+      // Sprint 74 (BL-013): it is the success answer, and the context was written under the
+      // temporary root, not into the repository.
+      const provisioned = JSON.parse(text);
+      expect(result.isError).toBeFalsy();
+      const name = provisioned.context.name;
+      expect(name).toMatch(/^agent-dev-\d+-[a-f0-9]+$/);
+      expect(fs.existsSync(path.join(temp.root, 'env', name, 'global.yaml'))).toBe(true);
+      expect(fs.readFileSync(path.join(temp.root, '.brat', 'ephemeral-contexts.yaml'), 'utf8')).toContain(name);
     });
 
     it('start returns JSON response', async () => {

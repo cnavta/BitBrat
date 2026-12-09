@@ -19,13 +19,22 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { AgentDevContextManager } from './agent-dev-context-manager';
 import type { ProvisionResult } from './agent-dev-context-manager';
+import { createTempRepoRoot, type TempRepoRoot } from './test-utils/temp-repo-root';
 
 describe('Agent-Dev E2E Lifecycle Tests - Sprint 358', () => {
   let manager: AgentDevContextManager;
-  const repoRoot = path.resolve(__dirname, '../../../..');
+  // Sprint 74 (BL-013): a temporary root. This suite used the working repository: every run
+  // rewrote .brat/ephemeral-contexts.yaml and .env.brat, and the cleanupAll() below destroyed
+  // every agent-dev context in the repository (docker compose down -v included), also the ones a
+  // developer had provisioned. The start/stop tests (skipped since Sprint 358) need a full
+  // checkout to build images; do not point them at the working repository when re-enabling them.
+  let temp: TempRepoRoot;
+  let repoRoot: string;
   const provisionedContexts: string[] = [];
 
   beforeAll(() => {
+    temp = createTempRepoRoot();
+    repoRoot = temp.root;
     manager = new AgentDevContextManager(repoRoot);
   });
 
@@ -39,6 +48,8 @@ describe('Agent-Dev E2E Lifecycle Tests - Sprint 358', () => {
       }
     } catch (error) {
       console.warn('Cleanup failed:', (error as Error).message);
+    } finally {
+      temp.cleanup();
     }
   }, 60000); // 60 second timeout for cleanup (Docker container teardown can be slow)
 

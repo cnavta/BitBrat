@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-74-825vr9-backlog
-  updated_at: 2026-12-08T23:59:59Z
+  updated_at: 2026-12-09T00:20:04Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-74-825vr9/execution-plan.md  # approved rev. 2 (REQ-003)
@@ -568,7 +568,7 @@ items:
   - id: BL-013
     title: "Stop agent-dev tests from writing into the repository"
     priority: P2
-    status: todo
+    status: done
     approval: approved
     owner: llm
     source: ["S72 verification (BL-016 first run, excluded suites)", "S72 LEARN-009", "Sprint 70 FOLLOW-006"]
@@ -581,8 +581,14 @@ items:
       - "After a full npx jest, git status --short shows no change outside the sprint's own edits, in two consecutive runs."
       - "No suite is excluded from validate_deliverable.sh for residue reasons."
       - "Test coverage of the provision, start, stop and destroy handlers is not reduced: the same assertions run."
-    evidence: []
-    updated_at: 2026-12-08T22:33:35Z
+    evidence:
+      - "Writers identified by running each suite alone with a file-change detector: tools/brat/src/dev-mcp/tools/agent-dev.test.ts ('provision returns JSON response' called the real handler: .brat/ephemeral-contexts.yaml entry, env/agent-dev-<id>/ with 21 files, infrastructure/docker-compose/docker-compose.agent-dev-<id>.yaml, .env.brat; never destroyed) and tools/brat/src/dev-mcp/agent-dev-e2e.test.ts (AgentDevContextManager on path.resolve(__dirname, '../../../..'); afterAll cleanupAll() destroyed every agent-dev context in the repository)"
+      - ".env.brat writer: scaffoldEnvironment(), tools/brat/src/commands/context/create.ts:544-546, called by provision()"
+      - "Fix: setAgentDevManager() seam in tools/agent-dev.ts; test-utils/temp-repo-root.ts; both suites use a temporary root and remove it. Same assertions: agent-dev.test.ts 26 passed (3 assertions added), agent-dev-e2e.test.ts 13 passed, 3 skipped, as before"
+      - "Also fixed: src/common/__tests__/base-server-yaml.test.ts wrote the real architecture.yaml back in afterAll on every run; it only reads now"
+      - "Full npx jest twice in a row (2026-12-09T00:18:23Z and 00:19:00Z): 534 suites passed, 2 failed (the two expected-red feature-flags suites from BL-001), 38 skipped; 5984 tests passed; git status identical before and after both; .env.brat hash unchanged; no agent-dev containers; no temporary roots left"
+      - "Left as they are (transient, removed by the test itself, no residue): .brat/.doctor-test (config.doctor's writability check), tests/integration/__test-output__, tools/brat/src/validation/temp-*"
+    updated_at: 2026-12-09T00:20:04Z
     history:
       - at: 2026-12-08T21:52:00Z
         from: null
@@ -593,6 +599,16 @@ items:
         from: todo
         to: todo
         reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+      - at: 2026-12-08T23:59:59Z
+        from: todo
+        to: in-progress
+        reason: "Started."
+        turn_id: REQ-003
+      - at: 2026-12-09T00:20:04Z
+        from: in-progress
+        to: done
+        reason: "Agent-dev tests work on a temporary root; two consecutive full runs leave git status and the git-ignored .env.brat unchanged."
         turn_id: REQ-003
 
   - id: BL-014

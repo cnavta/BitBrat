@@ -1,23 +1,11 @@
-import fs from 'fs';
-import path from 'path';
 import { Bit } from '../base-server';
 
 describe('BaseServer.loadArchitectureYaml', () => {
-  const yamlPath = path.resolve(process.cwd(), 'architecture.yaml');
-  let originalYamlContent: string | null = null;
-
-  beforeAll(() => {
-    if (fs.existsSync(yamlPath)) {
-      originalYamlContent = fs.readFileSync(yamlPath, 'utf8');
-    }
-  });
-
-  afterAll(() => {
-    // Restore original if we messed with it (though we shouldn't have)
-    if (originalYamlContent !== null) {
-      fs.writeFileSync(yamlPath, originalYamlContent);
-    }
-  });
+  // Sprint 74 (BL-013): these tests only read architecture.yaml. Until Sprint 74 this suite read
+  // the file in beforeAll and wrote it back in afterAll "in case": a truncate-and-write of the
+  // repository's canonical configuration during every test run, while other suites read it in
+  // parallel, and a silent revert of any edit made during the run. Do not write the real file
+  // from a test; use a temporary directory.
 
   it('should load the real architecture.yaml from the project root', () => {
     const arch = Bit.loadArchitectureYaml();
