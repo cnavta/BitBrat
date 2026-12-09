@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-74-825vr9-backlog
-  updated_at: 2026-12-09T06:22:40Z
+  updated_at: 2026-12-09T20:58:22Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-74-825vr9/execution-plan.md  # approved rev. 2 (REQ-003)
@@ -170,7 +170,8 @@ items:
       - "Reproduction of the build context defect with docker compose config: context ../.. in a root-level file resolves two directories above the repository; context . resolves to it (request-log BL-004)"
       - "jest tools/brat: 131 suites passed, 0 failed; existing docker-compose-strategy and orchestrator tests unmodified"
       - "documentation/tools/brat.md (brat bit deploy <service>)"
-    updated_at: 2026-12-08T22:55:50Z
+      - "Staging, 2026-12-09T20:54:09Z-20:54:18Z: bit deploy utility --context staging exit 0; only bitbrat-staging-utility-1 recreated, 26 of 27 containers unchanged, host port 3018 kept (evidence/bl-018-staging-e2e.md S3). The first attempt at 20:52Z failed on the network name; the BL-004 test had asserted the wrong value."
+    updated_at: 2026-12-09T20:58:22Z
     history:
       - at: 2026-12-08T21:52:00Z
         from: null
@@ -192,6 +193,11 @@ items:
         to: done
         reason: "All acceptance criteria met at unit level: three defects reproduced, remote transfer and remote path, base image and build context in the minimal file, only the named service built and started, local commands unchanged, transfer failure stops before the orchestrator; plus the service keeps its host port. Real remote run is BL-018 S3."
         turn_id: REQ-003
+      - at: 2026-12-09T20:58:22Z
+        from: done
+        to: done
+        reason: "Fourth defect found on staging in BL-018 and fixed (commit 0560b2da): the minimal compose file named the external network by its compose key, not by its declared Docker name. The item stays done; its staging confirmation is BL-018 S3."
+        turn_id: REQ-005
 
   - id: BL-005
     title: "Make the bitbrat-dev MCP server connect reliably: stderr-only logs and a launcher that works in a fresh worktree (D6)"
@@ -746,13 +752,13 @@ items:
   - id: BL-018
     title: "Validate the sprint end to end on staging"
     priority: P1
-    status: blocked
+    status: done
     approval: approved
     owner: partnership
     source: ["execution-plan §8", "S71 LEARN-006", "S72 LEARN-006", "S73 LEARN-001"]
     estimate_hours: 3.5
     dependencies: [BL-017]
-    blocked_reason: "The human has to run gcloud auth login on the workstation; without a local access token the staging pre-deploy hook exits 1 and the confirmed --all deploy cannot start."
+    blocked_reason: null
     acceptance:
       - "Before any staging write, the human has confirmed the exact steps, with each disruptive or permanent effect named."
       - "S1: one bit deploy --all --loki --context staging of the sprint head from this worktree succeeds for every service; the stop-phase duration is recorded against the 4-5 minute baseline."
@@ -767,7 +773,17 @@ items:
       - "Staging's end state is recorded, and any overlay change is copied to the main checkout only with the human's decision."
     evidence:
       - "planning/sprint-74-825vr9/evidence/bl-018-staging-e2e.md"
-    updated_at: 2026-12-09T06:22:40Z
+      - "S1: deploy run by the human; 1119 of 1121 host files identical to this worktree (the other two are generated .env.brat copies), 19 images built 18:59:30Z, 27 containers created 19:04:21Z-19:04:41Z, Sprint 74 code inside the containers. Gap: the deploy output, its duration and the stop-phase duration were not recorded"
+      - "S2: docker stop of utility, scheduler, story-engine-mcp took 0.20 s, 0.24 s, 0.17 s with rc 0 and container exit code 0 (10 s and 137 before); close() 24, 18, 15 ms; tool-orchestrator logged stopped_received, tools_deprecated and bit_stopped, and tools_reactivated after docker start; registry rows deprecated then active"
+      - "S3: single-service deploy of utility, second attempt exit 0 in 9 s; only the utility container changed, 26 of 27 unchanged, port kept"
+      - "S4: dry run 2026-12-09T04:00:24Z-04:00:26Z; 3015 remote entries, 27 containers and the images identical before and after"
+      - "S5: tool-args-check.js --verify-logs exit 0, correlationId 84671e10-11ad-47bc-aca3-0ba46261c472, toolArgsKeys [key,name,scopeType,scopeValue] on mcp_server.tool_execution_via_namespace_endpoint"
+      - "S6: 36981 tool_registry lines with a string msg, 0 character-map lines, found by a Loki message query; 2 object-msg lines come from the four tool-gateway.ts calls listed in BL-008"
+      - "S7: llm-bot 0 schema_fallback and 0 other lookup lines (168 for 4 requests before); reply used the tool argument"
+      - "S8: launcher without dist/ connects through the main checkout build; message.send round trip 4170 ms, llm-bot replied pong"
+      - "BIT_SHUTDOWN_TIMEOUT_MS default 8 s confirmed, no adjustment"
+      - "End state 2026-12-09T20:56:15Z: 26 running, all Bits healthy except context-pack (unhealthy since Sprint 70); no overlay, flag, migration or row changed; 2 chat messages sent"
+    updated_at: 2026-12-09T20:58:22Z
     history:
       - at: 2026-12-08T21:52:00Z
         from: null
@@ -794,6 +810,16 @@ items:
         to: blocked
         reason: "Waiting for the human: local gcloud needs a new sign-in (gcloud auth login). The staging pre-deploy hook depends on the locally generated access token, so the --all deploy (step 1 of D11) was not started. S4 passed and the S8 connection part passed; S1, S2, S3, S5, S6, S7 and the S8 round trip are open."
         turn_id: REQ-004
+      - at: 2026-12-09T20:50:10Z
+        from: blocked
+        to: in-progress
+        reason: "Unblocked: the human signed in to gcloud and ran the --all deploy from this worktree (REQ-005); staging runs the sprint head's code (checksums and container contents verified read-only)."
+        turn_id: REQ-005
+      - at: 2026-12-09T20:58:22Z
+        from: in-progress
+        to: done
+        reason: "S1 to S8 done on staging. S1 was run by the human (REQ-005) and verified afterwards; its output and stop-phase duration were not recorded. S3 passed after a fourth single-service defect was fixed (0560b2da). BIT_SHUTDOWN_TIMEOUT_MS default confirmed."
+        turn_id: REQ-005
 
   - id: BL-019
     title: "Close out: verification report, retro, key learnings, publication record and handoff push"

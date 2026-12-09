@@ -289,3 +289,29 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - The second terminal for `gcloud auth login` timed out after 7000 s without an answer; `gcloud auth print-access-token` still exits 1. No human input since REQ-004. No further terminal is opened.
 - BL-018 moved to `blocked` (06:22:40Z). Nothing was written to staging beyond the nothing-changing dry run; staging still runs the Sprint 73 deploy.
 - A background check waits (up to two hours) for a working local token, so the confirmed steps can continue once the human has signed in. The steps stay limited to the five of D11.
+
+## REQ-005 – The human signed in and redeployed staging
+**Timestamp**: 2026-12-09T20:50:10Z
+**Human**: "We added the gcp creds and redeployed to staging. Please continue"
+
+**LLM interpretation**:
+- Step 1 of D11 (the one `--all` deploy) was run by the human, not by the LLM. The LLM does not run a second `--all` deploy. The remaining confirmed steps stand: stop/start of utility, scheduler and story-engine-mcp, one single-service deploy of utility, the chat messages.
+- "Please continue" covers BL-018's remaining scenarios and the closeout (BL-019): final validation, one push of the branch, no PR.
+
+**Verified before continuing (read-only, 2026-12-09T20:48Z–20:50Z)**:
+- `gcloud auth print-access-token` exits 0.
+- All 27 staging containers were created at 2026-12-09T19:04:21Z–19:04:41Z (26 running, `bitbrat-base` exited as designed); the 19 service images were built at 18:59:30Z.
+- The deployed source equals this worktree: sha256 of 1121 files under `src`, `tools`, `infrastructure/docker-compose` plus `architecture.yaml`, `package.json`, `package-lock.json`, `Dockerfile.service` on the host; 1119 identical, the other two are generated `.env.brat` copies that exist only on the host; no tracked file under `src` or `tools` is missing there. Remote file times match this worktree's.
+- The running containers hold Sprint 74 code: `base_server.shutdown.complete` is in `/workspace/dist/common/base-server.js` of utility, scheduler, story-engine-mcp, tool-orchestrator and llm-bot; `toolArgsKeys` (4 places) and the namespace tool-count warning are in tool-orchestrator's entry file.
+- Local `.secure.staging` files and `env/staging` are still identical to the main checkout's.
+- Not available: the deploy's own output. Its duration, the per-service result line and the stop-phase duration were not recorded by the LLM, and Docker's event history for 18:45Z–19:06Z returned nothing.
+
+**BL-018 (REQ-005)**, 2026-12-09T20:50Z–20:56Z, the remaining staging scenarios (logged 2026-12-09T20:58Z):
+- S2 (step 2 of D11): `docker stop` of utility, scheduler and story-engine-mcp returned in 0.20 s, 0.24 s and 0.17 s with exit code 0; `close()` took 24, 18 and 15 ms; tool-orchestrator recorded `bit.stopped` and reactivated the tools after `docker start`. Pass.
+- S3 (step 3 of D11), attempt 1 at 20:52:06Z: exit 1, "network bitbrat-network declared as external, but could not be found". No container changed. **Slip found**: the BL-004 test fixture had the staging form of the network block, and the assertion written for it named the wrong value, so the test confirmed the defect. Fixed in commit 0560b2da (declared network name used; assertion corrected; three cases added; 4 of 16 fail on the previous code).
+- S3, attempt 2 at 20:54:09Z: exit 0; only the utility container was recreated, 26 of 27 unchanged, host port kept. Pass. The retry is counted as the same confirmed step: the first attempt changed no container, and the effect named in D11 (utility recreated once) happened once.
+- S5 at 20:54:35Z: `tool-args-check.js --verify-logs` exit 0; `toolArgsKeys` logged on the namespace path for the correlationId. S6: `tool_registry.*` entries have a string `msg` and are found in Loki. S7: no registry lookup line in llm-bot. S8 at 20:56:01Z: `message.send` round trip through the launcher without `dist/`. All pass.
+- Chat messages sent: 2. Staging end state recorded at 20:56:15Z. No overlay was changed, so nothing has to be copied to the main checkout.
+- Gap, stated in the evidence: the `--all` deploy was run by the human, so its output, duration and stop-phase duration are not recorded.
+- Observation on staging: each tool execution writes two tool-orchestrator log lines whose `msg` is an object (the four `modules/gateway/tool-gateway.ts` calls listed in BL-008).
+- BL-018 done. Evidence: `evidence/bl-018-staging-e2e.md`.
