@@ -240,3 +240,14 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Documentation links: the script compares each broken link with the base version of the same file. 21 are in the base versions (warning); none was added.
 - Finding: `jest.config.js` skips every test path matching `docker-compose.*\.test\.ts` when `docker info` fails. That pattern also matched the two strategy suites added in BL-004 and BL-006, which need no Docker. They are renamed to `.spec.ts` and run without Docker now. Three older suites that match the pattern are unchanged (`docker-compose-strategy.test.ts`, `docker-compose-strategy-secure-files.test.ts`, `generate-docker-compose.test.ts`); whether they need Docker was not checked.
 - Commit 14. BL-017 done.
+
+**BL-018 (REQ-003)**, 2026-12-09T00:29Z, blocked, question put to the human:
+- No staging write has been made for BL-018. Its first acceptance criterion requires the human's confirmation of the exact steps.
+- Established read-only: from this worktree `--context staging` resolves to `bitbrat.lan` (no DNS answer) and port 3004 (the fallback); `architecture.yaml` here has 19 active services with `tool-gateway` and without `tool-orchestrator`. Staging runs 27 containers from the Sprint 73 deploy, `tool-orchestrator` among them.
+- Proposal put to the human: run the validation from a temporary local copy of the sprint head in which the four files that differ from `origin/main` are taken from `origin/main`. Nothing is pushed from it; the sprint branch and the main checkout are not changed.
+- Second question put to the human: what to do about the four old files before the handoff push (see the BL-017 note).
+
+**Slip (REQ-003)**, 2026-12-09T00:29Z, `backlog.yaml` was unparseable in commit bb7c71d6:
+- The BL-017 evidence line quoted a regular expression with `\.` inside a double-quoted YAML string, which is not a valid escape. The backlog helper did not escape backslashes. Commit bb7c71d6 therefore contains a `backlog.yaml` that does not parse. The validation run recorded in `evidence/bl-017-validation.txt` ran before that line was written, so its backlog check passed on the earlier content.
+- Found one step later, when the parse check after the BL-018 transition failed. That failure also skipped this log entry, and the commit that followed claimed "backlog.yaml parses", which was false at that moment. The commit was amended before anything was pushed: the escape is fixed, the helper escapes backslashes, and the file parses (19 items; checked with js-yaml).
+- Nothing else is affected: no code or test reads the backlog.
