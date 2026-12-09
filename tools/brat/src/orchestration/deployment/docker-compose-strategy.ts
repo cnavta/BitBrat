@@ -304,10 +304,21 @@ export class DockerComposeStrategy implements DeploymentStrategy {
       const baseComposeContent = await fs.promises.readFile(baseComposeFilePath, 'utf-8');
       const baseCompose = yaml.load(baseComposeContent) as any;
 
-      // Extract network name from base compose (typically 'bitbrat-network')
+      // Extract the network's key from the base compose (typically 'bitbrat-network')
       const networkName = Object.keys(baseCompose.networks || {})[0] || 'bitbrat-network';
 
-      console.log(`[docker-compose-strategy] Using external network: ${networkName}`);
+      // Sprint 74 (BL-018, found on staging): the key and the Docker network name can differ. The staging
+      // base file declares the key `bitbrat-network` with `name: bitbrat-staging-network`. An external
+      // network is looked up by its Docker name, so the minimal file must carry the declared name;
+      // with the key, compose answers "network bitbrat-network declared as external, but could not be found".
+      const declaredNetworkName = baseCompose.networks?.[networkName]?.name;
+      const externalNetworkName =
+        typeof declaredNetworkName === 'string' && declaredNetworkName.trim() ? declaredNetworkName.trim() : networkName;
+
+      console.log(
+        `[docker-compose-strategy] Using external network: ${externalNetworkName}` +
+          (externalNetworkName === networkName ? '' : ` (compose key: ${networkName})`)
+      );
 
       // Sprint 49: Build minimal compose file for single-service deploy
       const serviceComposeFilePath = path.join(
@@ -354,7 +365,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
           networks: {
             [networkName]: {
               external: true, // Connect to existing network (don't recreate)
-              name: networkName,
+              name: externalNetworkName,
             },
           },
         };
@@ -376,7 +387,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
         console.log(
           `[docker-compose-strategy] Created minimal compose with service '${plan.service.name}' ` +
             `(${Object.keys(serviceCompose.services || {}).length} service definition(s), ` +
-            `network: ${networkName} external)`
+            `network: ${externalNetworkName} external)`
         );
       } else {
         // Fallback: No service-specific file found, create minimal structure from base
@@ -391,7 +402,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
           networks: {
             [networkName]: {
               external: true,
-              name: networkName,
+              name: externalNetworkName,
             },
           },
         };

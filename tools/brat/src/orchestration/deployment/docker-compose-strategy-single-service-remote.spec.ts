@@ -185,7 +185,43 @@ describe('DockerComposeStrategy single-service deploy to a remote context (Sprin
       const compose = orchestrators[0].composeAtUp;
       expect(Object.keys(compose.services).sort()).toEqual(['bitbrat-base', 'utility']);
       expect(compose.services.utility.depends_on).toBeUndefined();
-      expect(compose.networks).toEqual({ 'bitbrat-network': { external: true, name: 'bitbrat-network' } });
+      expect(compose.networks).toEqual({ 'bitbrat-network': { external: true, name: 'bitbrat-staging-network' } });
+    });
+
+    // Found on staging (Sprint 74 BL-018): with the key as the name, compose answered
+    // "network bitbrat-network declared as external, but could not be found".
+    it('joins the existing network by its Docker name, not by its key in the compose file', async () => {
+      await new DockerComposeStrategy().execute(plan({ remote: true }));
+
+      const compose = orchestrators[0].composeAtUp;
+      expect(compose.networks['bitbrat-network']).toEqual({ external: true, name: 'bitbrat-staging-network' });
+      // The service still refers to the network by its key.
+      expect(Object.keys(compose.services.utility.networks)).toEqual(['bitbrat-network']);
+    });
+
+    it('uses the key as the name when the base file declares no name', async () => {
+      fs.writeFileSync(
+        path.join(repo, 'infrastructure/docker-compose/docker-compose.staging.yaml'),
+        BASE_COMPOSE.replace('    name: bitbrat-staging-network\n', '    driver: bridge\n'),
+      );
+      await new DockerComposeStrategy().execute(plan({ remote: true }));
+
+      expect(orchestrators[0].composeAtUp.networks).toEqual({ 'bitbrat-network': { external: true, name: 'bitbrat-network' } });
+    });
+
+    it("names the network that the repository's staging compose file creates", async () => {
+      const realStaging = fs.readFileSync(
+        path.resolve(__dirname, '../../../../../infrastructure/docker-compose/docker-compose.staging.yaml'),
+        'utf8',
+      );
+      const declared = (yaml.load(realStaging) as any).networks;
+      const key = Object.keys(declared)[0];
+      expect(typeof declared[key].name).toBe('string');
+      fs.writeFileSync(path.join(repo, 'infrastructure/docker-compose/docker-compose.staging.yaml'), realStaging);
+
+      await new DockerComposeStrategy().execute(plan({ remote: true }));
+
+      expect(orchestrators[0].composeAtUp.networks).toEqual({ [key]: { external: true, name: declared[key].name } });
     });
 
     it('resolves the build context inside remoteDir (context "." for a file in the root)', async () => {
@@ -273,6 +309,7 @@ describe('DockerComposeStrategy single-service deploy to a remote context (Sprin
       const compose = orchestrators[0].composeAtUp;
       expect(Object.keys(compose.services).sort()).toEqual(['bitbrat-base', 'legacy-only']);
       expect(compose.services['legacy-only'].build.context).toBe('.');
+      expect(compose.networks).toEqual({ 'bitbrat-network': { external: true, name: 'bitbrat-staging-network' } });
       expect(compose.services['bitbrat-base'].build.context).toBe('.');
     });
   });
