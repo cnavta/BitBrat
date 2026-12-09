@@ -324,3 +324,7 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - `publication.yaml` written with `pushStatus: pending`; the single push follows the commit that adds it. The push result is recorded in a local commit afterwards and travels with the completion record, so that the branch is pushed once.
 - Saved notes for future sessions updated (staging facts verified in this sprint; check the `gcloud` token before asking for a staging confirmation).
 - BL-019 done. Open for the human: open the PR, apply the `.mcp.json` launcher entry (D6), decide the follow-ups in `retro.md`, declare completion.
+
+**Handoff push (REQ-005)**, 2026-12-09T21:04Z:
+- `git push -u origin feature/sprint-74-825vr9-sprint-74-follow-up-items-from`: exit 0, new branch. `git ls-remote` at 21:04:53Z: `778e79a9536006c778ac989aed72b280716d0a00`, equal to the local head. One push; no PR, tag or release by the LLM.
+- `publication.yaml` now says `pushStatus: succeeded` with the pushed head. That change and this entry are in a local commit made after the push; it is not on origin and goes with the completion record once the human declares the sprint complete.

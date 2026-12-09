@@ -1,7 +1,7 @@
 branch: feature/sprint-74-825vr9-sprint-74-follow-up-items-from
 remote: origin
-headCommit: 11d95cf2ae1776c3ab94586194bbb6a9bbd45605 # the validated closeout commit; the commit that adds this file sits on top of it and is the pushed head
-pushStatus: pending # pending | succeeded | failed | waived; the single handoff push follows the commit that adds this file
+headCommit: 778e79a9536006c778ac989aed72b280716d0a00 # head of the branch on origin (git ls-remote, 2026-12-09T21:04:53Z); validation ran at 11d95cf2, the commit below it
+pushStatus: succeeded # pending | succeeded | failed | waived; one push, 2026-12-09T21:04Z. This line was changed after the push, in a local commit that is not on origin
 validation:
   script: planning/sprint-74-825vr9/validate_deliverable.sh
   result: "Passed 83, Failed 0, Warnings 1 (--install, 2026-12-09T21:00:31Z to 21:02:44Z at 11d95cf2; the warning is 21 documentation links that were already broken in the base versions)"
