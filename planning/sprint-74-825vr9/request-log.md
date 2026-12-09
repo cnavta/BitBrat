@@ -275,3 +275,12 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Full `npx jest` twice: 536 suites passed, 0 failed (5986 tests). The two expected-red suites of the baseline pass, as predicted in BL-001.
 - `validate_deliverable.sh`: diffs are now taken against `5b6ed3e2` (origin/main at sprint start); a new check requires the four files to equal it; a missing `tool-orchestrator` is a failure, no longer a warning. Passed 77, Failed 0, Warnings 2.
 - Commit 16. BL-020 done.
+
+**BL-018 (REQ-004)**, 2026-12-09T03:57Z–04:26Z, preparation, S4 and the first half of S8; the deploy waits for a sign-in:
+- BL-018 moved from `blocked` to `in-progress` at 03:57:40Z (D11).
+- Preparation, read-only: secure files identical to the main checkout's (`cmp`, not read), `env/staging` identical, SSH wrappers without connection sharing, 27 containers of the Sprint 73 deploy recorded, environment entry names compared (165 local, 172 remote, the 7 extra are auto-assigned `*_HOST_PORT` entries).
+- Step 4 of D11 (S4) run first as a preview: `bit deploy --all --loki --context staging --dry-run`, 04:00:24Z–04:00:26Z, exit 0. Remote listing (3015 entries with modification time and size), containers and images identical before and after. Pass.
+- S8, connection part: the launcher connects with this worktree's build (18 tools) and with `dist/` moved aside (fallback to the main checkout's build, 17 tools); `dist/` restored. The `message.send` round trip follows the deploy.
+- **Blocker found**: local `gcloud auth print-access-token` exits 1 (re-authentication needed). The staging host has no `gcloud`, so the pre-deploy hook depends on the locally generated token and would exit 1. The deploy was not started. An IDE terminal with `gcloud auth login` was opened for the human at 04:00Z; it timed out after 1500 s without an answer and was opened again at 04:26Z. No human input in between.
+- Observations recorded in `evidence/bl-018-staging-e2e.md`: the dry run prints "Executing remotely" and "Deployment complete: 19 succeeded" without a dry-run marker; `"unresolved":["POSTGRES_PASSWORD"]` is printed on every `architecture.yaml` load.
+- This deploy's stop phase will stop Sprint 73 containers, so it cannot show the BL-003 improvement; S2 and S3 measure it on Sprint 74 containers.

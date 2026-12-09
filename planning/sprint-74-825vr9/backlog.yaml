@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-74-825vr9-backlog
-  updated_at: 2026-12-09T03:57:20Z
+  updated_at: 2026-12-09T03:57:40Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-74-825vr9/execution-plan.md  # approved rev. 2 (REQ-003)
@@ -746,13 +746,13 @@ items:
   - id: BL-018
     title: "Validate the sprint end to end on staging"
     priority: P1
-    status: blocked
+    status: in-progress
     approval: approved
     owner: partnership
     source: ["execution-plan §8", "S71 LEARN-006", "S72 LEARN-006", "S73 LEARN-001"]
     estimate_hours: 3.5
     dependencies: [BL-017]
-    blocked_reason: "Human confirmation of the exact staging steps is required before any staging write (acceptance 1). In addition this branch's architecture.yaml (kept base, D1) names the staging host bitbrat.lan, which does not resolve, and defines no tool-orchestrator service, so a deploy from this worktree cannot be the validation deploy. Options put to the human in REQ-003 follow-up question, 2026-12-09."
+    blocked_reason: null
     acceptance:
       - "Before any staging write, the human has confirmed the exact steps, with each disruptive or permanent effect named."
       - "S1: one bit deploy --all --loki --context staging of the sprint head from this worktree succeeds for every service; the stop-phase duration is recorded against the 4-5 minute baseline."
@@ -766,7 +766,7 @@ items:
       - "Real close() durations are recorded; the BIT_SHUTDOWN_TIMEOUT_MS default is confirmed or adjusted."
       - "Staging's end state is recorded, and any overlay change is copied to the main checkout only with the human's decision."
     evidence: []
-    updated_at: 2026-12-09T00:29:03Z
+    updated_at: 2026-12-09T03:57:40Z
     history:
       - at: 2026-12-08T21:52:00Z
         from: null
@@ -783,6 +783,11 @@ items:
         to: blocked
         reason: "Waiting for the human: confirmation of the staging steps, and a decision on how to deploy given that this branch's architecture.yaml names an unresolvable staging host and has no tool-orchestrator service."
         turn_id: REQ-003
+      - at: 2026-12-09T03:57:40Z
+        from: blocked
+        to: in-progress
+        reason: "Unblocked: the human confirmed the five staging steps (D11, REQ-004) and BL-020 restored architecture.yaml."
+        turn_id: REQ-004
 
   - id: BL-019
     title: "Close out: verification report, retro, key learnings, publication record and handoff push"
