@@ -284,3 +284,8 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - **Blocker found**: local `gcloud auth print-access-token` exits 1 (re-authentication needed). The staging host has no `gcloud`, so the pre-deploy hook depends on the locally generated token and would exit 1. The deploy was not started. An IDE terminal with `gcloud auth login` was opened for the human at 04:00Z; it timed out after 1500 s without an answer and was opened again at 04:26Z. No human input in between.
 - Observations recorded in `evidence/bl-018-staging-e2e.md`: the dry run prints "Executing remotely" and "Deployment complete: 19 succeeded" without a dry-run marker; `"unresolved":["POSTGRES_PASSWORD"]` is printed on every `architecture.yaml` load.
 - This deploy's stop phase will stop Sprint 73 containers, so it cannot show the BL-003 improvement; S2 and S3 measure it on Sprint 74 containers.
+
+**BL-018 (REQ-004)**, 2026-12-09T06:22Z, blocked on the sign-in:
+- The second terminal for `gcloud auth login` timed out after 7000 s without an answer; `gcloud auth print-access-token` still exits 1. No human input since REQ-004. No further terminal is opened.
+- BL-018 moved to `blocked` (06:22:40Z). Nothing was written to staging beyond the nothing-changing dry run; staging still runs the Sprint 73 deploy.
+- A background check waits (up to two hours) for a working local token, so the confirmed steps can continue once the human has signed in. The steps stay limited to the five of D11.

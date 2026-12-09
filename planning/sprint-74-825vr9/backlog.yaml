@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-74-825vr9-backlog
-  updated_at: 2026-12-09T03:57:40Z
+  updated_at: 2026-12-09T06:22:40Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-74-825vr9/execution-plan.md  # approved rev. 2 (REQ-003)
@@ -746,13 +746,13 @@ items:
   - id: BL-018
     title: "Validate the sprint end to end on staging"
     priority: P1
-    status: in-progress
+    status: blocked
     approval: approved
     owner: partnership
     source: ["execution-plan §8", "S71 LEARN-006", "S72 LEARN-006", "S73 LEARN-001"]
     estimate_hours: 3.5
     dependencies: [BL-017]
-    blocked_reason: null
+    blocked_reason: "The human has to run gcloud auth login on the workstation; without a local access token the staging pre-deploy hook exits 1 and the confirmed --all deploy cannot start."
     acceptance:
       - "Before any staging write, the human has confirmed the exact steps, with each disruptive or permanent effect named."
       - "S1: one bit deploy --all --loki --context staging of the sprint head from this worktree succeeds for every service; the stop-phase duration is recorded against the 4-5 minute baseline."
@@ -765,8 +765,9 @@ items:
       - "S8: the dev MCP server, started through the launcher from a worktree without dist/, connects and completes a message_send round trip."
       - "Real close() durations are recorded; the BIT_SHUTDOWN_TIMEOUT_MS default is confirmed or adjusted."
       - "Staging's end state is recorded, and any overlay change is copied to the main checkout only with the human's decision."
-    evidence: []
-    updated_at: 2026-12-09T03:57:40Z
+    evidence:
+      - "planning/sprint-74-825vr9/evidence/bl-018-staging-e2e.md"
+    updated_at: 2026-12-09T06:22:40Z
     history:
       - at: 2026-12-08T21:52:00Z
         from: null
@@ -787,6 +788,11 @@ items:
         from: blocked
         to: in-progress
         reason: "Unblocked: the human confirmed the five staging steps (D11, REQ-004) and BL-020 restored architecture.yaml."
+        turn_id: REQ-004
+      - at: 2026-12-09T06:22:40Z
+        from: in-progress
+        to: blocked
+        reason: "Waiting for the human: local gcloud needs a new sign-in (gcloud auth login). The staging pre-deploy hook depends on the locally generated access token, so the --all deploy (step 1 of D11) was not started. S4 passed and the S8 connection part passed; S1, S2, S3, S5, S6, S7 and the S8 round trip are open."
         turn_id: REQ-004
 
   - id: BL-019
