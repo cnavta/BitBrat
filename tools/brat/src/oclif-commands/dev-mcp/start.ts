@@ -10,6 +10,7 @@
 import { Flags } from '@oclif/core';
 import { BratCommand } from '../base';
 import { cmdDevMcp } from '../../cli/dev-mcp';
+import { reserveStdoutForProtocol } from '../../dev-mcp/stdio-guard';
 
 export default class DevMcpStart extends BratCommand {
   static override description = 'Start BitBrat MCP development server';
@@ -30,6 +31,15 @@ export default class DevMcpStart extends BratCommand {
       description: 'Audit log file path',
     }),
   };
+
+  /**
+   * Stdout carries the MCP protocol, so logs must go to stderr. This runs
+   * before BratCommand.init() creates the command logger.
+   */
+  public override async init(): Promise<void> {
+    reserveStdoutForProtocol();
+    await super.init();
+  }
 
   public async run(): Promise<void> {
     const { flags } = await this.parse(DevMcpStart);

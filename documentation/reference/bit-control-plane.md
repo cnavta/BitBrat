@@ -42,6 +42,12 @@ carries an RBAC [scope](#rbac-scopes).
 > These map 1:1 onto the [`brat fleet`](../guides/brat-fleet.md) subcommands (`info`, `health`, `config`,
 > `flags`, `log`, `drain`, `shutdown`, `restart`).
 
+> **Shutdown and the HTTP listener (Sprint 74)**: `close(reason)` also stops the Bit's HTTP server. After
+> `bit.drain` or `bit.shutdown` the Bit no longer answers `/healthz` or `/mcp`, and the process ends by
+> itself once nothing else keeps it running. Before Sprint 74 the listener stayed open and the drained
+> process kept answering health checks. `close()` never calls `process.exit`; only `bit.restart` and the
+> `SIGTERM`/`SIGINT` handlers exit explicitly. See [Bit model, Shutdown](../concepts/bit-model.md#shutdown).
+
 ## Routing Helpers
 
 In addition to the MCP control plane, every Bit inheriting from the `Bit` base class has access to **routing helper methods** for participating in the agent flow. These are part of the `EventingProfile` capability and are fundamental to the [enrich-and-next pattern](../concepts/agent-flow-patterns.md).

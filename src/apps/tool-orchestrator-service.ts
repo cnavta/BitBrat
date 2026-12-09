@@ -48,6 +48,7 @@ import {
   readNumericSetting,
   readAllowedHosts,
 } from '../common/tool-lifecycle-config';
+import { IntervalWarner, MCP_NAMESPACE_TOOL_COUNT_WARN } from '../common/tool-count-warning';
 import { HeartbeatMonitor } from './tool-orchestrator-service/modules/lifecycle/heartbeat-monitor';
 import type { IDocumentStore } from '../common/persistence/interfaces';
 import { BitLifecycleCoordinator, type ToolTransitionBatch } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
@@ -166,6 +167,9 @@ export class ToolOrchestratorServer extends Bit {
   private bitLifecycle?: BitLifecycleCoordinator;
   // Sprint 71 (BL-007): degrades Bits that stop heartbeating (tool.heartbeat.monitor.enabled)
   private heartbeatMonitor?: HeartbeatMonitor;
+
+  // Sprint 74 (BL-012): limits the namespace tool-count warning to once per namespace per interval.
+  private namespaceToolCountWarner?: IntervalWarner;
   // Sprint 71 (BL-009): tool lifecycle events (tool.lifecycle.events.enabled, checked per publish); internal.tool.*.v2 since Sprint 72
   private toolEvents?: ToolEventPublisher;
   // Sprint 71 (BL-010/011): per-execution metrics (tool.execution.metrics.enabled, checked per execution)
@@ -199,7 +203,7 @@ export class ToolOrchestratorServer extends Bit {
       this.getLogger().info('tool_orchestrator.mcp_server_store_initialized');
 
       // Initialize ToolRegistry module
-      this.toolRegistry = new ToolRegistry(store, this.getLogger() as any);
+      this.toolRegistry = new ToolRegistry(store, this.getLogger());
 
       // Sprint 71 (BL-009): tool lifecycle events. Constructed unconditionally; the flag is checked on
       // every publish, so `bit.flags.set` can turn events on or off at runtime.
@@ -208,7 +212,7 @@ export class ToolOrchestratorServer extends Bit {
       this.getLogger().info('tool_orchestrator.tool_registry_initialized');
 
       // Initialize ModelRegistry module
-      this.modelRegistry = new ModelRegistry(store, this.getLogger() as any);
+      this.modelRegistry = new ModelRegistry(store, this.getLogger());
       this.getLogger().info('tool_orchestrator.model_registry_initialized');
 
       // Sprint 65 Task 1.2: Initialize MCP Client Manager
@@ -338,7 +342,7 @@ export class ToolOrchestratorServer extends Bit {
           healthyErrorThreshold,
           degradedErrorThreshold,
         },
-        this.getLogger() as any
+        this.getLogger()
       );
       this.getLogger().info('tool_orchestrator.tool_observer_initialized', {
         lokiUrl,
@@ -366,7 +370,7 @@ export class ToolOrchestratorServer extends Bit {
           healthyErrorThreshold,
           degradedErrorThreshold,
         },
-        this.getLogger() as any
+        this.getLogger()
       );
 
       // Start background health updates
@@ -659,6 +663,11 @@ export class ToolOrchestratorServer extends Bit {
    */
   private setupNamespaceMcpRoutes(): void {
     const logger = this.getLogger();
+
+    // Sprint 74 (BL-012, D8): read once here, so an invalid value is reported once at startup.
+    this.namespaceToolCountWarner = new IntervalWarner(
+      readNumericSetting(MCP_NAMESPACE_TOOL_COUNT_WARN, process.env, logger),
+    );
 
     // Sprint 73 (D10): the same MCP_AUTH_TOKEN check as the base class's /mcp route. Before Sprint 73 these
     // routes had none (they also never served MCP, see handleMcpRequest).
@@ -1734,6 +1743,8 @@ Returns composition metadata (id, name, version, contentHash).`,
               hasMeta: !!meta,
               metaKeys: meta ? Object.keys(meta) : [],
               toolArgsKeys: Object.keys(toolArgs),
+              // Sprint 74 (BL-011): ties the argument names to one request.
+              correlationId: meta?.correlationId,
             });
 
             const combinedExtra: any = {
@@ -1838,12 +1849,22 @@ Returns composition metadata (id, name, version, contentHash).`,
             const meta = serverContext?.mcpReq?._meta;
             const toolArgs = args ?? {};
 
-            logger.debug('mcp_server.tool_handler_invoked', { toolName: name, hasMeta: !!meta, hasArgs: Object.keys(toolArgs).length > 0 });
+            // Sprint 74 (BL-010): key names only, never values, as on the registry-tool path
+            // (mcp_server.tool_call.raw_params).
+            // Sprint 74 (BL-011): the correlationId ties the argument names to one request.
+            const correlationId = meta?.correlationId || serverContext?.http?.req?.headers.get('x-correlation-id');
+            logger.debug('mcp_server.tool_handler_invoked', {
+              toolName: name,
+              correlationId,
+              hasMeta: !!meta,
+              hasArgs: Object.keys(toolArgs).length > 0,
+              toolArgsKeys: Object.keys(toolArgs),
+            });
 
             const combinedExtra: any = {
               userId: meta?.userId || serverContext?.http?.req?.headers.get('x-user-id'),
               userRoles: meta?.userRoles || serverContext?.http?.req?.headers.get('x-roles'),
-              correlationId: meta?.correlationId || serverContext?.http?.req?.headers.get('x-correlation-id'),
+              correlationId,
               sessionId: meta?.sessionId || serverContext?.http?.req?.headers.get('x-session-id'),
             };
 
@@ -1961,6 +1982,20 @@ Returns composition metadata (id, name, version, contentHash).`,
         throw new Error('ToolRegistry not initialized');
       }
       tools = this.servableTools(await this.toolRegistry.queryToolsByNamespaces(namespaces));
+    }
+
+    // Sprint 74 (BL-012, D8): namespace endpoints have no cap (root /mcp has MCP_MAX_TOOLS_LIST).
+    // Warn only: the list is served complete and in the same order. The list is built on every
+    // request, so the warning is limited to once per namespace per interval.
+    if (namespaces.length > 0 && this.namespaceToolCountWarner?.shouldWarn(namespaces.join(','), tools.length)) {
+      logger.warn('mcp_server.namespace_tool_count_above_threshold', {
+        namespaces,
+        toolCount: tools.length,
+        threshold: this.namespaceToolCountWarner.threshold,
+        setting: 'MCP_NAMESPACE_TOOL_COUNT_WARN',
+        repeatsAfterMs: this.namespaceToolCountWarner.intervalMs,
+        message: 'This namespace endpoint serves more tools than the threshold; none was dropped.',
+      });
     }
 
     logger.info('mcp_server.namespace_filter', {
@@ -2108,16 +2143,23 @@ Returns composition metadata (id, name, version, contentHash).`,
     const meta = serverContext?.mcpReq?._meta;
     const toolArgs = args ?? {};
 
+    // Sprint 74 (BL-010): toolArgsKeys shows which arguments arrived (key names only, never
+    // values), as mcp_server.tool_call.raw_params does on root /mcp.
+    // Sprint 74 (BL-011): the correlationId ties the argument names to one request, so a check can
+    // ask "which arguments arrived for this chat message".
+    const correlationId = meta?.correlationId || serverContext?.http?.req?.headers.get('x-correlation-id');
     this.getLogger().debug('mcp_server.tool_execution_via_namespace_endpoint', {
       toolId,
+      correlationId,
       hasMeta: !!meta,
       hasArgs: Object.keys(toolArgs).length > 0,
+      toolArgsKeys: Object.keys(toolArgs),
     });
 
     const combinedExtra: any = {
       userId: meta?.userId || serverContext?.http?.req?.headers.get('x-user-id'),
       userRoles: meta?.userRoles || serverContext?.http?.req?.headers.get('x-roles'),
-      correlationId: meta?.correlationId || serverContext?.http?.req?.headers.get('x-correlation-id'),
+      correlationId,
       sessionId: meta?.sessionId || serverContext?.http?.req?.headers.get('x-session-id'),
     };
 

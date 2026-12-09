@@ -46,7 +46,7 @@ Here's the current configuration:
 The setup command:
 
 1. ✅ Adds MCP server config to `~/.claude.json`
-2. ✅ Configures stdio transport using `npm run brat -- dev-mcp start`
+2. ✅ Configures stdio transport using the launcher `node tools/brat/bin/dev-mcp.js` (runs `brat dev-mcp start`)
 3. ✅ Sets up authentication via environment variable
 4. ✅ Enables all dev MCP tools (config, persistence, fleet)
 
@@ -57,7 +57,7 @@ The setup command:
 claude mcp list
 
 # Test the server directly
-npm run brat -- dev-mcp start --target local
+node tools/brat/bin/dev-mcp.js --context local
 
 # View the configuration
 cat ~/.claude.json | grep -A 15 bitbrat-dev

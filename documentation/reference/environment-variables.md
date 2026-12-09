@@ -45,6 +45,7 @@ LOG_LEVEL value resolution:
 | `NATS_URL` | `nats://nats:4222` | ⚠️ | NATS server URL (if MESSAGE_BUS_DRIVER=nats) |
 | `BUS_PREFIX` | ` ` (empty) | ❌ | Topic prefix for multi-tenancy |
 | `NATS_STREAM_MAX_AGE_SECONDS` | `604800` (7 days) | ❌ | How long the NATS stream keeps messages (Sprint 71) |
+| `BIT_SHUTDOWN_TIMEOUT_MS` | `8000` | ❌ | Longest time a Bit spends shutting down after SIGTERM/SIGINT before it exits with code 1 (Sprint 74) |
 | `NODE_ENV` | `development` | ✅ | Node.js environment (development/production) |
 | `PORT` | `3000` | ✅ | HTTP server port |
 | `PERSISTENCE_DRIVER` | `postgres` | ✅ | Persistence backend (postgres/firestore) |
@@ -196,6 +197,28 @@ NATS_URL=nats://nats1:4222,nats://nats2:4222
 - Heartbeats expire sooner through a per-message TTL. Pub/Sub ignores this variable; its subscriptions keep unacknowledged messages for the default 7 days.
 
 **Details**: [NATS technical architecture §1.1](../architecture/nats-technical-architecture.md#11-infrastructure-configuration)
+
+---
+
+### BIT_SHUTDOWN_TIMEOUT_MS
+
+**Description**: The deadline for a Bit's shutdown after `SIGTERM` or `SIGINT` (for example `docker stop`). Sprint 74 (BL-003). Read by the `Bit` base class, so it applies to every service.
+
+**Format**: Whole number of milliseconds, 100 or more
+
+**Default**: `8000` (below Docker's 10-second stop grace period)
+
+**Required**: ❌ No. It is not listed under any `architecture.yaml` `env:` list.
+
+**Behavior**:
+- On the signal a Bit runs `close()`: it stops heartbeats, publishes `bit.stopped`, stops accepting HTTP connections, runs shutdown hooks, unsubscribes and releases resources. It then logs `base_server.shutdown.complete` and exits with code **0**.
+- If `close()` is still running at the deadline, the Bit logs `base_server.shutdown.timeout` at `error` and exits with code **1**. If `close()` throws, it logs `base_server.shutdown.error` and exits with code 1.
+- Open HTTP requests get up to 1.5 seconds to finish at the end of `close()`; connections still open after that are destroyed (`base_server.http.closed` reports `graceful: false`).
+- A second signal during shutdown is ignored (`base_server.shutdown.signal_ignored`).
+- Any other value (empty, 0, negative, not a whole number) falls back to the default and logs `config.numeric_setting.invalid`.
+- Keep it below the platform's stop grace period (Docker 10 s, Cloud Run 10 s). A larger value brings back the unlogged `SIGKILL` (exit code 137) for a hung shutdown.
+
+**Details**: [Bit model, Shutdown](../concepts/bit-model.md#shutdown)
 
 ---
 
@@ -706,6 +729,62 @@ TOOL_ORCHESTRATOR_NAMESPACES=platform,domain/creative
 ```
 
 **Details**: [llm-bot tool provider connections](../services/llm-bot.md#tool-provider-connections)
+
+---
+
+#### LLM_TOOL_COUNT_WARN
+
+**Description**: (llm-bot, Sprint 74) llm-bot logs a warning when it offers more tools than this to the model in one request. Warning only: every tool is still offered, in the same order.
+
+**Format**: Whole number, 1 or more; `0` switches the warning off
+
+**Default**: `100`
+
+**Required**: ❌ No. It is not listed under any `architecture.yaml` `env:` list.
+
+**Behavior**:
+- Log event `llm_bot.tool_count_above_threshold` (warn) with `toolCount`, `threshold` and `correlationId`.
+- The count is taken after role, scope and behavioral filtering: it is what the model receives, not the registry size.
+- Logged once for each distinct tool list, so again when a tool is added or removed. Users with different roles have different lists; each list is reported once.
+- Nothing is logged at the threshold or below it.
+- An invalid value (not a whole number, negative) means the default and one `config.numeric_setting.invalid` warning at startup.
+
+**Example**:
+```bash
+# Warn above 60 tools
+LLM_TOOL_COUNT_WARN=60
+```
+
+**What to do about the warning**: give llm-bot fewer namespaces ([`TOOL_ORCHESTRATOR_NAMESPACES`](#tool_orchestrator_namespaces)), or raise the threshold when the model handles the list well.
+
+---
+
+### Tool Orchestrator
+
+#### MCP_NAMESPACE_TOOL_COUNT_WARN
+
+**Description**: (tool-orchestrator, Sprint 74) tool-orchestrator logs a warning when one `/mcp/<namespace>` endpoint serves more tools than this. Warning only: the endpoint serves every tool, in the same order. Namespace endpoints have no cap; root `/mcp` is capped by `MCP_MAX_TOOLS_LIST` (default 200) and is not covered by this setting.
+
+**Format**: Whole number, 1 or more; `0` switches the warning off
+
+**Default**: `100`
+
+**Required**: ❌ No. It is not listed under any `architecture.yaml` `env:` list.
+
+**Behavior**:
+- Log event `mcp_server.namespace_tool_count_above_threshold` (warn) with `namespaces`, `toolCount`, `threshold` and `repeatsAfterMs`.
+- At most one warning per namespace every 10 minutes (fixed). The endpoint builds its tool list on every request, so a busy endpoint would otherwise warn on every request.
+- The count includes sub-namespaces, as the endpoint does (`/mcp/platform` includes `platform/admin`).
+- Nothing is logged at the threshold or below it.
+- An invalid value means the default and one `config.numeric_setting.invalid` warning at startup.
+
+**Example**:
+```bash
+# Warn above 150 tools per namespace endpoint
+MCP_NAMESPACE_TOOL_COUNT_WARN=150
+```
+
+**Details**: [MCP endpoints: root and namespaces](../guides/tool-orchestrator.md#mcp-endpoints-root-and-namespaces-sprint-73)
 
 ---
 

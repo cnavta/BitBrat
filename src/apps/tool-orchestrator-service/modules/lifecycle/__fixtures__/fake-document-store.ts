@@ -12,10 +12,40 @@
  * - orderBy compares the field's TEXT form (Postgres `ORDER BY data->>'f'`): chronological for ISO
  *   timestamps but NOT numeric for numbers; missing values sort last ASC / first DESC
  * - limit/offset apply only when truthy (Postgres builds `if (options.limit)`: limit 0 means no limit)
+ * Sprint 74 addition (BL-007):
+ * - object keys come back in JSONB order at every nesting level: shorter keys first (UTF-8 byte
+ *   length), then bytewise; arrays keep their order. A stored document therefore does NOT
+ *   JSON.stringify like the object that was written. Confirmed with a read-only
+ *   `SELECT '{…}'::jsonb::text` on PostgreSQL 15.20 (staging, 2026-12-08):
+ *   {"properties","required","type"} comes back as type, required, properties (key lengths 4, 8,
+ *   10); {"b","aa","a","B","é","10","9","_x"} comes back as 9, B, a, b, 10, _x, aa, é.
+ *   JavaScript lists integer-like keys ("9", "10") first whatever the insertion order. That applies
+ *   to the driver's JSON.parse of the jsonb text as much as to this fake, so both agree.
  */
 import type { BatchOperation, IDocumentStore, QueryOptions } from '../../../../../common/persistence/interfaces';
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+
+/** JSONB object key order: shorter keys first (UTF-8 byte length), then bytewise. */
+function compareJsonbKeys(a: string, b: string): number {
+  const x = Buffer.from(a, 'utf8');
+  const y = Buffer.from(b, 'utf8');
+  return x.length - y.length || Buffer.compare(x, y);
+}
+
+/** Rebuilds a JSON value with object keys in JSONB order at every level; arrays keep their order. */
+function inJsonbOrder(value: any): any {
+  if (Array.isArray(value)) return value.map(inJsonbOrder);
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value).sort(compareJsonbKeys)) out[key] = inJsonbOrder(value[key]);
+    return out;
+  }
+  return value;
+}
+
+/** A value as PostgreSQL stores and returns it: a JSON round trip, keys in JSONB order. */
+const asStored = <T>(v: T): T => inJsonbOrder(clone(v));
 /** Same pattern PostgresDocumentStore.isDateString uses to decide on a ::timestamp comparison. */
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d{3})?Z?)?$/;
 const getPath = (doc: any, field: string) => field.split('.').reduce((o: any, k) => (o == null ? undefined : o[k]), doc);
@@ -48,7 +78,7 @@ export class FakeDocumentStore implements IDocumentStore {
   }
 
   seed(collection: string, id: string, doc: any): void {
-    this.col(collection).set(id, clone(doc));
+    this.col(collection).set(id, asStored(doc));
   }
 
   peek(collection: string, id: string): any {
@@ -63,7 +93,8 @@ export class FakeDocumentStore implements IDocumentStore {
 
   async set<T = any>(collection: string, id: string, data: T, merge = false): Promise<void> {
     const cur = this.col(collection).get(id);
-    this.col(collection).set(id, merge && cur ? { ...cur, ...clone(data as any) } : clone(data));
+    // The merged document is a new jsonb value (`data || $2::jsonb`), so its keys are ordered again.
+    this.col(collection).set(id, asStored(merge && cur ? { ...cur, ...clone(data as any) } : data));
   }
 
   async delete(collection: string, id: string): Promise<void> {

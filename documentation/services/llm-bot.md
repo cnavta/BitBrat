@@ -103,9 +103,24 @@ TOOL_ORCHESTRATOR_NAMESPACES: platform,domain/creative
 
 **Trade-off**: namespace endpoints have no tool cap, so several broad namespaces can register more tools than root `/mcp` would (200 by default). Check `totalTools` in `bit.mcp_client.namespaces_connected` after enabling.
 
+**Warning for large tool lists (Sprint 74)**: when a request offers the model more than [`LLM_TOOL_COUNT_WARN`](../reference/environment-variables.md#llm_tool_count_warn) tools (default 100; `0` = off), llm-bot logs `llm_bot.tool_count_above_threshold` (warn) with `toolCount` and `threshold`, once for each distinct tool list. No tool is dropped or reordered. tool-orchestrator has the matching warning per namespace endpoint ([`MCP_NAMESPACE_TOOL_COUNT_WARN`](../reference/environment-variables.md#mcp_namespace_tool_count_warn)).
+
 **Diagnostics**: `GET /_debug/mcp` lists every server (`tool-orchestrator:<namespace>`) with status and tools; the `get_bot_status` tool reports the same.
 
 **Requires**: tool-orchestrator with working namespace endpoints (Sprint 73 BL-012). They check `MCP_AUTH_TOKEN` like root `/mcp`; llm-bot sends `Authorization: Bearer $MCP_AUTH_TOKEN` on every connection.
+
+## Tool input schemas
+
+The parameters the LLM sees for a tool are the `inputSchema` from the MCP `tools/list` answer of the server that serves the tool. llm-bot reads no database for them.
+
+| Item | Value |
+|------|-------|
+| Source of the schema | MCP `tools/list` (tool-orchestrator advertises a schema for every registry tool since Sprint 71) |
+| Where | `LlmProfile.prepareToolsForLlm()` in `src/common/profiles/llm-profile.ts`, called once per request by `src/services/llm-bot/processor.ts` |
+| Log line | `bit.llm.prepareToolsForLlm.complete` (info): `totalTools`, `withSchema`, `withoutSchema` |
+| `withoutSchema` above 0 | Those tools arrived without a schema. Fix the server that advertises them |
+
+Until Sprint 74 this step queried `platform_tool_registry` once or twice per tool on every request and preferred a stored schema. The ids it derived from the tool names did not match registry rows (staging, 2026-12-08: 0 of 168 lookups in 4 requests returned a schema), so the lookup was removed. The log events `bit.llm.prepareToolsForLlm.schema_injected`, `.schema_fallback`, `.fallback_to_dot_format`, `.schema_fetch_failed`, `.name_mapping_fallback`, `.store_initialized`, `.no_store` and `.init_failed` no longer occur.
 
 ## Behavioral policy notes
 

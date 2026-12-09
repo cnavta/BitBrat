@@ -196,3 +196,23 @@ export function readAllowedHosts(env: EnvSource = process.env, logger?: WarnLogg
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Sprint 74: Bit shutdown (planning/sprint-74-825vr9/execution-plan.md D3).
+// Optional env var with a code default, never listed under architecture.yaml `env:`.
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * How long a Bit may spend in close() after SIGTERM/SIGINT before it exits with code 1.
+ * The default stays below Docker's 10 s stop grace period, so a hung shutdown ends as a logged
+ * exit 1 instead of an unlogged SIGKILL (exit 137).
+ */
+export const BIT_SHUTDOWN_TIMEOUT_MS: NumericSettingSpec = {
+  name: 'BIT_SHUTDOWN_TIMEOUT_MS', defaultValue: 8_000, min: 100,
+};
+
+/**
+ * How long close() waits for open HTTP connections to finish before it destroys them. Fixed, not
+ * configurable: it only has to cover a response that is already being written.
+ */
+export const HTTP_CLOSE_GRACE_MS = 1_500;

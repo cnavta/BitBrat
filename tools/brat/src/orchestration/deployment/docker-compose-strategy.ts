@@ -174,6 +174,39 @@ export class DockerComposeStrategy implements DeploymentStrategy {
   }
 
   /**
+   * Sprint 74 (BL-004): make the minimal single-service compose file usable from where it is written,
+   * the repository root (locally) or `remoteDir` (remote host).
+   *
+   * 1. Build contexts. Service definitions are copied from files under `infrastructure/docker-compose/`,
+   *    where `context: ../..` means the repository root. From a file in the root the same value points
+   *    two directories above it, so it is rewritten exactly as ComposeMerger does for the bulk file.
+   * 2. Base image. Service images are built `FROM bitbrat-base`, and the orchestrator builds that image
+   *    from the compose file it is given. The minimal file therefore carries the `bitbrat-base`
+   *    definition of the context's compose file. It has the `build-only` profile, so it is never started.
+   */
+  private finalizeMinimalCompose(minimalCompose: any, baseCompose: any): void {
+    const fixContext = (service: any): void => {
+      const build = service?.build;
+      if (!build || typeof build !== 'object' || !build.context) return;
+      if (build.context === '../..') build.context = '.';
+      else if (build.context === '../../..') build.context = '..';
+    };
+
+    const baseImageService = baseCompose?.services?.['bitbrat-base'];
+    if (baseImageService && !minimalCompose.services['bitbrat-base']) {
+      minimalCompose.services['bitbrat-base'] = JSON.parse(JSON.stringify(baseImageService));
+    }
+
+    for (const name of Object.keys(minimalCompose.services || {})) {
+      const original = minimalCompose.services[name];
+      if (!original || typeof original !== 'object') continue;
+      const service = { ...original, ...(original.build && typeof original.build === 'object' && { build: { ...original.build } }) };
+      fixContext(service);
+      minimalCompose.services[name] = service;
+    }
+  }
+
+  /**
    * Execute deployment using DockerOrchestrator.
    *
    * Sprint 375: Now uses ComposeMerger to:
@@ -193,6 +226,8 @@ export class DockerComposeStrategy implements DeploymentStrategy {
   async execute(plan: DeploymentPlan): Promise<DeploymentResult> {
     const startTime = Date.now();
     let tempComposePath: string | null = null;
+    // Sprint 74 (BL-004): the copy of the minimal compose file on a remote host, removed in `finally`.
+    let remoteTempCompose: { sshHost: string; path: string } | null = null;
 
     try {
       // Extract deployment options from plan metadata
@@ -215,29 +250,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
           const sshHost = (plan.metadata.remoteHost as string).replace('ssh://', '');
           const remoteDir = plan.metadata.remoteDir as string;
 
-          console.log(`[docker-compose-strategy] Syncing hooks directory to remote for pre-deploy hook...`);
-
-          // Sync .brat/hooks directory to remote
-          const hooksDir = path.join(repoRoot, '.brat/hooks');
-          const remoteHooksDir = path.join(remoteDir, '.brat/hooks');
-
-          // Create remote directory structure
-          await execCmd('ssh', [sshHost, `mkdir -p ${remoteHooksDir}`], { cwd: repoRoot });
-
-          // Sync hooks directory using rsync
-          const rsyncResult = await execCmd(
-            'rsync',
-            ['-az', '--delete', `${hooksDir}/`, `${sshHost}:${remoteHooksDir}/`],
-            { cwd: repoRoot }
-          );
-
-          if (rsyncResult.code !== 0) {
-            throw new Error(
-              `Failed to sync hooks directory to remote: ${rsyncResult.stderr || rsyncResult.stdout}`
-            );
-          }
-
-          console.log(`[docker-compose-strategy] ✓ Hooks directory synced successfully`);
+          await this.syncHooksDirToRemote(sshHost, remoteDir, repoRoot, deployOptions.dryRun === true);
         }
 
         // Remote deployment: Hook must run on remote host for Docker auth
@@ -252,6 +265,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             services: [plan.service.name],
             repoRoot,
             verbose: deployOptions.verbose,
+            dryRun: deployOptions.dryRun,
           }
         );
       } else {
@@ -290,10 +304,21 @@ export class DockerComposeStrategy implements DeploymentStrategy {
       const baseComposeContent = await fs.promises.readFile(baseComposeFilePath, 'utf-8');
       const baseCompose = yaml.load(baseComposeContent) as any;
 
-      // Extract network name from base compose (typically 'bitbrat-network')
+      // Extract the network's key from the base compose (typically 'bitbrat-network')
       const networkName = Object.keys(baseCompose.networks || {})[0] || 'bitbrat-network';
 
-      console.log(`[docker-compose-strategy] Using external network: ${networkName}`);
+      // Sprint 74 (BL-018, found on staging): the key and the Docker network name can differ. The staging
+      // base file declares the key `bitbrat-network` with `name: bitbrat-staging-network`. An external
+      // network is looked up by its Docker name, so the minimal file must carry the declared name;
+      // with the key, compose answers "network bitbrat-network declared as external, but could not be found".
+      const declaredNetworkName = baseCompose.networks?.[networkName]?.name;
+      const externalNetworkName =
+        typeof declaredNetworkName === 'string' && declaredNetworkName.trim() ? declaredNetworkName.trim() : networkName;
+
+      console.log(
+        `[docker-compose-strategy] Using external network: ${externalNetworkName}` +
+          (externalNetworkName === networkName ? '' : ` (compose key: ${networkName})`)
+      );
 
       // Sprint 49: Build minimal compose file for single-service deploy
       const serviceComposeFilePath = path.join(
@@ -340,7 +365,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
           networks: {
             [networkName]: {
               external: true, // Connect to existing network (don't recreate)
-              name: networkName,
+              name: externalNetworkName,
             },
           },
         };
@@ -349,6 +374,8 @@ export class DockerComposeStrategy implements DeploymentStrategy {
         if (serviceCompose.volumes) {
           minimalCompose.volumes = serviceCompose.volumes;
         }
+
+        this.finalizeMinimalCompose(minimalCompose, baseCompose);
 
         // Convert to YAML
         finalComposeYaml = yaml.dump(minimalCompose, {
@@ -360,7 +387,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
         console.log(
           `[docker-compose-strategy] Created minimal compose with service '${plan.service.name}' ` +
             `(${Object.keys(serviceCompose.services || {}).length} service definition(s), ` +
-            `network: ${networkName} external)`
+            `network: ${externalNetworkName} external)`
         );
       } else {
         // Fallback: No service-specific file found, create minimal structure from base
@@ -375,7 +402,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
           networks: {
             [networkName]: {
               external: true,
-              name: networkName,
+              name: externalNetworkName,
             },
           },
         };
@@ -390,6 +417,8 @@ export class DockerComposeStrategy implements DeploymentStrategy {
               `Cannot deploy service without compose definition.`
           );
         }
+
+        this.finalizeMinimalCompose(minimalCompose, baseCompose);
 
         finalComposeYaml = yaml.dump(minimalCompose, {
           indent: 2,
@@ -432,7 +461,8 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             secureFiles,
             remoteHost,
             remoteDir,
-            repoRoot
+            repoRoot,
+            deployOptions.dryRun === true
           );
 
           // Generate volume mounts using remote paths
@@ -441,9 +471,11 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             return `${remotePath}:${file.target}:ro`;
           });
 
-          console.log(
-            `[docker-compose-strategy] Transferred ${secureFiles.length} secure file(s) to remote`
-          );
+          if (!deployOptions.dryRun) {
+            console.log(
+              `[docker-compose-strategy] Transferred ${secureFiles.length} secure file(s) to remote`
+            );
+          }
         }
 
         // Inject secureFiles into final compose YAML
@@ -467,12 +499,49 @@ export class DockerComposeStrategy implements DeploymentStrategy {
         `[docker-compose-strategy] Sprint 49: Wrote minimal compose to temp file: ${tempComposePath}`
       );
 
+      // Sprint 74 (BL-004): a remote compose runs on the remote host (`cd <remoteDir> && docker compose
+      // -f <file>`), so it needs the file there. Before, the local temp path was handed over and the
+      // remote compose could not find it. Same mechanism as the bulk path's merged file.
+      let orchestratorComposeFile = tempComposePath;
+      if (isRemote) {
+        const remoteDir = plan.metadata.remoteDir as string;
+        if (!remoteDir) {
+          throw new Error(
+            `Remote directory not configured in context '${plan.context.name}'. ` +
+              `Set deployment.docker.remoteDir in architecture.yaml`
+          );
+        }
+        const sshHost = (plan.metadata.remoteHost as string).replace('ssh://', '');
+        const remotePath = `${remoteDir}/.docker-compose.${plan.service.name}.temp.yaml`;
+
+        if (deployOptions.dryRun) {
+          console.log(
+            `[docker-compose-strategy] [dry-run] Would transfer ${tempComposePath} to ${sshHost}:${remotePath}`
+          );
+        } else {
+          console.log(`[docker-compose-strategy] Transferring minimal compose file to ${sshHost}:${remotePath}...`);
+          const scpResult = await execCmd('scp', [tempComposePath, `${sshHost}:${remotePath}`], { cwd: repoRoot });
+          if (scpResult.code !== 0) {
+            throw new Error(
+              `Failed to transfer compose file to ${sshHost}:${remotePath}: ` +
+                `${scpResult.stderr || scpResult.stdout || `scp exited with code ${scpResult.code}`}. ` +
+                `No container on the remote host was changed.`
+            );
+          }
+          remoteTempCompose = { sshHost, path: remotePath };
+        }
+        orchestratorComposeFile = remotePath;
+      }
+
       // Map new deployment plan to DockerOrchestratorOptions
       const orchestratorOptions: DockerOrchestratorOptions = {
         repoRoot,
         context: plan.context.name,
         service: plan.service.name,
-        composeFile: tempComposePath, // Sprint 49: Use temp file instead of base file
+        composeFile: orchestratorComposeFile, // Sprint 49: temp file instead of base file (remote path on remote hosts)
+        // Sprint 74 (BL-004): on a remote host the orchestrator cannot read the compose file to find what
+        // to build, so the one service is named explicitly. Local deploys keep their previous commands.
+        ...(isRemote && { servicesToStart: [plan.service.name] }),
         dryRun: deployOptions.dryRun || false,
         forceRecreate: deployOptions.forceRecreate || false,
         noCache: deployOptions.forceBuild || false,
@@ -502,6 +571,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             services: [plan.service.name],
             repoRoot: plan.metadata.remoteDir as string, // Remote repo root
             verbose: deployOptions.verbose,
+            dryRun: deployOptions.dryRun,
           }
         );
       } else {
@@ -540,6 +610,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             services: [plan.service.name],
             repoRoot: plan.metadata.remoteDir as string,
             verbose: deployOptions.verbose,
+            dryRun: deployOptions.dryRun,
           }
         );
       } else {
@@ -577,6 +648,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
               services: [plan.service.name],
               repoRoot: plan.metadata.remoteDir as string,
               verbose: deployOptions.verbose,
+              dryRun: deployOptions.dryRun,
             }
           );
         } else {
@@ -626,6 +698,21 @@ export class DockerComposeStrategy implements DeploymentStrategy {
       // - SecureFiles processing
       // - File writing
       // - Orchestrator execution
+      if (remoteTempCompose !== null) {
+        const { sshHost, path: remotePath } = remoteTempCompose as { sshHost: string; path: string };
+        try {
+          const rmResult = await execCmd('ssh', [sshHost, `rm -f "${remotePath}"`], { cwd: process.cwd() });
+          if (rmResult.code === 0) {
+            console.log(`[docker-compose-strategy] Cleaned up remote temp compose file: ${sshHost}:${remotePath}`);
+          } else {
+            console.warn(`[docker-compose-strategy] Warning: could not delete ${sshHost}:${remotePath}`);
+          }
+        } catch (cleanupError: any) {
+          console.warn(
+            `[docker-compose-strategy] Warning: could not delete ${sshHost}:${remotePath}: ${cleanupError?.message || cleanupError}`
+          );
+        }
+      }
       if (tempComposePath !== null) {
         try {
           await fs.promises.unlink(tempComposePath);
@@ -640,6 +727,49 @@ export class DockerComposeStrategy implements DeploymentStrategy {
         }
       }
     }
+  }
+
+  /**
+   * Copy .brat/hooks to the remote host so that a remote pre-deploy hook can run there.
+   *
+   * Sprint 74 (BL-006): with dryRun nothing is created or copied; the transfer is printed.
+   */
+  private async syncHooksDirToRemote(
+    sshHost: string,
+    remoteDir: string,
+    repoRoot: string,
+    dryRun: boolean
+  ): Promise<void> {
+    const hooksDir = path.join(repoRoot, '.brat/hooks');
+    const remoteHooksDir = path.join(remoteDir, '.brat/hooks');
+
+    if (dryRun) {
+      console.log(
+        `[docker-compose-strategy] [dry-run] Would sync ${hooksDir}/ to ${sshHost}:${remoteHooksDir}/ ` +
+          `(rsync --delete)`
+      );
+      return;
+    }
+
+    console.log(`[docker-compose-strategy] Syncing hooks directory to remote for pre-deploy hook...`);
+
+    // Create remote directory structure
+    await execCmd('ssh', [sshHost, `mkdir -p ${remoteHooksDir}`], { cwd: repoRoot });
+
+    // Sync hooks directory using rsync
+    const rsyncResult = await execCmd(
+      'rsync',
+      ['-az', '--delete', `${hooksDir}/`, `${sshHost}:${remoteHooksDir}/`],
+      { cwd: repoRoot }
+    );
+
+    if (rsyncResult.code !== 0) {
+      throw new Error(
+        `Failed to sync hooks directory to remote: ${rsyncResult.stderr || rsyncResult.stdout}`
+      );
+    }
+
+    console.log(`[docker-compose-strategy] ✓ Hooks directory synced successfully`);
   }
 
   /**
@@ -668,13 +798,16 @@ export class DockerComposeStrategy implements DeploymentStrategy {
    * @param remoteHost - SSH host (format: ssh://user@host or ssh://user@host:port)
    * @param remoteDir - Remote directory (e.g., /opt/BitBratPlatform)
    * @param repoRoot - Local repository root
+   * @param dryRun - Sprint 74 (BL-006): when true, nothing is transferred; the paths a real
+   *   run would use are printed (never file contents) and returned
    * @returns Remote paths for transferred files
    */
   private async transferSecureFilesToRemote(
     secureFiles: SecureFile[],
     remoteHost: string,
     remoteDir: string,
-    repoRoot: string
+    repoRoot: string,
+    dryRun: boolean = false
   ): Promise<Map<string, string>> {
     const { execSync } = require('child_process');
     const remotePaths = new Map<string, string>();
@@ -692,10 +825,22 @@ export class DockerComposeStrategy implements DeploymentStrategy {
     const port = portStr ? parseInt(portStr, 10) : 22;
     const sshTarget = `${user}@${host}`;
 
-    console.log(`[docker-compose-strategy] Transferring ${secureFiles.length} file(s) to ${sshTarget}...`);
-
     // Create remote .secure directory
     const remoteSecureDir = `${remoteDir}/.secure`;
+
+    if (dryRun) {
+      for (const file of secureFiles) {
+        const remotePath = `${remoteSecureDir}/${path.basename(file.local)}`;
+        console.log(
+          `[docker-compose-strategy] [dry-run] Would transfer secure file ${file.local} to ` +
+            `${sshTarget}:${remotePath} (${file.permissions || '0400'})`
+        );
+        remotePaths.set(file.local, remotePath);
+      }
+      return remotePaths;
+    }
+
+    console.log(`[docker-compose-strategy] Transferring ${secureFiles.length} file(s) to ${sshTarget}...`);
     const mkdirCmd = `ssh -p ${port} ${sshTarget} "mkdir -p ${remoteSecureDir}"`;
 
     try {
@@ -895,29 +1040,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
           const sshHost = context.deployment!.docker!.host!.replace('ssh://', '');
           const remoteDir = context.deployment!.docker!.remoteDir || '/opt/BitBratPlatform';
 
-          console.log(`[docker-compose-strategy] Syncing hooks directory to remote for pre-deploy hook...`);
-
-          // Sync .brat/hooks directory to remote
-          const hooksDir = path.join(repoRoot, '.brat/hooks');
-          const remoteHooksDir = path.join(remoteDir, '.brat/hooks');
-
-          // Create remote directory structure
-          await execCmd('ssh', [sshHost, `mkdir -p ${remoteHooksDir}`], { cwd: repoRoot });
-
-          // Sync hooks directory using rsync
-          const rsyncResult = await execCmd(
-            'rsync',
-            ['-az', '--delete', `${hooksDir}/`, `${sshHost}:${remoteHooksDir}/`],
-            { cwd: repoRoot }
-          );
-
-          if (rsyncResult.code !== 0) {
-            throw new Error(
-              `Failed to sync hooks directory to remote: ${rsyncResult.stderr || rsyncResult.stdout}`
-            );
-          }
-
-          console.log(`[docker-compose-strategy] ✓ Hooks directory synced successfully`);
+          await this.syncHooksDirToRemote(sshHost, remoteDir, repoRoot, options.dryRun === true);
         }
 
         // Remote deployment: Hook must run on remote host for Docker auth
@@ -932,6 +1055,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             services: serviceNames,
             repoRoot,
             verbose: options.verbose,
+            dryRun: options.dryRun,
           }
         );
       } else {
@@ -1342,7 +1466,8 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             secureFiles,
             remoteHost,
             remoteDir,
-            repoRoot
+            repoRoot,
+            options.dryRun === true
           );
 
           // Generate volume mounts using remote paths
@@ -1351,10 +1476,12 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             return `${remotePath}:${file.target}:ro`;
           });
 
-          console.log(
-            `[docker-compose-strategy] Transferred and mounted ${volumeMounts.length} remote file(s) ` +
-              `for ${serviceName}`
-          );
+          if (!options.dryRun) {
+            console.log(
+              `[docker-compose-strategy] Transferred and mounted ${volumeMounts.length} remote file(s) ` +
+                `for ${serviceName}`
+            );
+          }
         }
 
         // Inject into merged YAML
@@ -1427,22 +1554,29 @@ export class DockerComposeStrategy implements DeploymentStrategy {
         const sshHost = context.deployment!.docker!.host!.replace('ssh://', '');
         const remotePath = `${remoteDir}/.docker-compose.merged.yaml`;
 
-        console.log(
-          `[docker-compose-strategy] Transferring merged compose file to ${sshHost}:${remotePath}...`
-        );
-
-        // Transfer file using SCP
-        const scpResult = await execCmd('scp', [tempMergedPath, `${sshHost}:${remotePath}`], {
-          cwd: repoRoot,
-        });
-
-        if (scpResult.code !== 0) {
-          throw new Error(
-            `Failed to transfer merged compose file to remote: ${scpResult.stderr || scpResult.stdout}`
+        if (options.dryRun) {
+          // Sprint 74 (BL-006): a dry run transfers nothing.
+          console.log(
+            `[docker-compose-strategy] [dry-run] Would transfer ${tempMergedPath} to ${sshHost}:${remotePath}`
           );
-        }
+        } else {
+          console.log(
+            `[docker-compose-strategy] Transferring merged compose file to ${sshHost}:${remotePath}...`
+          );
 
-        console.log(`[docker-compose-strategy] ✓ Merged compose file transferred successfully`);
+          // Transfer file using SCP
+          const scpResult = await execCmd('scp', [tempMergedPath, `${sshHost}:${remotePath}`], {
+            cwd: repoRoot,
+          });
+
+          if (scpResult.code !== 0) {
+            throw new Error(
+              `Failed to transfer merged compose file to remote: ${scpResult.stderr || scpResult.stdout}`
+            );
+          }
+
+          console.log(`[docker-compose-strategy] ✓ Merged compose file transferred successfully`);
+        }
       }
 
       // ============================================================================
@@ -1538,6 +1672,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             services: serviceNames,
             repoRoot,
             verbose: options.verbose,
+            dryRun: options.dryRun,
           }
         );
       } else {
@@ -1575,6 +1710,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
             services: serviceNames,
             repoRoot,
             verbose: options.verbose,
+            dryRun: options.dryRun,
           }
         );
       } else {
@@ -1614,6 +1750,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
               services: serviceNames,
               repoRoot,
               verbose: options.verbose,
+              dryRun: options.dryRun,
             }
           );
         } else {

@@ -449,17 +449,24 @@ export class DockerOrchestrator {
       );
     }
 
+    // Sprint 349: Use context-specific COMPOSE_PROJECT_NAME if execution context is provided
+    const composeProjectName = contextName ? `bitbrat-${contextName}` : (env['COMPOSE_PROJECT_NAME'] as string || 'bitbratplatform');
+
+    // Sprint 74 (BL-004): a single-service operation runs while the rest of the project is up. Services
+    // keep the host ports their containers publish now; otherwise the target service's own port counts
+    // as taken and each deploy would move it (and rewrite every other port in .env.brat).
+    const portTarget = this.options.service && targetConfig
+      ? { ...targetConfig, keepPortsOfProject: composeProjectName }
+      : targetConfig;
+
     // Sprint 379: PortManager now receives populated service files for bulk deployments
-    const assignments = await this.portManager.resolvePorts(serviceFiles, env, targetConfig);
+    const assignments = await this.portManager.resolvePorts(serviceFiles, env, portTarget);
 
     console.log(
-      `[orchestrator] Port assignments: ${assignments.map((a) => `${a.service}:${a.port}${a.explicit ? '(explicit)' : '(auto)'}`).join(', ')}`
+      `[orchestrator] Port assignments: ${assignments.map((a) => `${a.service}:${a.port}${a.explicit ? '(explicit)' : a.kept ? '(kept)' : '(auto)'}`).join(', ')}`
     );
 
     const portOverrides = this.portManager.getEnvOverrides(assignments);
-
-    // Sprint 349: Use context-specific COMPOSE_PROJECT_NAME if execution context is provided
-    const composeProjectName = contextName ? `bitbrat-${contextName}` : (env['COMPOSE_PROJECT_NAME'] as string || 'bitbratplatform');
 
     const mergedEnv: Record<string, string | number | boolean> = {
       ...env,
@@ -542,7 +549,9 @@ export class DockerOrchestrator {
     if (!remoteDir) return;
 
     const sshTarget = target.host.replace('ssh://', '');
-    console.log(`[brat] Cleaning up stale deployment files on remote: ${sshTarget}:${remoteDir}`);
+    if (!this.options.dryRun) {
+      console.log(`[brat] Cleaning up stale deployment files on remote: ${sshTarget}:${remoteDir}`);
+    }
 
     // Determine environment name for .secure.{ENV} cleanup
     const envName = this.options.env || target.env || 'local';
@@ -569,6 +578,12 @@ export class DockerOrchestrator {
       securePattern,
     ];
 
+    // Sprint 74 (BL-006): a dry run changes nothing on the remote host.
+    if (this.options.dryRun) {
+      console.log(`[dry-run] Would remove on ${sshTarget}:${remoteDir} before syncing: ${filesToClean.join(', ')}`);
+      return;
+    }
+
     // Build rm command (safely quoted)
     const rmTargets = filesToClean.map(f => `"${remoteDir}/${f}"`).join(' ');
     const rmCommand = `cd "${remoteDir}" && rm -rf ${rmTargets} 2>/dev/null || true`;
@@ -588,12 +603,14 @@ export class DockerOrchestrator {
     // Extract user@host from ssh://user@host
     const sshTarget = target.host.replace('ssh://', '');
     
-    console.log(`[brat] Syncing deployment files to remote: ${sshTarget}:${remoteDir}`);
+    if (!this.options.dryRun) {
+      console.log(`[brat] Syncing deployment files to remote: ${sshTarget}:${remoteDir}`);
 
-    // Create remote directory
-    const mkdirResult = await execCmd('ssh', [sshTarget, `mkdir -p "${remoteDir}"`], { cwd: this.options.repoRoot });
-    if (mkdirResult.code !== 0) {
-      throw new Error(`Failed to create remote directory ${remoteDir} on ${sshTarget}`);
+      // Create remote directory
+      const mkdirResult = await execCmd('ssh', [sshTarget, `mkdir -p "${remoteDir}"`], { cwd: this.options.repoRoot });
+      if (mkdirResult.code !== 0) {
+        throw new Error(`Failed to create remote directory ${remoteDir} on ${sshTarget}`);
+      }
     }
 
     // Sync essential files for Docker Compose
@@ -653,6 +670,16 @@ export class DockerOrchestrator {
 
       return exists;
     });
+
+    // Sprint 74 (BL-006): a dry run transfers nothing. It lists the paths a real run would send.
+    // Paths are listed by name only; file contents (including .secure.<env>/) are never printed.
+    if (this.options.dryRun) {
+      // The generated env file is not written in a dry run, so it is not on disk to be found above.
+      const wouldSync = filesToSync.includes('.env.brat') ? filesToSync : [...filesToSync, '.env.brat'];
+      console.log(`[dry-run] Would sync ${wouldSync.length} path(s) to ${sshTarget}:${remoteDir}: ${wouldSync.join(', ')}`);
+      await this.syncAdcCredentials(target);
+      return;
+    }
 
     if (filesToSync.length === 0) return;
 
@@ -790,6 +817,12 @@ export class DockerOrchestrator {
     const sshTarget = target.host.replace('ssh://', '');
     const remoteKeyPath = path.posix.join(target.remoteDir, REMOTE_ADC_RELATIVE_PATH);
     const remoteKeyDir = path.posix.dirname(remoteKeyPath);
+
+    // Sprint 74 (BL-006): path only, never the key.
+    if (this.options.dryRun) {
+      console.log(`[dry-run] Would copy the GCP ADC key ${localKeyPath} to ${sshTarget}:${remoteKeyPath} (mode 600)`);
+      return;
+    }
 
     console.log(`[brat] Syncing GCP ADC key to remote: ${sshTarget}:${remoteKeyPath}`);
 

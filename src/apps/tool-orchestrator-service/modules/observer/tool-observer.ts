@@ -8,7 +8,7 @@
  * @see planning/sprint-59-ig0sr1/execution-plan.md - Task 2
  */
 
-import { Logger } from 'pino';
+import type { ModuleLogger as Logger } from '../types/logger';
 import { randomUUID } from 'crypto';
 import { IToolObserver } from './tool-observer.interface';
 import { LokiClient, LokiClientConfig } from './loki-client';
@@ -69,7 +69,7 @@ export class ToolObserver implements IToolObserver {
       latencySpikeMultiplier: config.latencySpikeMultiplier ?? 2.0,
     };
 
-    this.logger.info({ lokiUrl: config.url, defaultHealthWindowMs: this.config.defaultHealthWindowMs }, 'tool_observer.initialized');
+    this.logger.info('tool_observer.initialized', { lokiUrl: config.url, defaultHealthWindowMs: this.config.defaultHealthWindowMs });
   }
 
   /**
@@ -79,7 +79,7 @@ export class ToolObserver implements IToolObserver {
     toolId: string,
     timeRange: TimeRange
   ): Promise<ToolMetrics> {
-    this.logger.debug({ toolId, timeRange }, 'tool_observer.query_tool_metrics.start');
+    this.logger.debug('tool_observer.query_tool_metrics.start', { toolId, timeRange });
 
     try {
       // Query 1: Count total invocations
@@ -140,12 +140,12 @@ export class ToolObserver implements IToolObserver {
         timeRange,
       };
 
-      this.logger.debug({ toolId, totalInvocations, errorRate }, 'tool_observer.query_tool_metrics.success');
+      this.logger.debug('tool_observer.query_tool_metrics.success', { toolId, totalInvocations, errorRate });
 
       return metrics;
     } catch (error) {
       const err = error as Error;
-      this.logger.error({ error: err.message, stack: err.stack, toolId }, 'tool_observer.query_tool_metrics.error');
+      this.logger.error('tool_observer.query_tool_metrics.error', { error: err.message, stack: err.stack, toolId });
 
       // Fail-open: return empty metrics
       return this.getEmptyToolMetrics(toolId, timeRange);
@@ -159,7 +159,7 @@ export class ToolObserver implements IToolObserver {
     modelId: string,
     timeRange: TimeRange
   ): Promise<ModelMetrics> {
-    this.logger.debug({ modelId, timeRange }, 'tool_observer.query_model_metrics.start');
+    this.logger.debug('tool_observer.query_model_metrics.start', { modelId, timeRange });
 
     try {
       // Query 1: Count total invocations
@@ -218,12 +218,12 @@ export class ToolObserver implements IToolObserver {
         timeRange,
       };
 
-      this.logger.debug({ modelId, totalInvocations, uniqueToolsUsed }, 'tool_observer.query_model_metrics.success');
+      this.logger.debug('tool_observer.query_model_metrics.success', { modelId, totalInvocations, uniqueToolsUsed });
 
       return metrics;
     } catch (error) {
       const err = error as Error;
-      this.logger.error({ error: err.message, stack: err.stack, modelId }, 'tool_observer.query_model_metrics.error');
+      this.logger.error('tool_observer.query_model_metrics.error', { error: err.message, stack: err.stack, modelId });
 
       // Fail-open: return empty metrics
       return this.getEmptyModelMetrics(modelId, timeRange);
@@ -234,7 +234,7 @@ export class ToolObserver implements IToolObserver {
    * Trace tool invocation by correlation ID
    */
   async traceToolInvocation(correlationId: string): Promise<InvocationEvent[]> {
-    this.logger.debug({ correlationId }, 'tool_observer.trace_invocation.start');
+    this.logger.debug('tool_observer.trace_invocation.start', { correlationId });
 
     try {
       // Query all events with this correlationId
@@ -248,7 +248,7 @@ export class ToolObserver implements IToolObserver {
       });
 
       if (result.status === 'error' || !result.data.result) {
-        this.logger.warn({ correlationId }, 'tool_observer.trace_invocation.no_results');
+        this.logger.warn('tool_observer.trace_invocation.no_results', { correlationId });
         return [];
       }
 
@@ -265,7 +265,7 @@ export class ToolObserver implements IToolObserver {
               events.push(event);
             }
           } catch (parseError) {
-            this.logger.warn({ error: (parseError as Error).message, logLine: logLine.substring(0, 200) }, 'tool_observer.trace_invocation.parse_error');
+            this.logger.warn('tool_observer.trace_invocation.parse_error', { error: (parseError as Error).message, logLine: logLine.substring(0, 200) });
           }
         }
       }
@@ -273,12 +273,12 @@ export class ToolObserver implements IToolObserver {
       // Sort by timestamp (should already be sorted, but ensure)
       events.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 
-      this.logger.debug({ correlationId, eventCount: events.length }, 'tool_observer.trace_invocation.success');
+      this.logger.debug('tool_observer.trace_invocation.success', { correlationId, eventCount: events.length });
 
       return events;
     } catch (error) {
       const err = error as Error;
-      this.logger.error({ error: err.message, stack: err.stack, correlationId }, 'tool_observer.trace_invocation.error');
+      this.logger.error('tool_observer.trace_invocation.error', { error: err.message, stack: err.stack, correlationId });
 
       return [];
     }
@@ -291,7 +291,7 @@ export class ToolObserver implements IToolObserver {
     toolId: string,
     windowMs = this.config.defaultHealthWindowMs
   ): Promise<ToolHealth> {
-    this.logger.debug({ toolId, windowMs }, 'tool_observer.get_health.start');
+    this.logger.debug('tool_observer.get_health.start', { toolId, windowMs });
 
     try {
       const end = new Date();
@@ -335,12 +335,12 @@ export class ToolObserver implements IToolObserver {
         checkedAt: new Date().toISOString(),
       };
 
-      this.logger.debug({ toolId, status, errorRate: metrics.errorRate }, 'tool_observer.get_health.success');
+      this.logger.debug('tool_observer.get_health.success', { toolId, status, errorRate: metrics.errorRate });
 
       return health;
     } catch (error) {
       const err = error as Error;
-      this.logger.error({ error: err.message, stack: err.stack, toolId }, 'tool_observer.get_health.error');
+      this.logger.error('tool_observer.get_health.error', { error: err.message, stack: err.stack, toolId });
 
       // Fail-open: return unknown health
       return {
@@ -365,7 +365,7 @@ export class ToolObserver implements IToolObserver {
     timeRange: TimeRange,
     baselineRange?: TimeRange
   ): Promise<Anomaly[]> {
-    this.logger.debug({ toolId, timeRange, baselineRange }, 'tool_observer.detect_anomalies.start');
+    this.logger.debug('tool_observer.detect_anomalies.start', { toolId, timeRange, baselineRange });
 
     try {
       // Query current metrics
@@ -452,12 +452,12 @@ export class ToolObserver implements IToolObserver {
         return severityOrder[a.severity] - severityOrder[b.severity];
       });
 
-      this.logger.debug({ toolId, anomalyCount: anomalies.length }, 'tool_observer.detect_anomalies.success');
+      this.logger.debug('tool_observer.detect_anomalies.success', { toolId, anomalyCount: anomalies.length });
 
       return anomalies;
     } catch (error) {
       const err = error as Error;
-      this.logger.error({ error: err.message, stack: err.stack, toolId }, 'tool_observer.get_health.error');
+      this.logger.error('tool_observer.get_health.error', { error: err.message, stack: err.stack, toolId });
 
       return [];
     }

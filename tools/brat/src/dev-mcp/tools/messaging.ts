@@ -391,8 +391,8 @@ export const messageSendTool: ToolDefinition = {
     try {
       // Create simple logger for ApiGatewayClient
       const logger = {
-        info: (...args: any[]) => console.log('[message.send]', ...args),
-        debug: (...args: any[]) => console.log('[message.send]', ...args),
+        info: (...args: any[]) => console.error('[message.send]', ...args),
+        debug: (...args: any[]) => console.error('[message.send]', ...args),
         warn: (...args: any[]) => console.warn('[message.send]', ...args),
         error: (...args: any[]) => console.error('[message.send]', ...args),
       } as any;
@@ -548,8 +548,8 @@ export const eventSendTool: ToolDefinition = {
     try {
       // Create simple logger for ApiGatewayClient
       const logger = {
-        info: (...args: any[]) => console.log('[event.send]', ...args),
-        debug: (...args: any[]) => console.log('[event.send]', ...args),
+        info: (...args: any[]) => console.error('[event.send]', ...args),
+        debug: (...args: any[]) => console.error('[event.send]', ...args),
         warn: (...args: any[]) => console.warn('[event.send]', ...args),
         error: (...args: any[]) => console.error('[event.send]', ...args),
       } as any;

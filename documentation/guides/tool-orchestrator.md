@@ -505,7 +505,23 @@ tool-orchestrator serves registry tools to MCP clients (Streamable HTTP, statele
 - `GET` answers 405 (no server-to-client stream); clients handle this.
 - **Before Sprint 73** the namespace endpoints answered every request with 500 `MCP request handler not available` (the route called a handler that did not exist) and had no auth check. Sprint 73 serves them through the same SDK handler as `/mcp` (`createMcpHandler` + `toNodeHandler`) and applies the same `MCP_AUTH_TOKEN` check (`Bit.mcpAuthMiddleware`).
 - Client: llm-bot connects to one endpoint per entry in `TOOL_ORCHESTRATOR_NAMESPACES` ([llm-bot tool provider connections](../services/llm-bot.md#tool-provider-connections)).
+- **Large namespaces (Sprint 74)**: a namespace endpoint has no cap. When it serves more than [`MCP_NAMESPACE_TOOL_COUNT_WARN`](../reference/environment-variables.md#mcp_namespace_tool_count_warn) tools (default 100; `0` = off), tool-orchestrator logs `mcp_server.namespace_tool_count_above_threshold` (warn), at most once per namespace every 10 minutes. No tool is dropped or reordered.
 - Test: `src/apps/tool-orchestrator-service/__tests__/mcp-namespace-endpoints.test.ts` (real SDK client over HTTP).
+
+### Which Arguments Arrived (log field `toolArgsKeys`)
+
+Every `tools/call` logs the **names** of the arguments it received, at debug level, in the field `toolArgsKeys` (an array; `[]` for a call without arguments). Argument values are never logged. Use the field to tell "the client sent no arguments" from "the arguments were lost on the way" (the Sprint 71 and Sprint 73 defects).
+
+| Path | Log event | Tool field | Since |
+|------|-----------|------------|-------|
+| `/mcp`, registry tool | `mcp_server.tool_call.raw_params` | `toolId` | Sprint 65 |
+| `/mcp/<namespace>`, registry tool | `mcp_server.tool_execution_via_namespace_endpoint` | `toolId` | Sprint 74 |
+| `/mcp`, tool-orchestrator's own tool (`bit.*`, admin) | `mcp_server.tool_handler_invoked` | `toolName` | Sprint 74 |
+
+- All three events carry the request's `correlationId` (Sprint 74), so the arguments of one chat message can be found: `{service="tool-orchestrator"} |= "<correlationId>" |= "toolArgsKeys"`.
+- The two newer events also keep `hasArgs` (boolean), so queries written before Sprint 74 still work.
+- The events are debug level: set the level first (`brat fleet log tool-orchestrator --level debug`).
+- Check after a deploy: `node tools/staging-check/tool-args-check.js --context staging --verify-logs` sends a chat that needs a tool argument and reads these events for its correlationId ([Staging Validation: Tool-Argument Check](./dev-mcp-messaging.md#staging-validation-tool-argument-check)).
 
 ---
 

@@ -45,6 +45,17 @@ function getManager(): AgentDevContextManager {
 }
 
 /**
+ * Replaces the manager the agent_dev.* tools use; `undefined` goes back to the default (the
+ * repository found from the working directory).
+ *
+ * Sprint 74 (BL-013): tests pass a manager on a temporary directory. Without this, a test that
+ * called a tool handler provisioned a real context into the working repository.
+ */
+export function setAgentDevManager(manager: AgentDevContextManager | undefined): void {
+  sharedManager = manager;
+}
+
+/**
  * agent_dev.provision - Provision new agent-dev execution context
  *
  * Creates a new ephemeral execution context for agent development.

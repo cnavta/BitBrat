@@ -1,7 +1,7 @@
 branch: feature/sprint-73-e6sq95-sprint-73-llm-bot-multi-namesp
 remote: origin
-headCommit: null # the closeout commit that carries this file; the pushed head is reported in the handoff (REQ-004 log)
-pushStatus: pending # pending | succeeded | failed | waived; single handoff push follows this commit
+headCommit: 3c0d6aa41a0a5475d024f29b662d424af9e83c14 # head of the branch on origin (git ls-remote, 2026-12-08T22:36Z); merged to main as Release 0.55.0 (5b6ed3e2)
+pushStatus: succeeded # pending | succeeded | failed | waived; recorded after the fact in Sprint 74 BL-002, the push time was not recorded
 validation:
   script: planning/sprint-73-e6sq95/validate_deliverable.sh
   result: "Passed 38, Failed 0, Warnings 1 (2026-12-08 at 1aa39c7f + closeout artifacts; the warning is the uncommitted BL-011 start entry)"
@@ -15,3 +15,8 @@ pr:
   url: null
 release:
   decision: human # no version bump, tag or release by the LLM (execution-plan §10)
+completion:
+  declaredAt: "2026-12-08T22:33:35Z" # human: "D2 - Sprint complete" (Sprint 74 REQ-003)
+  completedAt: "2026-12-08T21:31:06.478Z" # sprint MCP complete-sprint, first run (found uncommitted in the main checkout)
+  completionMode: normal
+  recordedIn: sprint-74-825vr9 BL-002 # the Sprint 73 branch was already merged when the records were corrected

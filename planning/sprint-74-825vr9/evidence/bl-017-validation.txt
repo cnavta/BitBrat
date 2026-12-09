@@ -1,0 +1,101 @@
+# BL-017: validate_deliverable.sh --install, 2026-12-09T00:25:25Z to 2026-12-09T00:28:06Z, exit 0
+# HEAD at the time: 7373794d plus the uncommitted BL-017 files (script, probe, link checker, two renamed suites)
+
+🔍 Sprint 74 validation (root: <worktree>, base: 0e1694a4)
+
+🌿 Base (execution-plan D1)
+✅ PASS: the sprint base 0e1694a4 is an ancestor of HEAD
+✅ PASS: origin/main is an ancestor of HEAD
+⚠️  WARN: architecture.yaml does not define tool-orchestrator (D1). Two feature-flags suites are expected to fail; do not deploy --all from this tree without a decision (BL-018)
+
+📦 Dependencies
+✅ PASS: npm ci
+
+📁 Artifacts
+✅ PASS: exists: planning/sprint-74-825vr9/execution-plan.md
+✅ PASS: exists: planning/sprint-74-825vr9/backlog.yaml
+✅ PASS: exists: planning/sprint-74-825vr9/request-log.md
+✅ PASS: exists: planning/sprint-74-825vr9/sprint-manifest.yaml
+✅ PASS: exists: planning/sprint-74-825vr9/check-doc-links.js
+✅ PASS: exists: planning/sprint-74-825vr9/dev-mcp-stdout-probe.js
+✅ PASS: exists: planning/sprint-74-825vr9/evidence/bl-001-baseline.md
+✅ PASS: exists: src/common/__tests__/base-server-shutdown.test.ts
+✅ PASS: exists: src/common/tool-count-warning.ts
+✅ PASS: exists: src/common/__tests__/tool-count-warning.test.ts
+✅ PASS: exists: src/common/profiles/__tests__/llm-profile-prepare-tools.test.ts
+✅ PASS: exists: src/services/llm-bot/processor.tool-count-warning.spec.ts
+✅ PASS: exists: src/apps/__tests__/llm-bot-tool-count-setting.test.ts
+✅ PASS: exists: src/apps/tool-orchestrator-service/modules/types/logger.ts
+✅ PASS: exists: src/apps/tool-orchestrator-service/__tests__/logger-call-order.test.ts
+✅ PASS: exists: src/apps/tool-orchestrator-service/__tests__/mcp-namespace-tool-count-warning.test.ts
+✅ PASS: exists: src/apps/tool-orchestrator-service/modules/lifecycle/__tests__/fake-document-store.test.ts
+✅ PASS: exists: tools/brat/bin/dev-mcp.js
+✅ PASS: exists: tools/brat/bin/dev-mcp.test.ts
+✅ PASS: exists: tools/brat/src/dev-mcp/stdio-guard.ts
+✅ PASS: exists: tools/brat/src/dev-mcp/__tests__/stdout-protocol.test.ts
+✅ PASS: exists: tools/brat/src/dev-mcp/__tests__/api-gateway-client.connect-failure.test.ts
+✅ PASS: exists: tools/brat/src/dev-mcp/test-utils/temp-repo-root.ts
+✅ PASS: exists: tools/brat/src/orchestration/deployment/docker-compose-strategy-single-service-remote.spec.ts
+✅ PASS: exists: tools/brat/src/orchestration/deployment/docker-compose-strategy-dry-run-remote.spec.ts
+✅ PASS: exists: tools/brat/src/orchestration/docker/orchestrator.single-service-remote.spec.ts
+✅ PASS: exists: tools/brat/src/orchestration/docker/orchestrator.dry-run-remote.spec.ts
+✅ PASS: exists: tools/staging-check/tool-args-check.js
+✅ PASS: exists: tools/staging-check/tool-args-check.test.ts
+
+📜 Code contracts
+✅ PASS: BL-003: a hung shutdown is logged and ends with exit 1
+✅ PASS: BL-003: BIT_SHUTDOWN_TIMEOUT_MS is an optional numeric setting
+✅ PASS: BL-004: the single-service compose file is completed for remote hosts
+✅ PASS: BL-005: dev-mcp start keeps stdout for the protocol
+✅ PASS: BL-005: brat mcp setup writes the launcher entry
+✅ PASS: BL-006: a dry run does not sync to the remote host
+✅ PASS: BL-006: remote hooks are not run in a dry run
+✅ PASS: BL-007: the test document store returns keys in JSONB order
+✅ PASS: BL-008: tool-orchestrator modules use the message-first logger type
+✅ PASS: BL-009: llm-bot no longer maps tool names to registry ids
+✅ PASS: BL-010: toolArgsKeys is logged on the root, namespace and own-tool paths
+✅ PASS: BL-011: the namespace event carries the correlationId
+✅ PASS: BL-011: ApiGatewayClient does not emit an unhandled error
+✅ PASS: BL-012: llm-bot tool-count warning
+✅ PASS: BL-012: namespace endpoint tool-count warning
+✅ PASS: optional setting BIT_SHUTDOWN_TIMEOUT_MS is not listed in architecture.yaml
+✅ PASS: optional setting LLM_TOOL_COUNT_WARN is not listed in architecture.yaml
+✅ PASS: optional setting MCP_NAMESPACE_TOOL_COUNT_WARN is not listed in architecture.yaml
+✅ PASS: BL-013: the agent-dev tools accept a test manager
+✅ PASS: BL-013: the tool test works on a temporary root
+✅ PASS: BL-013: the lifecycle test works on a temporary root
+✅ PASS: BL-013: the lifecycle test does not use the repository root
+✅ PASS: BL-013: no test writes the real architecture.yaml back
+✅ PASS: backlog.yaml: valid statuses; blocked items have reasons; done items have evidence; history present; WIP limit 1
+
+📚 Documentation
+✅ PASS: env-var reference: BIT_SHUTDOWN_TIMEOUT_MS
+✅ PASS: env-var reference: LLM_TOOL_COUNT_WARN
+✅ PASS: env-var reference: MCP_NAMESPACE_TOOL_COUNT_WARN
+✅ PASS: brat guide: bit deploy --dry-run
+✅ PASS: messaging guide: connecting an MCP client
+✅ PASS: messaging guide: tool-argument check
+✅ PASS: tool-orchestrator guide: which arguments arrived
+✅ PASS: llm-bot doc: tool input schemas
+✅ PASS: no broken link added in the 11 Markdown files changed in Sprint 74 (doc links: 106 checked, 21 broken)
+⚠️  WARN: 21 broken link(s) in those files were already in the base version (not fixed in Sprint 74)
+
+🛠  Build and static checks
+✅ PASS: TypeScript compiles (npm run build)
+✅ PASS: architecture.yaml validates (brat config validate)
+✅ PASS: ESLint on the 60 source files changed in Sprint 74
+
+🧪 Tests
+✅ PASS: dev MCP stdout probe (real server process through the launcher; needs the build)
+✅ PASS: logger-call guard (no object-first logger call in tool-orchestrator)
+✅ PASS: Sprint 74 targeted suites (shutdown, deploy, dev MCP, llm-bot, tool-orchestrator, staging check)
+✅ PASS: full test suite (npx jest), run 1 of 2: only the two expected failures of this base. suites: 534 passed, 2 failed, 38 skipped; tests: 5984 passed, 2 failed, 316 skipped
+✅ PASS: run 1 left the working tree, .env.brat and architecture.yaml unchanged, and no agent-dev files
+✅ PASS: full test suite (npx jest), run 2 of 2: only the two expected failures of this base. suites: 534 passed, 2 failed, 38 skipped; tests: 5984 passed, 2 failed, 316 skipped
+✅ PASS: run 2 left the working tree, .env.brat and architecture.yaml unchanged, and no agent-dev files
+
+⚠️  WARN: working tree has uncommitted changes:  M planning/sprint-74-825vr9/backlog.yaml R  tools/brat/src/orchestration/deployment/docker-compose-strategy-dry-run-remote.test.ts -> tools/brat/src/orchestration/deployment/docker-compose-strategy-dry-run-remote.spec.ts R  tools/brat/src/orchestration/deployment/docker-compose-strategy-single-service-remote.test.ts -> tools/brat/src/orchestration/deployment/docker-compose-strategy-single-service-remote.spec.ts 
+──────────────────────────────────────────
+Passed: 75  Failed: 0  Warnings: 3
+Staging end-to-end validation (BL-018) is recorded separately in planning/sprint-74-825vr9/verification-report.md.
+✅ Sprint 74 validation PASSED

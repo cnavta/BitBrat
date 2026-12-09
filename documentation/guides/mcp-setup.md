@@ -74,8 +74,8 @@ After running `brat mcp setup`, verify the configuration:
 # Check that the server is registered
 claude mcp list
 
-# Test the server directly
-npm run brat -- dev-mcp start --context local
+# Test the server directly (Ctrl+C to stop)
+node tools/brat/bin/dev-mcp.js --context local
 ```
 
 ## Generated Configuration
@@ -87,13 +87,9 @@ The setup command creates an MCP server configuration like this:
   "mcpServers": {
     "bitbrat-dev": {
       "type": "stdio",
-      "command": "npm",
+      "command": "node",
       "args": [
-        "run",
-        "brat",
-        "--",
-        "dev-mcp",
-        "start",
+        "tools/brat/bin/dev-mcp.js",
         "--context",
         "local",
         "--log-level",
@@ -106,6 +102,8 @@ The setup command creates an MCP server configuration like this:
   }
 }
 ```
+
+`tools/brat/bin/dev-mcp.js` is the launcher for `brat dev-mcp start` (Sprint 74). It replaces `npm run brat -- dev-mcp start`, which prints a banner on stdout and fails in a git worktree that has no `dist/` yet. In such a worktree the launcher uses the main checkout's build and says so on stderr. The path is relative to the directory the MCP client starts the server in. Details: [Connecting an MCP Client](./dev-mcp-messaging.md#connecting-an-mcp-client).
 
 ## Available Tools
 
@@ -155,9 +153,12 @@ export MCP_DEV_TOKEN="test-token-123"
 ```
 
 ### Connection errors
+
+For `Connection closed` in the MCP client, see [MCP Client Reports `Connection closed`](./dev-mcp-messaging.md#mcp-client-reports-connection-closed).
+
 ```bash
 # Test the server directly
-npm run brat -- dev-mcp start --context local
+node tools/brat/bin/dev-mcp.js --context local
 
 # Check that the context exists in ~/.bratrc or architecture.yaml executionContexts
 cat ~/.bratrc

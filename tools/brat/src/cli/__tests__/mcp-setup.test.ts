@@ -47,9 +47,11 @@ describe('cmdMcpSetup', () => {
     expect(config.mcpServers).toBeDefined();
     expect(config.mcpServers['test-server']).toBeDefined();
     expect(config.mcpServers['test-server'].type).toBe('stdio');
-    expect(config.mcpServers['test-server'].command).toBe('npm');
-    expect(config.mcpServers['test-server'].args).toContain('--context');
-    expect(config.mcpServers['test-server'].args).toContain('local');
+    // Sprint 74: node starts the tracked launcher; `npm run` printed a banner on
+    // stdout and failed in worktrees without a build.
+    expect(config.mcpServers['test-server'].command).toBe('node');
+    expect(config.mcpServers['test-server'].args).toEqual(['tools/brat/bin/dev-mcp.js', '--context', 'local']);
+    expect(fs.existsSync(path.resolve(__dirname, '../../../../..', config.mcpServers['test-server'].args[0]))).toBe(true);
   });
 
   it('should update existing server config', async () => {
@@ -77,9 +79,8 @@ describe('cmdMcpSetup', () => {
     await cmdMcpSetup(flags);
 
     const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-    expect(config.mcpServers['test-server'].command).toBe('npm');
-    expect(config.mcpServers['test-server'].args).toContain('--context');
-    expect(config.mcpServers['test-server'].args).toContain('staging');
+    expect(config.mcpServers['test-server'].command).toBe('node');
+    expect(config.mcpServers['test-server'].args).toEqual(['tools/brat/bin/dev-mcp.js', '--context', 'staging']);
   });
 
   it('should not write config in dry-run mode', async () => {

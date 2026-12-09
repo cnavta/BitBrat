@@ -80,6 +80,50 @@ describe('tool-orchestrator /mcp/<namespace> endpoints (BL-012)', () => {
     expect(s.toolGateway.execute).toHaveBeenCalledWith('mcp:platform-health', { prompt: 'hi' }, expect.anything());
   });
 
+  describe('argument keys in the log (Sprint 74 BL-010)', () => {
+    const EVENT = 'mcp_server.tool_execution_via_namespace_endpoint';
+    const namespaceCallLogs = (spy: jest.SpyInstance) =>
+      spy.mock.calls.filter(([msg]) => msg === EVENT).map(([, context]) => context as Record<string, unknown>);
+
+    it('logs the names of the arguments of a call, and none of their values', async () => {
+      const debug = jest.spyOn(s.getLogger(), 'debug');
+      const client = await connect('/mcp/platform');
+
+      await client.callTool({ name: 'platform/admin.platform.bit.health', arguments: { prompt: 'a-secret-looking-value-91c2' } });
+
+      const logged = namespaceCallLogs(debug);
+      expect(logged).toHaveLength(1);
+      expect(logged[0]).toMatchObject({ toolId: 'mcp:platform-health', hasArgs: true, toolArgsKeys: ['prompt'] });
+      expect(JSON.stringify(logged[0])).not.toContain('a-secret-looking-value-91c2');
+    });
+
+    it('logs an empty key list for a call without arguments, and keeps hasArgs', async () => {
+      const debug = jest.spyOn(s.getLogger(), 'debug');
+      const client = await connect('/mcp/platform');
+
+      await client.callTool({ name: 'platform/admin.platform.bit.health', arguments: {} });
+
+      const logged = namespaceCallLogs(debug);
+      expect(logged).toHaveLength(1);
+      expect(logged[0]).toMatchObject({ toolId: 'mcp:platform-health', hasArgs: false, toolArgsKeys: [] });
+    });
+
+    it('logs the correlationId of the request with the argument names (Sprint 74 BL-011)', async () => {
+      const debug = jest.spyOn(s.getLogger(), 'debug');
+      const client = await connect('/mcp/platform');
+
+      await client.callTool({
+        name: 'platform/admin.platform.bit.health',
+        arguments: { prompt: 'hi' },
+        _meta: { correlationId: 'corr-bl011' },
+      } as any);
+
+      const logged = namespaceCallLogs(debug);
+      expect(logged).toHaveLength(1);
+      expect(logged[0]).toMatchObject({ correlationId: 'corr-bl011', toolArgsKeys: ['prompt'] });
+    });
+  });
+
   it('serves only tools under the namespace prefix, including sub-namespaces', async () => {
     const names = async (path: string) => (await (await connect(path)).listTools()).tools.map((t) => t.name).sort();
     expect(await names('/mcp/domain')).toEqual(['domain/creative.generate_image']);

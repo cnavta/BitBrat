@@ -8,7 +8,7 @@
  * @see planning/sprint-59-ig0sr1/execution-plan.md - Task 2.2
  */
 
-import { Logger } from 'pino';
+import type { ModuleLogger as Logger } from '../types/logger';
 import { LokiResponse, LogQLResult } from '../../types/tool-metrics';
 
 /**
@@ -109,7 +109,7 @@ export class LokiClient {
 
     const url = `${queryUrl}?${params.toString()}`;
 
-    this.logger.debug({ query: options.query, start: options.start, end: options.end, url: queryUrl }, 'loki.query_range.start');
+    this.logger.debug('loki.query_range.start', { query: options.query, start: options.start, end: options.end, url: queryUrl });
 
     try {
       const controller = new AbortController();
@@ -127,7 +127,7 @@ export class LokiClient {
 
       if (!response.ok) {
         const errorText = await response.text();
-        this.logger.warn({ status: response.status, statusText: response.statusText, error: errorText }, 'loki.query_range.http_error');
+        this.logger.warn('loki.query_range.http_error', { status: response.status, statusText: response.statusText, error: errorText });
 
         return {
           status: 'error',
@@ -138,7 +138,7 @@ export class LokiClient {
 
       const data = (await response.json()) as LokiResponse<LogQLResult>;
 
-      this.logger.debug({ resultType: data.data?.resultType, resultCount: data.data?.result?.length ?? 0 }, 'loki.query_range.success');
+      this.logger.debug('loki.query_range.success', { resultType: data.data?.resultType, resultCount: data.data?.result?.length ?? 0 });
 
       return data;
     } catch (error) {
@@ -146,7 +146,7 @@ export class LokiClient {
 
       // Handle timeout
       if (err.name === 'AbortError') {
-        this.logger.warn({ timeoutMs: this.config.timeoutMs, query: options.query }, 'loki.query_range.timeout');
+        this.logger.warn('loki.query_range.timeout', { timeoutMs: this.config.timeoutMs, query: options.query });
 
         return {
           status: 'error',
@@ -157,7 +157,7 @@ export class LokiClient {
       }
 
       // Handle network/fetch errors
-      this.logger.error({ error: err.message, stack: err.stack, query: options.query }, 'loki.query_range.error');
+      this.logger.error('loki.query_range.error', { error: err.message, stack: err.stack, query: options.query });
 
       return {
         status: 'error',
@@ -203,7 +203,7 @@ export class LokiClient {
 
     const url = `${queryUrl}?${params.toString()}`;
 
-    this.logger.debug({ query, time, url: queryUrl }, 'loki.query.start');
+    this.logger.debug('loki.query.start', { query, time, url: queryUrl });
 
     try {
       const controller = new AbortController();
@@ -221,7 +221,7 @@ export class LokiClient {
 
       if (!response.ok) {
         const errorText = await response.text();
-        this.logger.warn({
+        this.logger.warn('loki.query.http_error', {
           status: response.status,
           statusText: response.statusText,
           error: errorText,
@@ -236,7 +236,7 @@ export class LokiClient {
 
       const data = (await response.json()) as LokiResponse<LogQLResult>;
 
-      this.logger.debug({
+      this.logger.debug('loki.query.success', {
         resultType: data.data?.resultType,
         resultCount: data.data?.result?.length ?? 0,
       });
@@ -246,7 +246,7 @@ export class LokiClient {
       const err = error as Error;
 
       if (err.name === 'AbortError') {
-        this.logger.warn({ timeoutMs: this.config.timeoutMs, query }, 'loki.query.timeout');
+        this.logger.warn('loki.query.timeout', { timeoutMs: this.config.timeoutMs, query });
 
         return {
           status: 'error',
@@ -256,7 +256,7 @@ export class LokiClient {
         };
       }
 
-      this.logger.error({ error: err.message, stack: err.stack, query }, 'loki.query.error');
+      this.logger.error('loki.query.error', { error: err.message, stack: err.stack, query });
 
       return {
         status: 'error',
@@ -278,7 +278,7 @@ export class LokiClient {
   async getLabels(): Promise<string[]> {
     const url = `${this.config.url}/loki/api/v1/labels`;
 
-    this.logger.debug({ url }, 'loki.get_labels.start');
+    this.logger.debug('loki.get_labels.start', { url });
 
     try {
       const controller = new AbortController();
@@ -292,18 +292,18 @@ export class LokiClient {
       clearTimeout(timeout);
 
       if (!response.ok) {
-        this.logger.warn({ status: response.status }, 'loki.get_labels.http_error');
+        this.logger.warn('loki.get_labels.http_error', { status: response.status });
         return [];
       }
 
       const data = (await response.json()) as LokiResponse<string[]>;
 
-      this.logger.debug({ labelCount: data.data?.length ?? 0 }, 'loki.get_labels.success');
+      this.logger.debug('loki.get_labels.success', { labelCount: data.data?.length ?? 0 });
 
       return data.data ?? [];
     } catch (error) {
       const err = error as Error;
-      this.logger.error({ error: err.message }, 'loki.get_labels.error');
+      this.logger.error('loki.get_labels.error', { error: err.message });
       return [];
     }
   }
@@ -320,7 +320,7 @@ export class LokiClient {
   async getLabelValues(labelName: string): Promise<string[]> {
     const url = `${this.config.url}/loki/api/v1/label/${encodeURIComponent(labelName)}/values`;
 
-    this.logger.debug({ labelName, url }, 'loki.get_label_values.start');
+    this.logger.debug('loki.get_label_values.start', { labelName, url });
 
     try {
       const controller = new AbortController();
@@ -334,18 +334,18 @@ export class LokiClient {
       clearTimeout(timeout);
 
       if (!response.ok) {
-        this.logger.warn({ status: response.status, labelName }, 'loki.get_label_values.http_error');
+        this.logger.warn('loki.get_label_values.http_error', { status: response.status, labelName });
         return [];
       }
 
       const data = (await response.json()) as LokiResponse<string[]>;
 
-      this.logger.debug({ labelName, valueCount: data.data?.length ?? 0 }, 'loki.get_label_values.success');
+      this.logger.debug('loki.get_label_values.success', { labelName, valueCount: data.data?.length ?? 0 });
 
       return data.data ?? [];
     } catch (error) {
       const err = error as Error;
-      this.logger.error({ error: err.message, labelName }, 'loki.get_label_values.error');
+      this.logger.error('loki.get_label_values.error', { error: err.message, labelName });
       return [];
     }
   }
@@ -373,7 +373,7 @@ export class LokiClient {
 
       return response.ok;
     } catch (error) {
-      this.logger.warn({ error: (error as Error).message }, 'loki.ready_check.failed');
+      this.logger.warn('loki.ready_check.failed', { error: (error as Error).message });
       return false;
     }
   }

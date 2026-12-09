@@ -1,0 +1,16 @@
+id: sprint-74-825vr9
+title: "Sprint 74: Follow-up Items from Sprints 71-73"
+goal: Remediate the top-priority follow-up items and bugs that Sprints 71, 72
+  and 73 found but did not fix, as identified in their retros, verification
+  reports, key learnings and handoff records - graceful Bit shutdown,
+  single-service remote deploy, side-effect-free dry-run, a dev MCP server that
+  connects, and removal of known test, log and hot-path defects (P1 and P2 items
+  of the approved backlog).
+owner: castiron-cnavta
+createdAt: 2026-12-08T21:37:08.423Z
+status: complete
+links:
+  branch: feature/sprint-74-825vr9-sprint-74-follow-up-items-from
+notes: Sprint initialized via MCP start-sprint tool
+completedAt: 2026-12-09T21:22:28.084Z
+completionMode: normal

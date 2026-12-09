@@ -113,7 +113,7 @@ After setup, verify everything works:
 claude mcp list
 
 # 2. Test the server directly
-npm run brat -- dev-mcp start --target local
+node tools/brat/bin/dev-mcp.js --context local
 
 # 3. Use it in a Claude session
 claude

@@ -43,7 +43,7 @@ describe('ToolRegistry.deleteTool removal observer (BL-009)', () => {
     observer.mockImplementation(() => { throw new Error('bus down'); });
     await expect(registry.deleteTool('mcp:a')).resolves.toBeUndefined();
     expect(store.peek(COLLECTION, 'mcp:a')).toBeUndefined();
-    expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ toolId: 'mcp:a', error: 'bus down' }), 'tool_registry.removal_observer_failed');
+    expect(logger.warn).toHaveBeenCalledWith('tool_registry.removal_observer_failed', expect.objectContaining({ toolId: 'mcp:a', error: 'bus down' }));
   });
 
   it('a failed delete notifies nothing', async () => {

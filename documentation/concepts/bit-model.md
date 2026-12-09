@@ -115,6 +115,33 @@ capability. See [Capability Profiles](./capability-profiles.md) for the `profile
 Only Bits that explicitly declare an `mcp.exposure` are promoted to serve MCP; unlisted entries (such as
 test fixtures) keep legacy behavior. Exposing domain tools is therefore an explicit, per-Bit opt-in.
 
+## Shutdown
+
+Every Bit shuts down the same way; the base class owns the sequence (Sprint 74).
+
+| Trigger | What runs | Process exit |
+|---------|-----------|--------------|
+| `SIGTERM` / `SIGINT` (`docker stop`, Cloud Run scale-down, Ctrl-C) | `close('signal:<name>')` | Code 0 after a complete `close()`. Code 1 if `close()` throws or is still running after `BIT_SHUTDOWN_TIMEOUT_MS` (default 8 s). |
+| `bit.restart` | `close(reason)` | Code 0, so the orchestrator starts a fresh instance. |
+| `bit.shutdown`, `bit.drain`, a direct `close()` call | `close(reason)` | None by the Bit. The process ends when nothing else keeps it running. |
+
+`close(reason)` is idempotent and runs in this order: stop heartbeats, publish `bit.stopped`, stop
+accepting HTTP connections, run shutdown hooks (`onShutdown`), unsubscribe from the message bus, release
+resources in reverse order, then wait up to 1.5 s for open HTTP requests before destroying what is left.
+
+Rules for Bit authors:
+
+- Put teardown in `onShutdown()` hooks or in a `close()` override that calls `super.close(reason)`. Do not
+  register your own `SIGTERM` handler and do not call `process.exit` from teardown code.
+- Teardown must finish well inside the deadline. A hook that never resolves turns every stop into an
+  exit code 1 with `base_server.shutdown.timeout` in the log.
+- A Bit that creates its own HTTP or WebSocket server (as `api-gateway` does) closes it in its `close()`
+  override before calling `super.close(reason)`.
+- In-flight message handlers are not awaited beyond `close()`. Delivery is at-least-once, so an
+  unacknowledged message is redelivered; handlers must stay idempotent.
+
+Reference: [`BIT_SHUTDOWN_TIMEOUT_MS`](../reference/environment-variables.md#bit_shutdown_timeout_ms).
+
 ## Migration & compatibility
 
 - **`Bit` is the base class.** New code should `extend Bit` and declare `mcp.exposure` (or pass
