@@ -231,3 +231,12 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Observation, not investigated: `tools/brat/src/dev-mcp/adapters/context-adapter.test.ts` run alone did not finish in 9.5 minutes (stopped by hand). In the full run it passes.
 - Full runs: three, the last two after the final change and consecutive. Each: 534 suites passed, 2 failed (the two expected-red suites of the BL-001 baseline), 38 skipped; 5984 tests passed, 2 failed. `git status` identical before and after; `.env.brat` hash unchanged; `architecture.yaml` not touched.
 - Commit 13. BL-013 done.
+
+**BL-017 (REQ-003)**, 2026-12-09T00:20Z–00:28Z, validation script:
+- `validate_deliverable.sh` passes with a clean install (`--install`): 75 passed, 0 failed, 3 warnings. Output in `evidence/bl-017-validation.txt`.
+- Correction of an earlier statement of mine: the base `0e1694a4` **contains** `origin/main` (`5b6ed3e2`). It is a merge of `main` into `unjust/crankle-floodpants`, and it differs from `origin/main` in four files only: `architecture.yaml`, `package.json`, `package-lock.json` and `CHANGELOG.md`, all in an older state (version 0.41.2, no `tool-orchestrator` service, staging host `bitbrat.lan`, `openai ^6.46.0`). The sprint's commits touch none of the four.
+- **For a human decision before the PR:** a pull request from this branch into `main` carries those four files with it. Merged as it is, it would set `main` back to version 0.41.2 and remove `tool-orchestrator` from `architecture.yaml`.
+- Expected failures: the two source-guard tests recorded in BL-001 fail because of that `architecture.yaml`. The script runs them, requires exactly these two failures on this base and no failure once `architecture.yaml` defines `tool-orchestrator`. The decisive lines are quoted in the script's header.
+- Documentation links: the script compares each broken link with the base version of the same file. 21 are in the base versions (warning); none was added.
+- Finding: `jest.config.js` skips every test path matching `docker-compose.*\.test\.ts` when `docker info` fails. That pattern also matched the two strategy suites added in BL-004 and BL-006, which need no Docker. They are renamed to `.spec.ts` and run without Docker now. Three older suites that match the pattern are unchanged (`docker-compose-strategy.test.ts`, `docker-compose-strategy-secure-files.test.ts`, `generate-docker-compose.test.ts`); whether they need Docker was not checked.
+- Commit 14. BL-017 done.

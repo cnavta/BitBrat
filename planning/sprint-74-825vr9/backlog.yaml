@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-74-825vr9-backlog
-  updated_at: 2026-12-09T00:20:04Z
+  updated_at: 2026-12-09T00:28:33Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-74-825vr9/execution-plan.md  # approved rev. 2 (REQ-003)
@@ -700,7 +700,7 @@ items:
   - id: BL-017
     title: "Write validate_deliverable.sh for the sprint"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     source: ["AGENTS.md §2.6"]
@@ -713,8 +713,14 @@ items:
       - "It includes the stdout probe for dev-mcp start and the logger-call guard."
       - "No suite is excluded without the decisive error line recorded in the script's comment."
       - "The full suite is run twice; both results are recorded as evidence."
-    evidence: []
-    updated_at: 2026-12-08T22:33:35Z
+    evidence:
+      - "planning/sprint-74-825vr9/validate_deliverable.sh (--install, --once, --quick): base, dependencies, artifacts, code contracts, backlog validity, documentation links, build, brat config validate, ESLint on the 60 changed source files, stdout probe, logger-call guard, targeted suites, full npx jest twice with a before/after comparison of the tree"
+      - "evidence/bl-017-validation.txt: run with --install 2026-12-09T00:25:25Z to 00:28:06Z, exit 0. Passed 75, Failed 0, Warnings 3 (architecture.yaml without tool-orchestrator; 21 links already broken in the base versions; uncommitted BL-017 files)"
+      - "Full npx jest, both runs: 534 suites passed, 2 failed, 38 skipped; 5984 tests passed, 2 failed, 316 skipped. The 2 failures are the expected-red source guards of the base (evidence/bl-001-baseline.md); the script fails on any other failure, on a missing expected failure, or on another failing test in those suites (checked with six synthetic results)"
+      - "No suite is excluded. Base check: origin/main is an ancestor of HEAD (pass); architecture.yaml does not define tool-orchestrator (warning, D1)"
+      - "planning/sprint-74-825vr9/dev-mcp-stdout-probe.js: real server through the launcher: 18 tools, 2 stdout lines, 0 non-protocol lines, exit 0 on SIGTERM"
+      - "Deviation: the two Sprint 74 strategy suites were renamed from .test.ts to .spec.ts. jest.config.js drops every path matching docker-compose.*\.test\.ts when Docker is unavailable, so they would not have run in CI; they need no Docker (26 tests pass with docker absent)"
+    updated_at: 2026-12-09T00:28:33Z
     history:
       - at: 2026-12-08T21:52:00Z
         from: null
@@ -725,6 +731,16 @@ items:
         from: todo
         to: todo
         reason: "Human approved execution plan rev. 2 (D1 keep as is, D2 declared, D3/D6/D8 approved, D9 P1 and P2 items)."
+        turn_id: REQ-003
+      - at: 2026-12-09T00:20:04Z
+        from: todo
+        to: in-progress
+        reason: "Started; BL-003 to BL-013 are done."
+        turn_id: REQ-003
+      - at: 2026-12-09T00:28:33Z
+        from: in-progress
+        to: done
+        reason: "The script passes with a clean install: 75 passed, 0 failed, 3 warnings; the full suite ran twice with the same result."
         turn_id: REQ-003
 
   - id: BL-018
