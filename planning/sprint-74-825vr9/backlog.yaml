@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-74-825vr9-backlog
-  updated_at: 2026-12-09T20:59:03Z
+  updated_at: 2026-12-09T21:03:45Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-74-825vr9/execution-plan.md  # approved rev. 2 (REQ-003)
@@ -824,7 +824,7 @@ items:
   - id: BL-019
     title: "Close out: verification report, retro, key learnings, publication record and handoff push"
     priority: P0
-    status: in-progress
+    status: done
     approval: approved
     owner: llm
     source: ["AGENTS.md §2.7-§2.9.1"]
@@ -837,8 +837,12 @@ items:
       - "Stretch items that did not start are deferred only on the human's explicit direction, with the turn recorded."
       - "The branch contains only sprint changes; publication.yaml records the head and the push."
       - "The branch is pushed once; no PR is opened by the LLM."
-    evidence: []
-    updated_at: 2026-12-09T20:59:03Z
+    evidence:
+      - "planning/sprint-74-825vr9/verification-report.md, retro.md (12 observations, 4 partnership records, 12 follow-ups), key-learnings.md (11 records), publication.yaml"
+      - "evidence/bl-019-validation.txt: validate_deliverable.sh --install at 11d95cf2, 2026-12-09T21:00:31Z to 21:02:44Z, exit 0. Passed 83, Failed 0, Warnings 1 (21 links already broken in the base versions)"
+      - "Full npx jest, both runs: 536 suites passed, 0 failed, 38 skipped; 5989 tests passed, 0 failed, 316 skipped; working tree unchanged after each run"
+      - "sprint-manifest.yaml status ready-for-handoff, set by hand: the sprint MCP update-sprint-status tool rejects that value (valid: planning, in-progress, validating, verifying, published, complete); the failed call changed nothing"
+    updated_at: 2026-12-09T21:03:45Z
     history:
       - at: 2026-12-08T21:52:00Z
         from: null
@@ -854,6 +858,11 @@ items:
         from: todo
         to: in-progress
         reason: "Started: closeout documents, final validation, sprint status, single push."
+        turn_id: REQ-005
+      - at: 2026-12-09T21:03:45Z
+        from: in-progress
+        to: done
+        reason: "Closeout documents written, final validation passed, manifest set to ready-for-handoff, publication record written; the single handoff push follows this commit. The human opens the PR and declares completion."
         turn_id: REQ-005
 
   - id: BL-020

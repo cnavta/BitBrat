@@ -9,7 +9,7 @@
 
 | Category | Items |
 |----------|-------|
-| Completed | BL-001 … BL-013, BL-017, BL-018, BL-020 (BL-019 completes with this report, the learning artifacts and the push) |
+| Completed | BL-001 … BL-013, BL-017 … BL-020 (BL-019 completes with this report, the learning artifacts and the push) |
 | Partial | none (one recorded gap in BL-018: the `--all` deploy's own output was not captured) |
 | Deferred | BL-014, BL-015, BL-016 (human decision D9, REQ-003) |
 
@@ -31,6 +31,7 @@
 - [x] **BL-017** `validate_deliverable.sh` with the stdout probe and the link check. Commit `bb7c71d6` (its `backlog.yaml` does not parse; repaired in `a33ea5c4`, see Deviations).
 - [x] **BL-018** Staging end-to-end validation, S1 to S8. The human ran the `--all` deploy (REQ-005); the deployed code was verified against this worktree. `docker stop` of three Bits: 0.17–0.24 s, exit code 0; single-service deploy of utility recreated only that container; dry run changed nothing; `toolArgsKeys` logged on the namespace path; `tool_registry.*` entries have a string `msg`; llm-bot issues no registry lookup; the dev MCP launcher completed a `message.send` round trip without `dist/`. Evidence: `evidence/bl-018-staging-e2e.md`; commits `773c9284`, `ee3b2488`, `0560b2da`, `79ba65f8`.
 - [x] **BL-020** `architecture.yaml`, `package.json`, `package-lock.json` and `CHANGELOG.md` equal `origin/main`'s (D10). `validate_deliverable.sh --install`: Passed 77, Failed 0, Warnings 2; full Jest twice: 536 suites passed, 0 failed, 38 skipped; 5986 tests passed. Evidence: `evidence/bl-020-validation.txt`, commit `05f2fdc6`.
+- [x] **BL-019** Closeout: this report, `retro.md`, `key-learnings.md`, `publication.yaml`, the final validation run (`evidence/bl-019-validation.txt`), manifest status `ready-for-handoff`, one push of the branch. No PR, tag or release by the LLM.
 
 ## Partial
 
@@ -58,7 +59,7 @@
 | 12. `tool-args-check.js` exits 0 only with a reply, prints correlationId and log query, no token | PASS | 53 tests; staging runs 2026-12-08T23:51:30Z (Sprint 73 code: reply, exit 4 with `--verify-logs`) and 2026-12-09T20:54:35Z (exit 0) |
 | 13. One `warn` above the threshold, none below, no tool dropped | PASS | BL-012 tests |
 | 14. Full Jest leaves `git status` clean, no suite excluded | PASS | BL-013; `validate_deliverable.sh` tree comparison |
-| 15. `validate_deliverable.sh` passes; no failure outside the baseline; links in touched files resolve | PASS with one note | Passed 77, Failed 0, Warnings 2. 21 links were already broken in the base versions of touched documents and were not fixed (BL-016 deferred); no new broken link |
+| 15. `validate_deliverable.sh` passes; no failure outside the baseline; links in touched files resolve | PASS with one note | Final run 2026-12-09T21:00:31Z–21:02:44Z with a clean install at `11d95cf2` (`evidence/bl-019-validation.txt`): Passed 83, Failed 0, Warnings 1; full Jest twice: 536 suites passed, 0 failed, 38 skipped; 5989 tests passed. Note: 21 links were already broken in the base versions of touched documents and were not fixed (BL-016 deferred); no new broken link |
 
 ## Deviations
 
@@ -94,7 +95,7 @@
 
 ## Backlog Reconciliation
 
-- 20 items: 16 done, 3 deferred (human decision D9, REQ-003), BL-019 in progress until the handoff push. None blocked.
+- 20 items: 17 done (BL-019 with the handoff push), 3 deferred (human decision D9, REQ-003). None blocked.
 - Every done item names its evidence and commit in `backlog.yaml`; every transition carries a time from `date -u` and a turn id.
 - BL-018 was blocked twice, both times waiting for the human (confirmation of the staging steps; the `gcloud` sign-in), and was unblocked by REQ-004 and REQ-005.
 - Staging writes by the LLM were limited to the steps of D11: one dry run, stop and start of three Bits, the utility redeploy (two attempts), two chat messages. No overlay, flag, migration or database row was changed.

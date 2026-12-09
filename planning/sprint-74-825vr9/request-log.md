@@ -315,3 +315,12 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Gap, stated in the evidence: the `--all` deploy was run by the human, so its output, duration and stop-phase duration are not recorded.
 - Observation on staging: each tool execution writes two tool-orchestrator log lines whose `msg` is an object (the four `modules/gateway/tool-gateway.ts` calls listed in BL-008).
 - BL-018 done. Evidence: `evidence/bl-018-staging-e2e.md`.
+
+**BL-019 (REQ-005)**, 2026-12-09T20:59Z–2026-12-09T21:03Z, closeout:
+- `verification-report.md`, `retro.md` and `key-learnings.md` written (drafted on 2026-12-09T06:25Z while BL-018 was blocked, completed with the staging results); commit 11d95cf2.
+- `validate_deliverable.sh` extended: it requires the closeout documents and the staging evidence, and checks the network-name fix. `documentation/tools/brat.md` names the network rule.
+- Final validation at 11d95cf2 with a clean install, 21:00:31Z–21:02:44Z: Passed 83, Failed 0, Warnings 1. Full `npx jest` twice: 536 suites passed, 0 failed, 38 skipped; 5989 tests passed. Output stored as `evidence/bl-019-validation.txt`.
+- Manifest status `ready-for-handoff` set by hand in this worktree: the sprint MCP `update-sprint-status` tool rejects that value, and the failed call changed nothing. The derived sprint index in the main checkout is not updated (the main checkout is not touched, D1).
+- `publication.yaml` written with `pushStatus: pending`; the single push follows the commit that adds it. The push result is recorded in a local commit afterwards and travels with the completion record, so that the branch is pushed once.
+- Saved notes for future sessions updated (staging facts verified in this sprint; check the `gcloud` token before asking for a staging confirmation).
+- BL-019 done. Open for the human: open the PR, apply the `.mcp.json` launcher entry (D6), decide the follow-ups in `retro.md`, declare completion.
