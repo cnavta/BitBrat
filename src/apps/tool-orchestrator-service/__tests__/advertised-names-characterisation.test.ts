@@ -155,9 +155,13 @@ describe('characterisation of advertised names (BL-007)', () => {
       expect(names).toContain('bit.info');
     });
 
-    it('registers a name with a character outside A-Z a-z 0-9 _ - . / as it is (CHANGES-IN-BL-009: omitted as invalid-name)', async () => {
+    // Changed in BL-009 (TA 5.1): was 'registers ... as it is'. Both endpoints now use the advertisement builder,
+    // which omits a name with a character outside A-Z a-z 0-9 _ - . / with reason invalid-name.
+    it('omits a registry tool whose name has a character outside A-Z a-z 0-9 _ - . / (invalid-name)', async () => {
       h = await start([mk('bad-space', 'bad name', ['utility']), ...FIXTURE]);
-      expect(await h.list('/mcp')).toContain('utility.bad name');
+      const names = await h.list('/mcp');
+      expect(names).not.toContain('utility.bad name');
+      expect(names).toContain('utility.counter.get');
     });
 
     it('is served by the base class route: the service handler registered later is not reached', async () => {
@@ -207,17 +211,20 @@ describe('characterisation of advertised names (BL-007)', () => {
       expect(JSON.parse(res.content[0].text)).toEqual({ toolId: 'dup-a' });
     });
 
-    it('applies no 128-character rule (CHANGES-IN-BL-009: the root rule applies here too)', async () => {
+    // Changed in BL-009 (TA 5.1): was 'applies no 128-character rule' (136- and 210-character names were
+    // advertised). Both endpoints now apply the root rule: abbreviate each namespace, then truncate with a hash.
+    it('applies the 128-character rule, as root does (abbreviated, then truncated with the ID hash)', async () => {
       h = await start(FIXTURE);
-      expect(await h.list('/mcp/alpha')).toEqual([`alpha.beta.${'d'.repeat(125)}`]);
+      expect(await h.list('/mcp/alpha')).toEqual([`a.b.${'d'.repeat(116)}_gi3kq5`]);
       const name = (await h.list('/mcp/alpha-namespace-segment-one/beta-two'))[0];
-      expect(name).toBe(`${LONG_NS.join('.')}.${'c'.repeat(100)}`);
-      expect(name.length).toBeGreaterThan(128);
+      expect(name).toBe(`a.g.e.${'c'.repeat(100)}`);
+      expect(name.length).toBeLessThanOrEqual(128);
     });
 
-    it('registers a name with an invalid character as it is (CHANGES-IN-BL-009: omitted as invalid-name)', async () => {
+    // Changed in BL-009 (TA 5.1): was 'registers a name with an invalid character as it is'.
+    it('omits a registry tool whose name has an invalid character (invalid-name)', async () => {
       h = await start([mk('bad-space', 'bad name', ['utility']), ...FIXTURE]);
-      expect(await h.list('/mcp/utility')).toEqual(['utility.bad name', 'utility.counter.get']);
+      expect(await h.list('/mcp/utility')).toEqual(['utility.counter.get']);
     });
 
     it('serves a sub-namespace by prefix, and an empty namespace as zero tools', async () => {

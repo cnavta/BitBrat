@@ -107,6 +107,12 @@ describe('selectForScope', () => {
     expect(r.overCap.map((x) => x.id)).toEqual(['d1', 'd2', 'd3']);
   });
 
+  it('root: an unusable cap (NaN, as parseInt of a bad MCP_MAX_TOOLS_LIST gives) keeps only admin and platform tools', () => {
+    const r = selectForScope(t, { kind: 'root', cap: Number.NaN });
+    expect(r.selected.map((x) => x.id)).toEqual(['a1', 'a2', 'a3', 'p1', 'p2']);
+    expect(r.overCap.map((x) => x.id)).toEqual(['d1', 'd2', 'd3']);
+  });
+
   it('namespace: every tool, in the given order, no cap', () => {
     const r = selectForScope(t, { kind: 'namespace', paths: ['d'] });
     expect(r.selected.map((x) => x.id)).toEqual(t.map((x) => x.id));

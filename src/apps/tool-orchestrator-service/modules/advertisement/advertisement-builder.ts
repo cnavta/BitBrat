@@ -37,6 +37,11 @@ const TRUNCATED_BASE_LENGTH = MAX_TOOL_NAME_LENGTH - 8; // room for '_' and a ha
 const VALID_ADVERTISED_NAME = /^[A-Za-z0-9_\-./]+$/;
 const INVALID_OWN_NAME_CHARS = /[^A-Za-z0-9_.\-]/g;
 
+/** An own tool's advertised name: characters outside `A-Za-z0-9_.-` become `_`. */
+export function sanitizeOwnToolName(name: string): string {
+  return name.replace(INVALID_OWN_NAME_CHARS, '_');
+}
+
 /**
  * Short hash of a tool ID used to keep truncated names unique. Byte-for-byte the function the service
  * has always used, so names that are already truncated do not change.
@@ -133,7 +138,7 @@ export function planAdvertisements(input: {
   if (input.scope.kind === 'root') {
     const registryIds = new Set(input.registryTools.map((t) => t.id));
     for (const own of input.ownTools) {
-      const name = own.name.replace(INVALID_OWN_NAME_CHARS, '_');
+      const name = sanitizeOwnToolName(own.name);
       // A registry tool that took the name, or whose ID is the name, wins (the rule the service has always applied).
       if (taken.has(name) || registryIds.has(name)) continue;
       taken.add(name);

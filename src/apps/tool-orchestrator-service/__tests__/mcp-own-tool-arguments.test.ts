@@ -155,14 +155,16 @@ describe('tool-orchestrator MCP: own tools receive their arguments (BL-020)', ()
   });
 
   it('namespace endpoints forward the arguments too', async () => {
-    s.toolCache = [REGISTRY_TOOL];
-    s.toolRegistry.queryToolsByNamespacePrefix.mockResolvedValue([REGISTRY_TOOL]);
-    s.toolRegistry.queryToolsByNamespaces.mockResolvedValue([REGISTRY_TOOL]);
+    // Changed in BL-009 (TA 5.1): was served through the removed empty-namespace branch; now a real namespace.
+    const NAMESPACED = { ...REGISTRY_TOOL, namespaces: ['utility'] };
+    s.toolCache = [NAMESPACED];
+    s.toolRegistry.queryToolsByNamespacePrefix.mockResolvedValue([NAMESPACED]);
+    s.toolRegistry.queryToolsByNamespaces.mockResolvedValue([NAMESPACED]);
     const execute = jest.fn().mockResolvedValue({ content: [{ type: 'text', text: '[]' }] });
     s.toolGateway = { execute };
-    await connect(await s.getMcpServerForNamespaces([], { includeSubnamespaces: false }));
+    await connect(await s.getMcpServerForNamespaces(['utility'], { includeSubnamespaces: true }));
 
-    await client.callTool({ name: 'counter.list', arguments: ARGS, _meta: { userId: 'user-3' } });
+    await client.callTool({ name: 'utility.counter.list', arguments: ARGS, _meta: { userId: 'user-3' } });
 
     expect(execute).toHaveBeenCalledWith('mcp:counter.list', ARGS, expect.objectContaining({ userId: 'user-3' }));
   });
