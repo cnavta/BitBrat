@@ -4,7 +4,7 @@ goal: Complete the first phase of a new tool management UI and toolset that
   serves both humans (UI) and LLMs (MCP toolset) for managing BitBrat tools.
 owner: castiron-cnavta
 createdAt: 2026-12-11T13:58:18.748Z
-status: planning
+status: in-progress
 links:
   branch: feature/sprint-75-nblegy-sprint-75-tool-management-ui-t
 notes: Sprint initialized via MCP start-sprint tool

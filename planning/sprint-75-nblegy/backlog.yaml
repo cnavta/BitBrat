@@ -1,0 +1,1397 @@
+meta:
+  backlog_id: sprint-75-nblegy-backlog
+  updated_at: 2026-12-11T23:00:45Z
+  status_values: [todo, in-progress, blocked, done, deferred, cancelled]
+  approval_values: [not-required, pending, approved]
+  plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
+  architecture: planning/sprint-75-nblegy/technical-architecture.md  # "TA" in refs; approved in REQ-004
+  specification: planning/sprint-75-nblegy/phase1.yaml
+  order: "Items are listed in planned execution order. Work the first item whose dependencies are done."
+  priority_meaning:
+    P0: "Gates the sprint: baseline, validation script, staging validation, closeout."
+    P1: "The specification's path: contracts, registry identity, read API, web application, agent tools, documentation."
+    P2: "Additions the human decided (H2 OAuth sign-in, H7 anomaly fixes) that the P1 path does not depend on. In scope; deferred only by the human."
+  turn_ids: "REQ-00N is \"Request N\" in request-log.md."
+  evidence_dir: planning/sprint-75-nblegy/evidence
+  estimate_note: "estimate_hours is a rough size for ordering and tracking, not a measured duration."
+
+sprint:
+  id: sprint-75-nblegy
+  goal: "Complete the first phase of a new tool management UI and toolset that serves both humans (UI) and LLMs (MCP toolset) for managing BitBrat tools: discover a tool, compare what two discovery configurations advertise, inspect the source of a difference, and share the same inquiry (phase1.yaml)."
+  status: in-progress
+  wip_limit: 1
+
+items:
+  - id: BL-001
+    title: "Record the build, lint, test and environment baseline on base 42646efd"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: gate
+    refs: ["AGENTS.md §2.6", "TA §2.3"]
+    estimate_hours: 1.5
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - "npm run build, npm run lint and `npm run brat -- config validate` are run on the unchanged branch and their results recorded; a failure is recorded with its decisive error line and is not fixed in this item."
+      - "The full `npx jest` result is recorded with every failing test listed, as the reference for telling later regressions apart."
+      - "The local stack is started once (`npm run local`); the record states which of PostgreSQL, tool-orchestrator, llm-bot and oauth-flow reach healthy, the local registry row count, and anything that blocks local validation."
+      - "Read-only staging baseline recorded: registry row count, `tools/list` count on root and on `/mcp/utility`, llm-bot `/_debug/mcp` server names, and whether `MCP_MAX_TOOLS_LIST` is set on tool-orchestrator (variable name only). No staging write."
+      - "Evidence file planning/sprint-75-nblegy/evidence/bl-001-baseline.md exists and is cited here."
+    verify:
+      - "npm run build"
+      - "npm run lint"
+      - "npx jest"
+      - "npm run local"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-002
+    title: "Check every VERIFY marker of the technical architecture that can be checked by reading or by an existing test"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: gate
+    refs: ["TA §0", "TA VERIFY markers"]
+    estimate_hours: 1.5
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "planning/sprint-75-nblegy/evidence/bl-002-verify.md lists every VERIFY marker of technical-architecture.md with one result each: confirmed, false, or assigned to a named backlog item, and the command or file:line that shows it."
+      - "Checked in this item: no production caller of `ToolRegistry.importFromBit`; the response shape of llm-bot `/_debug/mcp`; what `paths` in architecture.yaml drives; `.dockerignore` and the staging build context include `web/`; route order of the base class `GET /`; which helper turns a Zod schema into the JSON Schema the base class publishes; llm-bot's bridge ignores unknown `_meta` on a tool."
+      - "A marker found false is written to request-log.md and raised with the human before any item that depends on it starts."
+      - "No production code changes in this item."
+    verify:
+      - "grep -c VERIFY planning/sprint-75-nblegy/technical-architecture.md equals the number of entries in the evidence file plus the definition row"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-003
+    title: "Create the sprint's validate_deliverable.sh"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: gate
+    refs: ["AGENTS.md §2.6"]
+    estimate_hours: 1
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "planning/sprint-75-nblegy/validate_deliverable.sh exists, is executable, and runs the root build, ESLint, `brat config validate` and the full Jest suite; `--install` runs `npm ci` first; it exits non-zero when a check fails."
+      - "Run on the baseline it reproduces the BL-001 result; any accepted baseline failure is named in the script header with its decisive error line, and no suite is excluded."
+      - "The header states which AGENTS.md §2.6 steps (local runtime, health checks) are covered by BL-019 and BL-037 instead of the script, and that the script makes no deploy and no staging access."
+      - "Later items extend it (web scripts in BL-020); BL-040 is the final full run."
+    verify:
+      - "planning/sprint-75-nblegy/validate_deliverable.sh; echo $?"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-004
+    title: "Contract schemas, reference codecs and the registry-meta parser"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-C1
+    refs: ["TA §4.1-§4.4", "TA §4.6-§4.8", "TA §5.2"]
+    estimate_hours: 3
+    dependencies: [BL-002]
+    blocked_reason: null
+    acceptance:
+      - "`src/types/tool-workbench.ts` holds Zod schemas and inferred types for every shape of TA §4 (ResolvedConfiguration, EndpointObservation, Advertisement, IdentityEvidence, Comparison, ComparisonRow, SidePresence, Inspection, CompositionStepView, inquiry parameters). A test reads the file's imports and fails if anything other than `zod` is imported."
+      - "`src/common/tool-discovery/references.ts` parses and formats endpoint, configuration and selection references; round-trip tests pass; a URL, a host name, an empty list and an invalid namespace path are rejected; `adv:` splits on the first `|`."
+      - "`src/common/mcp/registry-meta.ts` exports `REGISTRY_META_KEY` and `readRegistryMeta`, which returns the value, `'absent'` or `'malformed'`; each case has a test."
+      - "The new Jest suites pass; `npm run build` and ESLint on the new files pass."
+    verify:
+      - "npx jest src/common/tool-discovery src/common/mcp/__tests__/registry-meta.test.ts src/types"
+      - "npm run build"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-005
+    title: "Pure comparison function compareObservations()"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-C1
+    refs: ["TA §4.6", "phase1.yaml compare-configurations"]
+    estimate_hours: 3
+    dependencies: [BL-004]
+    blocked_reason: null
+    acceptance:
+      - "`src/common/tool-discovery/compare.ts` imports no I/O module and takes only resolved configurations, observations and a registry snapshot."
+      - "One unit test per rule 1 to 7 of TA §4.6, covering: a partial observation, a failed observation, a side with zero endpoints, an unavailable side, one registry ID advertised by two endpoints of a side, and an unresolved name that is never merged with a registry row or another spelling."
+      - "`summary` counts equal the number of rows per difference value, and `unresolved` equals the number of unresolved rows."
+      - "Row keys and row order are identical for the same input given in a different order."
+    verify:
+      - "npx jest src/common/tool-discovery/__tests__/compare.test.ts"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-006
+    title: "Signed-token helper (HMAC) for sessions and login hand-off"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-C1
+    refs: ["TA §7.4"]
+    estimate_hours: 1.5
+    dependencies: [BL-002]
+    blocked_reason: null
+    acceptance:
+      - "`src/common/security/signed-token.ts` exports `signToken` and `verifyToken` as specified in TA §7.4."
+      - "Tests: round trip; changed payload; signature of the wrong length; missing `exp`; expired `exp`; malformed token. Each returns `null` from `verifyToken`."
+      - "The signature comparison uses `crypto.timingSafeEqual` after a length check. An empty secret throws; there is no default secret."
+    verify:
+      - "npx jest src/common/security"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-007
+    title: "Characterisation tests that pin today's advertised names on both serving paths"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-O1
+    refs: ["TA §5.1", "TA §2.1", "TA risk R2"]
+    estimate_hours: 3
+    dependencies: [BL-002]
+    blocked_reason: null
+    acceptance:
+      - "A test with a real MCP SDK client over HTTP records the names advertised on root `/mcp` and on a namespace endpoint for a fixture: tools with zero, one and five namespaces, a name over 128 characters, two tools that produce one name, and a tool without `canonicalName`."
+      - "A test shows that root `/mcp` is served by `getMcpServer()` and that the service's own `POST /mcp` handler in `setupNamespaceMcpRoutes()` is not reached."
+      - "The commit contains tests and fixtures only; they pass on unchanged production code."
+    verify:
+      - "npx jest src/apps/tool-orchestrator-service/__tests__ -t characterisation"
+      - "git show --stat HEAD shows no non-test source file"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-008
+    title: "Advertisement builder module (pure name, selection and plan functions)"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-O1
+    refs: ["TA §5.1"]
+    estimate_hours: 4
+    dependencies: [BL-007]
+    blocked_reason: null
+    acceptance:
+      - "`modules/advertisement/advertisement-builder.ts` exports `advertisedName`, `selectForScope` and `planAdvertisements` with the signatures of TA §5.1 and has no I/O and no logger."
+      - "Unit tests cover: namespaced name; abbreviated name; truncated name whose hash suffix equals what the existing code produces for the same tool ID; `duplicate-name` (first wins); `invalid-name`; `missing-canonical-name`; own tool with a bare sanitised name; own tool skipped when a registry tool took the name."
+      - "`selectForScope` for root reproduces the current order (admin, platform uncapped, domain in the remaining room) in this item; the order change is BL-027."
+      - "The serving paths are not changed in this item."
+    verify:
+      - "npx jest src/apps/tool-orchestrator-service/modules/advertisement"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-009
+    title: "Both serving paths register exactly the builder's plan"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-O1
+    refs: ["TA §5.1"]
+    estimate_hours: 4
+    dependencies: [BL-008]
+    blocked_reason: null
+    acceptance:
+      - "`getMcpServer()` and `getMcpServerForNamespaces()` build no name themselves: each calls `planAdvertisements` and registers `plan.advertised` in order."
+      - "The BL-007 tests pass with exactly two expected differences, each changed in this commit with a comment naming TA §5.1: the 128-character rule now applies on namespace endpoints, and a name with an invalid character is omitted with reason `invalid-name`."
+      - "The unreachable `POST /mcp` handler and the `namespaces.length === 0` branch of `getMcpServerForNamespaces()` are removed."
+      - "Every omission is logged once per server build at debug level."
+      - "All existing tool-orchestrator suites and the llm-bot MCP client suites pass."
+    verify:
+      - "npx jest src/apps/tool-orchestrator-service src/apps/__tests__ src/common/profiles src/common/mcp"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-010
+    title: "Registry identity (_meta) on every advertised registry tool"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-O2
+    refs: ["TA §5.2", "TA D-5", "human decision H6"]
+    estimate_hours: 2.5
+    dependencies: [BL-009, BL-004]
+    blocked_reason: null
+    acceptance:
+      - "A real-client test: every registry tool returned by `listTools()` on root and on a namespace endpoint carries `_meta['bitbrat.ai/registry']` with the tool's registry ID and its derivation; an own tool without a registry row carries no such key."
+      - "The derivation value equals the builder's for that tool (`namespaced`, `abbreviated` or `truncated`)."
+      - "A test passes a tool with the `_meta` key through llm-bot's `translateTool` and gets the same result as without it; the existing llm-bot client tests pass unchanged."
+    verify:
+      - "npx jest src/apps/tool-orchestrator-service/__tests__ src/common/mcp"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-011
+    title: "Explanation read tool.advertisement.explain"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-O6
+    refs: ["TA §5.6", "TA D-6", "phase1.yaml principle: label unsupported causes unknown"]
+    estimate_hours: 3
+    dependencies: [BL-009, BL-004]
+    blocked_reason: null
+    acceptance:
+      - "tool-orchestrator registers `tool.advertisement.explain` with the input and output of TA §5.6; it writes nothing."
+      - "One unit test per outcome: `not-found`, `status-not-servable`, `not-in-namespace` (decided by the registry's namespace query, not by a second prefix check), `over-cap`, `duplicate-name`, `missing-canonical-name`, `invalid-name`, and `advertised` with name and derivation."
+      - "For a fixture, the `advertisedName` returned for root and for a namespace endpoint equals the name a real client sees on that endpoint."
+      - "An invalid endpoint reference returns an error result, not an explanation."
+    verify:
+      - "npx jest src/apps/tool-orchestrator-service -t explain"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-012
+    title: "admin-ui Bit skeleton: service entry, configuration, module system, session route, error envelope, static serving"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-A1
+    refs: ["TA §6.1-§6.3", "TA §6.6", "TA §6.7", "human decision H1"]
+    estimate_hours: 4
+    dependencies: [BL-004]
+    blocked_reason: null
+    acceptance:
+      - "The Bit is created with `brat bit create admin-ui --profile gateway --kind gateway --exposure platform-only --register --active`; the architecture.yaml entry equals TA §6.1; `brat config validate` passes."
+      - "Settings are read and validated once at startup; a missing required key stops startup with the key named (test)."
+      - "`GET /api/v1/session` answers 200 with `authenticated: false`, the environment, login methods and the module list; module `tools` is registered through the `AdminModule` interface."
+      - "An unknown path under `/api` answers 404 with the error envelope; every `/api` response carries `Cache-Control: no-store`."
+      - "Static serving: without a build directory the Bit starts and `GET /` returns the plain \"web application not built\" page; with a fixture directory `GET /` returns `index.html` with the headers of TA §6.6 and `GET /tools/compare` falls back to `index.html`; `/healthz` and `/mcp` still answer as for any Bit."
+      - "`env/local/admin-ui.yaml` exists; the Bit deployed to the local context answers `GET /healthz` with 200 (recorded)."
+    verify:
+      - "npx jest src/apps/admin-ui-service.test.ts src/services/admin-ui"
+      - "npm run brat -- config validate"
+      - "npm run brat -- bit deploy admin-ui --context local; curl -s localhost:$PORT/healthz"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-013
+    title: "Token authentication, session cookie, dev auto-grant and permission middleware"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-A2
+    refs: ["TA §7.1", "TA §7.2", "TA §7.4", "AC-14", "human decisions H3, H4"]
+    estimate_hours: 4
+    dependencies: [BL-012, BL-006]
+    blocked_reason: null
+    acceptance:
+      - "`AuthService` and its stores live in `src/common/auth/api-token-auth.ts` and are re-exported from the old path; the api-gateway suites pass unchanged."
+      - "AC-14: every `/api/v1/tools/*` route answers 401 `unauthenticated` without credentials, 403 `forbidden` (with `details.uid`) for a token without `tool:inspect`, and reaches the route with it (supertest)."
+      - "`POST /auth/token` with a valid token sets `bb_admin_session` (HttpOnly, SameSite=Lax, Path=/; payload has `tokenId`, never the token); a request with the cookie is authenticated; deleting the token row ends the session; a non-JSON content type is rejected; `POST /auth/logout` clears the cookie."
+      - "Dev auto-grant applies only when `ADMIN_UI_DEV_AUTO_GRANT=true`, logs `admin_ui.dev_auto_grant_enabled` at warn on startup, and is off by default (tests for both)."
+      - "A test captures the log output of a token sign-in and a denied request and finds no token, cookie value or secret in it."
+      - "Cookies are parsed and written with the `cookie` package (new root dependency, in package.json and the lockfile)."
+    verify:
+      - "npx jest src/services/admin-ui/auth src/common/auth src/services/api-gateway src/apps/api-gateway"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-014
+    title: "tool-orchestrator client and endpoint observer with caching"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-A3
+    refs: ["TA §4.4", "TA §4.5", "TA §6.5", "TA D-3", "phase1.yaml compare-configurations"]
+    estimate_hours: 4
+    dependencies: [BL-013, BL-010]
+    blocked_reason: null
+    acceptance:
+      - "`callTool` calls an own tool by bare name on root with the headers of TA §6.5, a 10 s timeout and one retry on connection errors only (tests with a stub server)."
+      - "Observer tests against a stub MCP server: all pages read gives `complete`; a failure after the first page gives `partial` with the captured pages; a failure before any page gives `failed`; `-32601` after `initialize` gives `complete` with zero advertisements; timeout and unauthorized give `failed` with the matching error code."
+      - "Each observation carries `startedAt`, `capturedAt`, `durationMs`, `pages`, `count`, `fromCache`, and a `path` that never contains a host or a credential."
+      - "Identity evidence follows TA §4.4: asserted, `no-assertion`, `malformed-assertion`, and `registryRecord: missing` when the snapshot lacks the ID. No test or code path parses a name to find an ID."
+      - "Cache: a `complete` observation is reused for the TTL; a failed one is not cached; `refresh` bypasses and replaces the entry; two concurrent requests for one endpoint cause one capture (counted by the stub); at most 8 captures run in parallel; the client is closed after each capture."
+    verify:
+      - "npx jest src/services/admin-ui/modules/tools/__tests__/observer.test.ts src/services/admin-ui/modules/tools/__tests__/orchestrator-client.test.ts"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-015
+    title: "Configuration resolution and the configurations and catalog routes"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-A3
+    refs: ["TA §4.2", "TA §6.4", "TA D-7", "TA D-18", "AC-1", "AC-2", "AC-3", "human decision H5"]
+    estimate_hours: 3.5
+    dependencies: [BL-014]
+    blocked_reason: null
+    acceptance:
+      - "`GET /api/v1/tools/configurations` returns the presets `root` and `consumer:llm-bot` and the namespaces with tool counts."
+      - "`consumer:llm-bot` is resolved from llm-bot `/_debug/mcp`: `tool-orchestrator` maps to `root`, `tool-orchestrator:<namespace>` to `ns:<namespace>`, other servers are ignored, zero matches give `endpoints: []`, and an unreachable llm-bot gives `unavailable` with HTTP 200 (tests with a stub)."
+      - "An `ns:` list is parsed with `parseNamespaceList` and its rejected, collapsed and duplicate notes are returned; a list with no valid entry answers 400 `invalid_request`."
+      - "Catalog: `q` matches registry ID and canonical name without regard to case; `ns` matches a namespace and its sub-namespaces by segment; `source` and `status` filter; `limit` defaults to 100 and is capped at 500; `offset` pages; `facets` and `total` are returned (AC-1 at API level)."
+      - "`observedNames` is returned only when `a` or `b` is given and `q` is set, with name, endpoint, capture time and identity (AC-2 at API level)."
+      - "A failed `tool.list` answers 503 `catalog_unavailable`; a search with no match answers 200 with `records: []` (AC-3 at API level)."
+      - "An `env` value other than the server's answers 409 `environment_mismatch` with `details.environment`."
+    verify:
+      - "npx jest src/services/admin-ui/modules/tools/__tests__/configurations.test.ts src/services/admin-ui/modules/tools/__tests__/catalog.test.ts"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-016
+    title: "Comparison route"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-A3
+    refs: ["TA §3.3", "TA §4.6", "TA §6.4", "AC-4", "AC-5", "AC-6", "AC-7", "phase1.yaml compare-configurations"]
+    estimate_hours: 2.5
+    dependencies: [BL-015, BL-005]
+    blocked_reason: null
+    acceptance:
+      - "`GET /api/v1/tools/comparison?a=&b=` returns a `Comparison` (TA §4.6) with both resolved configurations and each observation's metadata without its advertisement list."
+      - "With one endpoint failing the response is 200, that observation has state `failed`, the other observations are complete, and no row is `absent` on the failing side (AC-7 at API level)."
+      - "An endpoint that appears in both configurations is observed once per request (counted by the stub)."
+      - "A tool advertised by two endpoints of one side is one row listing both `{ endpoint, name }` (AC-5); a name without an assertion is its own row (AC-6)."
+      - "When the registry snapshot cannot be read, `registry.available` is false and rows are still returned with `registryRecord: missing`."
+    verify:
+      - "npx jest src/services/admin-ui/modules/tools/__tests__/comparison.test.ts"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-017
+    title: "Inspection route, including composition definitions"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-A3
+    refs: ["TA §4.7", "TA §6.4", "AC-9", "AC-10", "phase1.yaml inspect-selection"]
+    estimate_hours: 3.5
+    dependencies: [BL-015]
+    blocked_reason: null
+    acceptance:
+      - "A `tool:` selection returns `resolution: registry-tool` with the fields of TA §4.7; a registry row without `outputSchema` gives `fields.outputSchema: not-recorded` (AC-10 at API level)."
+      - "An `adv:` selection with an identity assertion returns the asserted record; without one it returns `unresolved-advertisement` with what the advertisement carries; a selection that matches nothing returns `resolution: not-found`."
+      - "For a composition, steps are returned with kind, the call reference as written, `found` decided by exact registry ID match, condition and bindings verbatim, and `relationship: declared`; with the `grockle` fixture both calls resolve (AC-9 at API level)."
+      - "A composition whose definition cannot be read gives `fields.composition: unavailable`, `missing` contains `composition-definition`, and the rest of the record is returned."
+      - "Advertisements are taken from the endpoints of `a` and `b` when given; otherwise from root plus the tool's valid namespaces, at most 8 endpoints."
+      - "`accessRequirements` is the registry's `rbac` value unchanged; the response schema has no field that states whether a call would be authorized."
+    verify:
+      - "npx jest src/services/admin-ui/modules/tools/__tests__/inspection.test.ts"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-018
+    title: "Explanation route"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-A3
+    refs: ["TA §5.6", "TA §6.4", "TA D-6"]
+    estimate_hours: 1.5
+    dependencies: [BL-015, BL-011]
+    blocked_reason: null
+    acceptance:
+      - "`GET /api/v1/tools/explanation?tool=&endpoint=` returns the output of `tool.advertisement.explain` unchanged."
+      - "When the read fails the route answers 200 with `{ outcome: 'unknown', message }`; it never invents a reason."
+      - "An invalid endpoint reference answers 400 `invalid_request`."
+    verify:
+      - "npx jest src/services/admin-ui/modules/tools/__tests__/explanation.test.ts"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-019
+    title: "Walk AC-1 to AC-10 and AC-14 through the API on the local stack"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-A3
+    refs: ["TA §11.2", "AGENTS.md §2.6 local runtime"]
+    estimate_hours: 2
+    dependencies: [BL-016, BL-017, BL-018]
+    blocked_reason: null
+    acceptance:
+      - "tool-orchestrator, llm-bot and admin-ui run in the local context from the sprint head; the start commands are recorded."
+      - "Each of AC-1 to AC-10 and AC-14 is exercised with an HTTP request against the local admin-ui; the request and the part of the response that shows the check are recorded in planning/sprint-75-nblegy/evidence/bl-019-local-api.md."
+      - "AC-3 is shown by stopping the local tool-orchestrator container that this item started, then starting it again."
+      - "AC-9 uses a composition registered in the local registry (the `grockle` example or an equivalent); the registration command is recorded."
+      - "A check that cannot be shown locally is listed with its reason and is assigned to BL-038."
+    verify:
+      - "curl against http://localhost:$ADMIN_UI_HOST_PORT/api/v1/tools/*"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-020
+    title: "Web package, application shell, sign-in page and build integration"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-W1
+    refs: ["TA §8.1", "TA §10.2", "human decision H8"]
+    estimate_hours: 4
+    dependencies: [BL-013]
+    blocked_reason: null
+    acceptance:
+      - "`web/admin-ui/` is an isolated package with its own package.json, lockfile, strict tsconfig and ESLint config; its Zod major version equals the root's."
+      - "Root scripts `build:web`, `test:web` and `lint:web` exist and pass; the root `npm run build`, Jest and ESLint do not pick up `web/` (root ESLint ignores `web/**`)."
+      - "`Dockerfile.base` builds the web application and copies `web/admin-ui/dist` into the runner stage; an image built locally contains `web/admin-ui/dist/index.html` (build and listing recorded)."
+      - "The shell shows the environment, the signed-in principal and module navigation from `/api/v1/session`; `/login` lists the login methods the session route reports and has the token form; a test shows the entered token is sent to `POST /auth/token` and is not written to web storage."
+      - "The local admin-ui Bit serves the built application at `/`."
+      - "validate_deliverable.sh runs the three web scripts."
+    verify:
+      - "npm run build:web && npm run test:web && npm run lint:web"
+      - "docker build -f Dockerfile.base . && docker run --rm <image> ls web/admin-ui/dist"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-021
+    title: "Inquiry URL state and API client in the web application"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-W1
+    refs: ["TA §4.8", "TA §8.2", "TA D-16", "phase1.yaml share-inquiry"]
+    estimate_hours: 3
+    dependencies: [BL-020]
+    blocked_reason: null
+    acceptance:
+      - "`lib/inquiry.ts` uses the codecs from `@contracts`; a Vitest round trip covers every parameter of TA §4.8; `refresh` is never written into a link; every generated link carries `env`."
+      - "`lib/api.ts` turns the error envelope into typed errors for `unauthenticated`, `forbidden`, `environment_mismatch`, `catalog_unavailable` and `upstream_unavailable`."
+      - "A test fails if any file under `web/admin-ui/src` uses `localStorage` or `sessionStorage`."
+      - "An unauthenticated visit to a deep link goes to `/login?return_to=<path and query>` and returns to the same URL after sign-in (test)."
+      - "No type of TA §4 is redeclared in the web package (they are imported through the `@contracts` alias)."
+    verify:
+      - "npm run test:web"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-022
+    title: "Catalog view"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-W2
+    refs: ["TA §8.3", "TA §8.4", "AC-1", "AC-2", "AC-3", "phase1.yaml views.catalog, interactions.discover"]
+    estimate_hours: 4
+    dependencies: [BL-021, BL-015]
+    blocked_reason: null
+    acceptance:
+      - "The table shows registry ID, canonical name, description, source, status and namespaces; search and the namespace and source filters write `q`, `ns` and `source` to the URL with replace navigation; reloading the page restores the same result (test)."
+      - "With `a` or `b` set and `q` matching advertised names, an \"Observed names\" list shows name, endpoint, capture time and identity; choosing an entry sets `sel=adv:…`."
+      - "An empty result shows \"No tools match\"; a failed read shows \"Catalog unavailable\" with a Retry control; a test asserts the two states render differently."
+      - "The data is a real table with a caption and header cells; every control is reachable and operable by keyboard with visible focus."
+      - "AC-1, AC-2 and AC-3 are walked in a real browser against the local stack; what was seen is recorded in planning/sprint-75-nblegy/evidence/bl-022-catalog.md."
+    verify:
+      - "npm run test:web"
+      - "browser walk against local admin-ui"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-023
+    title: "Comparison view and configuration picker"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-W3
+    refs: ["TA §8.3", "TA §8.4", "AC-4", "AC-5", "AC-6", "AC-7", "AC-8", "phase1.yaml views.comparison, interactions.compare-configurations"]
+    estimate_hours: 5
+    dependencies: [BL-021, BL-016]
+    blocked_reason: null
+    acceptance:
+      - "Each side's header shows the configuration label and, per endpoint, capture time, state and count; the picker offers the presets and a namespace multi-select that writes an `ns:` reference to the URL."
+      - "One row per identity with a cell per side listing `endpoint: advertised name`; the difference is a text badge (same, different spelling, only on one side, indeterminate), never colour alone; evidence reads \"registry ID asserted by endpoint\" or \"unresolved\"."
+      - "Presence `unknown` is shown as \"Unknown (capture incomplete)\" and never as absent (test)."
+      - "With one endpoint failed, the completed captures stay on screen and the failed endpoint shows its error and a Retry control (AC-7; test)."
+      - "Refresh keeps `a`, `b`, `diff`, `q` and `sel` in the URL and keeps earlier results visible while it runs; a selection that no longer exists shows \"The selected item is no longer advertised\" (AC-8; test)."
+      - "Moving between catalog and comparison keeps `a` and `b`."
+      - "AC-4 to AC-8 are walked in a real browser against the local stack and recorded in planning/sprint-75-nblegy/evidence/bl-023-comparison.md."
+    verify:
+      - "npm run test:web"
+      - "browser walk against local admin-ui"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-024
+    title: "Inspector panel with schemas, composition definition and explanation"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-W4
+    refs: ["TA §8.2", "TA §8.3", "TA §8.4", "AC-9", "AC-10", "phase1.yaml views.inspector, interactions.inspect-selection"]
+    estimate_hours: 5
+    dependencies: [BL-022, BL-023, BL-017, BL-018]
+    blocked_reason: null
+    acceptance:
+      - "The inspector is a side panel driven by `sel` on both routes; the search or comparison it was opened from, and its selected row, stay visible."
+      - "Sections: identity; advertised names by endpoint with capture time; input schema; output schema; registry status and lifecycle; recorded access requirements; provenance; composition definition and version."
+      - "Wording (tests): the access section is titled \"Recorded access requirements\" with the fixed note of TA §8.3; composition relationships are labelled \"Declared in definition\"; a missing field shows \"Not recorded\"; an unreadable field shows \"Unavailable\"."
+      - "Composition steps show condition, call and bindings; a resolved call is a link that sets `sel` with push navigation; the browser's Back and the panel's Back control return to the originating selection (test)."
+      - "\"Why absent here?\" calls the explanation route and shows \"tool-orchestrator's explanation, evaluated <time>\"; when the read fails the cause is shown as \"Unknown\" (test)."
+      - "Opening the panel moves focus to its heading; closing it returns focus to the originating row."
+      - "AC-9 and AC-10 are walked in a real browser against the local stack and recorded in planning/sprint-75-nblegy/evidence/bl-024-inspector.md."
+    verify:
+      - "npm run test:web"
+      - "browser walk against local admin-ui"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-025
+    title: "Share menu, link states and the keyboard path"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-W4
+    refs: ["TA §8.2", "TA §8.3", "TA §8.4", "AC-11", "AC-13", "phase1.yaml interactions.share-inquiry"]
+    estimate_hours: 3
+    dependencies: [BL-024]
+    blocked_reason: null
+    acceptance:
+      - "\"Copy link\" gives the current URL with `env` and without `refresh`; \"Copy for agent\" gives the equivalent agent tool name and JSON arguments (tests for catalog, comparison and inspection inquiries)."
+      - "AC-11: a copied link opened in a second browser session by another authorized principal shows the same configurations, filters and selection with new capture times (browser walk, recorded)."
+      - "AC-13: a principal without `tool:inspect` sees the no-access page with their own identifier and how access is granted; a link whose selection no longer exists says so; a link for another environment shows \"This link is for environment <x>; you are on <y>\" (tests)."
+      - "A shared selection the recipient cannot open shows \"Not accessible or no longer present\" with no further detail."
+      - "A Testing Library test completes compare, inspect, follow a referenced call, and back, using the keyboard only; capture state changes are announced through one `aria-live=\"polite\"` region."
+      - "Text contrast is at least 4.5:1 in the light and the dark theme (measured values recorded)."
+    verify:
+      - "npm run test:web"
+      - "browser walk against local admin-ui"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-026
+    title: "bitbrat-dev MCP tools tools.catalog, tools.compare, tools.inspect, tools.explain"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-M1
+    refs: ["TA §9", "TA D-2", "AC-12", "phase1.yaml principle: equivalence across human and agent interfaces", "human decision H4"]
+    estimate_hours: 4
+    dependencies: [BL-016, BL-017, BL-018]
+    blocked_reason: null
+    acceptance:
+      - "`tools/brat/src/dev-mcp/tools/tool-workbench.ts` registers the four tools; their parameters map one-to-one to TA §4.8 and the tool adds `env=<context name>` (unit tests)."
+      - "The tools contain no matching or classification: the only processing is `differencesOnly` and `limit` on `tools.compare`, reported as `{ totalRows, returnedRows, truncated }` beside the unchanged `summary` and `sides`."
+      - "AC-12: for the same parameters, the rows of `tools.compare` and the result of `tools.inspect` deep-equal the HTTP API's responses (test against a fixture server), and each result's `shareUrl` is the browser URL of the same inquiry."
+      - "The admin-ui URL is resolved in the order of TA §9 (`ADMIN_UI_URL`, context `runtime.adminUi.url`, Docker discovery through `discoverServicePort`, else an error naming `ADMIN_UI_URL`); each step has a test; `discoverGatewayPort` callers still work."
+      - "`resolveApiToken` is used and the old `resolveImportToken` export still works; the token is sent as a bearer header and never appears in output or logs (test)."
+      - "API errors come back as `isError: true` with the envelope's `code` and `message`."
+      - "Against the local stack, the four tools are called through the dev MCP server over stdio and a returned `shareUrl` opens the same inquiry in the browser (planning/sprint-75-nblegy/evidence/bl-026-agent-tools.md)."
+    verify:
+      - "npx jest tools/brat/src/dev-mcp tools/brat/src/context tools/brat/src/business"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-027
+    title: "Root selection order: admin, then domain, then platform"
+    priority: P2
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-O3
+    refs: ["TA §5.3", "TA D-8", "human decisions H7, H11"]
+    estimate_hours: 2
+    dependencies: [BL-009]
+    blocked_reason: null
+    acceptance:
+      - "`selectForScope` for root orders admin, then domain, then platform, ascending by ID inside a group, takes the first `cap` registry tools and reports the rest as `over-cap`; own tools are outside the cap (unit tests)."
+      - "With a fixture shaped like staging (204 platform tools, 55 domain tools, cap 200) all 55 domain tools are advertised and 59 platform tools are `over-cap`."
+      - "`mcp_server.root_cap_applied` is logged at warn with `servable`, `advertised`, `omitted`, `omittedByGroup` and `cap`, at most once per 10 minutes (test)."
+      - "The root-order expectation of the BL-007 tests is changed in this commit and nothing else in them changes."
+      - "`documentation/guides/tool-orchestrator.md` and `documentation/services/llm-bot.md` describe the new order."
+    verify:
+      - "npx jest src/apps/tool-orchestrator-service"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-028
+    title: "Namespace normalisation at every writer and migration 036"
+    priority: P2
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-O5
+    refs: ["TA §5.5", "TA D-10", "human decision H7"]
+    estimate_hours: 3
+    dependencies: [BL-009]
+    blocked_reason: null
+    acceptance:
+      - "`toNamespaceSegment` and `normalizeNamespacePath` exist in `src/common/mcp/namespace-endpoints.ts` with tests, including `Tavily Web Search` to `tavily-web-search`, an empty result as `null`, and a multi-segment path."
+      - "`ToolRegistry.registerTool` stores normalised, de-duplicated namespaces that all match `NAMESPACE_PATTERN`; existing fixtures with valid namespaces register unchanged."
+      - "Every production code path that writes `namespaces` is listed in planning/sprint-75-nblegy/evidence/bl-028-namespaces.md with the test that covers it."
+      - "`ToolRegistry.importFromBit` is removed from the class, the interface and the in-memory registry if BL-002 confirmed no production caller; otherwise it normalises."
+      - "`migrations/036-normalize-tool-namespaces.sql` contains a listing `SELECT` and an idempotent update; on a local PostgreSQL seeded with one `Tavily Web Search` row it changes that row only, and a second run changes nothing (before and after recorded)."
+    verify:
+      - "npx jest src/common/mcp src/apps/tool-orchestrator-service/modules/registry"
+      - "psql (local) -f migrations/036-normalize-tool-namespaces.sql, twice"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-029
+    title: "Registry rows for tool-orchestrator's own tools"
+    priority: P2
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-O4
+    refs: ["TA §5.4", "TA D-9", "TA risk R4", "human decision H7"]
+    estimate_hours: 6
+    dependencies: [BL-010, BL-011]
+    blocked_reason: null
+    acceptance:
+      - "At startup one row `internal:tool-orchestrator/<name>` is upserted for each own tool with the fields of TA §5.4, and rows whose tool no longer exists are deleted; the rows are not written through `ToolRegistry.registerTool` (tests with the fake document store)."
+      - "`internal.tool.registered.v2` is published for newly created rows only."
+      - "Root: bare own-tool names are unchanged (BL-007 tests), each carries `_meta` with its row ID and `derivation: bare`, and the registry loop does not advertise the rows a second time."
+      - "`/mcp/tool-orchestrator` advertises `tool-orchestrator.<name>` and a call to `tool-orchestrator.tool.list` through that endpoint executes (real-client test)."
+      - "The heartbeat monitor and the lifecycle coordinator never change an own-tool row's status (test); `isSelfImport` still blocks discovery of the service's own name."
+      - "Count assertions in existing tests that list registry tools are adjusted, each in this commit with the reason."
+      - "All tool-orchestrator suites pass."
+    verify:
+      - "npx jest src/apps/tool-orchestrator-service"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-030
+    title: "oauth-flow sign-in routes and provider user identity"
+    priority: P2
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-L1
+    refs: ["TA §7.3", "TA D-11", "TA D-12", "human decision H2"]
+    estimate_hours: 5
+    dependencies: [BL-006]
+    blocked_reason: null
+    acceptance:
+      - "`GET /oauth/login/:provider/start` and `/callback` exist and are mounted before the legacy and generic routes; without `OPERATOR_LOGIN_SECRET` they answer 503 `operator_login_disabled`."
+      - "Start rejects an unsigned, expired or unlisted-client request; callback rejects a state that is unsigned, expired or of another purpose (supertest with a stubbed provider)."
+      - "The callback reads the user's own ID and name (Twitch validate endpoint; Discord `/users/@me`), never calls `tokenStore.putAuthToken`, and redirects only to the allowlisted client URL with an assertion that expires after 60 s and carries `sub`, `nonceHash`, `returnTo` and `jti`."
+      - "Sign-in scopes: Twitch none, Discord `identify` only; `TwitchAdapter.getAuthorizeUrl` uses a provided `scopes` array as given, including an empty one, and the existing integration flow's scopes are unchanged (tests for both)."
+      - "`ProviderRegistry.register` rejects the key `login`, and the generic routes answer 400 for identity `login`."
+      - "The existing oauth-flow suites pass unchanged."
+    verify:
+      - "npx jest src/services/oauth src/apps/oauth-service"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-031
+    title: "admin-ui OAuth sign-in and permissions for signed-in humans"
+    priority: P2
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-L2
+    refs: ["TA §7.3", "TA §7.5", "TA §7.6", "TA D-13", "human decisions H2, H12, H13"]
+    estimate_hours: 4
+    dependencies: [BL-013, BL-030]
+    blocked_reason: null
+    acceptance:
+      - "`GET /auth/login/:provider` sets the nonce cookie and redirects to oauth-flow with a signed request; `GET /auth/callback` accepts a valid assertion once, sets the session cookie and redirects to `returnTo` (supertest with assertions signed in the test)."
+      - "The callback rejects: a replayed `jti`; a nonce cookie that does not match `nonceHash`; an expired assertion; an assertion for another client; a `returnTo` that is not a path starting with a single `/`."
+      - "Permission resolution order (tests): an ID in `ADMIN_UI_OPERATORS` gets every module permission; otherwise roles from `auth_users` are mapped through `ADMIN_UI_ROLE_PERMISSIONS` (default `{\"admin\":[\"tool:inspect\"]}`); status `banned` gets none; no row gets none. The lookup only reads."
+      - "`/api/v1/session` lists a provider only when `OAUTH_FLOW_PUBLIC_URL` and `OPERATOR_LOGIN_SECRET` are set and the provider is in `ADMIN_UI_LOGIN_PROVIDERS`; the login page shows the provider buttons above the token form."
+      - "A signed-in principal without permissions sees the no-access page with their platform ID (test)."
+    verify:
+      - "npx jest src/services/admin-ui/auth"
+      - "npm run test:web"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-032
+    title: "Documentation, settings reference and architecture record"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-D1
+    refs: ["TA §10.1", "TA §10.4", "TA §13", "AGENTS.md §3 Documentation"]
+    estimate_hours: 4
+    dependencies: [BL-026]
+    blocked_reason: null
+    acceptance:
+      - "Each file of TA §10.4 is written or updated for what was built; a part that belongs to a P2 item the human deferred is omitted and named in the verification report."
+      - "Every setting of TA §10.1 that exists in code is in `documentation/reference/environment-variables.md`, and every secret in `documentation/reference/secrets-catalog.md`; a check compares the names read by `src/services/admin-ui/config.ts` with the reference."
+      - "`documentation/guides/tool-workbench.md` shows one worked inquiry in the browser and the same inquiry through the agent tools, with the reference grammar and the meaning of \"unknown\"."
+      - "Every deviation from the technical architecture made during implementation is a row in its §13 with the request-log turn that approved it."
+      - "Links in the new and changed documents resolve (link check recorded)."
+    verify:
+      - "link check over the changed documentation files"
+      - "grep of setting names against environment-variables.md"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-033
+    title: "Human setup: register the sign-in redirect URIs with Twitch and Discord"
+    priority: P2
+    status: todo
+    approval: approved
+    owner: human
+    work_package: S1
+    refs: ["TA §10.3", "TA §14.3 S1", "TA risk R1"]
+    estimate_hours: 0.5
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - "`http://staging.bitbrat.lan:3001/oauth/login/twitch/callback` and `http://staging.bitbrat.lan:3001/oauth/login/discord/callback` are registered in the provider consoles, or the console's refusal is reported to the LLM (risk R1)."
+      - "`http://localhost:<oauth-flow local port>/oauth/login/twitch/callback` is registered as well, so a real sign-in can be shown locally if a provider refuses the staging URI."
+      - "The human states in the request log turn which URIs were accepted."
+    verify:
+      - "human statement recorded in request-log.md"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-034
+    title: "Staging preparation: read-only checks and the settings list for the human"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: partnership
+    work_package: WP-V1
+    refs: ["TA §10.3", "TA §11.3", "TA risk R5"]
+    estimate_hours: 1.5
+    dependencies: [BL-026, BL-032]
+    blocked_reason: null
+    acceptance:
+      - "Every P2 item (BL-027 to BL-031) is `done` or has been deferred by the human, so the content of the staging deploy is fixed."
+      - "A free host port for admin-ui on staging is chosen from a read-only listing of used ports, and the exact overlay keys and values of TA §10.3 are given to the human; secrets are named, never read or printed."
+      - "The services this worktree's architecture.yaml would deploy are compared read-only with what runs on staging; any difference is shown to the human."
+      - "`web/` reaches the staging build context (shown by a dry-run or a listing; TA §10.2 VERIFY)."
+      - "Whether a deploy applies `migrations/*.sql` by itself is established by reading the deploy code, so BL-036 and BL-037 run in a known order."
+      - "`.secure.staging` files are copied into the worktree with `cp -p` and compared with `cmp`; their content is not read. `gcloud auth print-access-token >/dev/null; echo $?` prints 0."
+      - "No staging write is made in this item."
+    verify:
+      - "ssh root@staging.bitbrat.lan docker ps --format (read-only)"
+      - "gcloud auth print-access-token >/dev/null; echo $?"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-035
+    title: "Human setup: staging secrets and overlay keys"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: human
+    work_package: S2
+    refs: ["TA §10.3", "TA §14.3 S2"]
+    estimate_hours: 0.5
+    dependencies: [BL-034]
+    blocked_reason: null
+    acceptance:
+      - "`ADMIN_UI_SESSION_SECRET` is in `.secure.staging/.env`; `OPERATOR_LOGIN_SECRET` is there too when BL-030 and BL-031 are done."
+      - "The non-secret keys listed by BL-034 are in the staging overlays, including `ADMIN_UI_OPERATORS=twitch:91960688` and the pinned `ADMIN_UI_HOST_PORT`."
+      - "The LLM confirms the key names are present by name only (never values)."
+    verify:
+      - "grep of key names only in the staging overlay and secure file"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-036
+    title: "Apply migration 036 on staging (approved, conditional)"
+    priority: P2
+    status: todo
+    approval: approved
+    owner: partnership
+    work_package: WP-O5
+    refs: ["TA §5.5 step 5", "TA §11.3", "human decision H14"]
+    estimate_hours: 1
+    dependencies: [BL-028, BL-034]
+    blocked_reason: null
+    acceptance:
+      - "The migration is run inside `BEGIN … ROLLBACK` first and the affected rows are recorded in planning/sprint-75-nblegy/evidence/bl-036-migration.md."
+      - "It is applied only if the dry-run shows exactly the two rows `mcp:tavily-search` and `mcp:tavily-extract` changing from `Tavily Web Search` to `tavily-web-search`. Any other row: stop and ask the human."
+      - "After applying, a `SELECT` finds no registry row with a namespace that fails `NAMESPACE_PATTERN`, and the row count is unchanged."
+      - "tool-orchestrator is deployed with the normalising code (BL-037) in the same session, so no older writer can restore the invalid value."
+    verify:
+      - "psql (staging): BEGIN; \\i migrations/036-normalize-tool-namespaces.sql; ROLLBACK;"
+      - "SELECT count of rows with an invalid namespace = 0"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-037
+    title: "Deploy tool-orchestrator, oauth-flow and admin-ui to staging and check the serving paths"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: partnership
+    work_package: WP-V1
+    refs: ["TA §10.3", "TA §11.3 steps 1-2", "TA risks R2, R7"]
+    estimate_hours: 3
+    dependencies: [BL-034, BL-035]
+    blocked_reason: null
+    acceptance:
+      - "Each deploy is confirmed by the human at the time, with its effect named (which containers are recreated); deploys use non-multiplexed SSH."
+      - "After the tool-orchestrator deploy, `node tools/staging-check/tool-args-check.js --context staging --verify-logs` passes."
+      - "`tools/list` on root and on `/mcp/utility` returns `_meta` registry IDs for registry tools; when BL-027 is done, root includes domain tools and `mcp_server.root_cap_applied` is logged."
+      - "admin-ui answers `/healthz` on the pinned port and serves the web application at `/`; `/api/v1/session` reports environment `staging`."
+      - "When BL-029 is done, the own-tool rows exist and `tool.list` through root still works for llm-bot's namespace connections (llm-bot `/_debug/mcp` shows the same servers connected as in BL-001)."
+      - "Whether admin-ui's own `bit.*` tools were registered is recorded as the observation for risk R7 (planning/sprint-75-nblegy/evidence/bl-037-staging-deploy.md)."
+    verify:
+      - "node tools/staging-check/tool-args-check.js --context staging --verify-logs"
+      - "curl http://staging.bitbrat.lan:$P/healthz"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-038
+    title: "Staging acceptance: grant tool:inspect and walk AC-4, AC-9, AC-11 and AC-12"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: partnership
+    work_package: WP-V1
+    refs: ["TA §9", "TA §11.3 step 3", "AC-4", "AC-9", "AC-11", "AC-12", "human decision H14"]
+    estimate_hours: 2
+    dependencies: [BL-037]
+    blocked_reason: null
+    acceptance:
+      - "`tool:inspect` is added to the existing agent token's row with the idempotent update; `permissions` is selected before and after by row ID prefix; no token value is selected or printed."
+      - "AC-4: `root` compared with `consumer:llm-bot` on staging shows each endpoint's capture time and state and rows in each difference class that the data contains (counts recorded)."
+      - "AC-9: `grockle` inspected on staging shows its steps, the condition, both calls resolved to registry tools, and bindings."
+      - "AC-12: `tools.compare` and `tools.inspect` through the dev MCP server with context `staging` return the same rows and inspection as the API, and a `shareUrl`."
+      - "AC-11: the human opens that `shareUrl` in their own browser and sees the same inquiry with new capture times."
+      - "Any check assigned here by BL-019 is walked. Results are in planning/sprint-75-nblegy/evidence/bl-038-staging-acceptance.md."
+    verify:
+      - "tools.compare / tools.inspect with context staging"
+      - "human opens shareUrl"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-039
+    title: "Real OAuth sign-in as the first operator"
+    priority: P2
+    status: todo
+    approval: approved
+    owner: partnership
+    work_package: WP-L2
+    refs: ["TA §11.3 step 4", "TA risk R1", "AC-13", "human decisions H10, H12"]
+    estimate_hours: 1.5
+    dependencies: [BL-031, BL-033, BL-037]
+    blocked_reason: null
+    acceptance:
+      - "On staging the human signs in through Twitch as `twitch:91960688` and `/api/v1/session` shows that principal with `tool:inspect`."
+      - "If Discord sign-in is configured, the human signs in with it; an account that is not in `ADMIN_UI_OPERATORS` and has no `admin` role sees the no-access page with its platform ID (AC-13)."
+      - "After sign-in, the shared bot token records of oauth-flow are unchanged (their update times are compared before and after, values never read)."
+      - "If a provider refuses the staging redirect URI (risk R1), the refusal is recorded, the same sign-in is shown on the local stack with the localhost URI, and staging keeps token sign-in."
+      - "Results are in planning/sprint-75-nblegy/evidence/bl-039-oauth-sign-in.md."
+    verify:
+      - "human sign-in in a browser"
+      - "GET /api/v1/session"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-040
+    title: "Final validation run"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: gate
+    refs: ["AGENTS.md §2.6", "AGENTS.md §3"]
+    estimate_hours: 2
+    dependencies: [BL-038]
+    blocked_reason: null
+    acceptance:
+      - "validate_deliverable.sh runs on the final head with exit code 0: `npm ci`, root build, ESLint, `brat config validate`, full Jest, and the web build, tests and lint."
+      - "The full Jest result is compared with BL-001: no test that passed at baseline fails; any remaining failure is quoted with its decisive error line and put to the human."
+      - "The working tree is clean after the run apart from files the sprint intends to commit."
+      - "The output summary is saved in planning/sprint-75-nblegy/evidence/bl-040-validation.md."
+    verify:
+      - "planning/sprint-75-nblegy/validate_deliverable.sh --install; echo $?"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+
+  - id: BL-041
+    title: "Verification report, learning artifacts and branch push"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: partnership
+    work_package: WP-V1
+    refs: ["AGENTS.md §2.7-§2.9.1", "TA §11.2"]
+    estimate_hours: 3
+    dependencies: [BL-040]
+    blocked_reason: null
+    acceptance:
+      - "verification-report.md lists AC-1 to AC-14 with evidence for each, reconciles every backlog item with its status, and lists partial and deferred work, including any P2 item the human deferred and every architecture VERIFY marker's outcome."
+      - "retro.md and key-learnings.md exist with the structure AGENTS.md §2.9.1 requires."
+      - "Every code commit follows the commit shape of AGENTS.md §2.5.1 and traces to a backlog item and a request-log turn."
+      - "The branch is pushed once after the human confirms; publication.yaml records the pushed head, verified with `git ls-remote`. No pull request is created by the LLM."
+      - "The sprint manifest status is `ready-for-handoff`; only the human declares the sprint complete."
+    verify:
+      - "git ls-remote origin <branch>"
+      - "git log --format=%s origin/main..HEAD"
+    evidence: []
+    updated_at: 2026-12-11T23:00:45Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006

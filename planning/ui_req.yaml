@@ -1,0 +1,159 @@
+# UI Intent Specification (UIS)
+
+  Specify UI requirements using declarative YAML supported by Markdown for intent and rationale. Express requirements in terms of information, agency, and behavior rather than implementation. A view is not necessarily a page, an action is not necessarily a button, and a relationship is not necessarily a graph.
+
+## Principles
+
+- Separate intent, functional requirements, presentation, and implementation.
+- Specify requirements only to the resolution warranted by intent.
+- Preserve functional equivalence across human and agent interfaces.
+- Use existing platform capabilities; do not introduce UI-only business logic.
+- Do not allow implementation decisions to implicitly redefine requirements.
+- Prefer observable, verifiable requirements over subjective descriptions.
+- Extend the specification vocabulary in response to demonstrated utility, not anticipated complexity.
+
+## Specification Structure
+  
+  Use the following YAML structure. Include only applicable sections and fields.
+  
+  ```yaml
+specification: ui-intent/v0.1
+id: <identifier>
+title: <name>
+
+intent:
+  purpose: <why this interface exists>
+  outcomes: [<desired outcomes>]
+
+domain:
+  entities: [<relevant entities>]
+  relationships: [<semantic relationships>]
+
+capabilities:
+  - id: <capability>
+    purpose: <user objective>
+    operations: [<platform capability references>]
+
+views:
+  <view-id>:
+    purpose: <what this perspective enables>
+    information: [<observable information>]
+    affordances: [<available actions>]
+    presentation: <optional presentation requirements>
+
+interactions:
+  <interaction-id>:
+    trigger: <initiating action or event>
+    input: <required input>
+    preconditions: [<conditions>]
+    effect: [<observable consequences>]
+    preserve: [<context or state to retain>]
+    failure: <expected failure behavior>
+
+state:
+  <state-id>:
+    type: <type>
+    scope: <local|session|platform>
+    persistence: <lifecycle>
+
+events:
+  <event-id>:
+    effect: <observable response>
+
+presentation:
+  regions: [<semantic display regions>]
+  relationships: [<spatial relationships>]
+  emphasis: [<information priorities>]
+  density: <preferred density>
+  navigation: <navigation behavior>
+  accessibility: [<accessibility requirements>]
+
+constraints:
+  required: [<mandatory conditions>]
+  prohibited: [<unacceptable conditions>]
+
+delegation:
+  preferred: [<nonbinding preferences>]
+  suggested: [<possible approaches>]
+  delegated: [<implementation decisions>]
+  unresolved: [<known uncertainties>]
+
+acceptance:
+  - id: <criterion-id>
+    criterion: <verifiable outcome>
+  ```
+
+## Requirement Resolution
+
+Requirements may be expressed at any of the following levels. Resolve only as far as necessary:
+
+  | Level | Focus | Example |
+  |---|---|---|
+  | 0 | Intent | Understand tool relationships |
+  | 1 | Capability | Traverse relationships bidirectionally |
+  | 2 | Interaction | Inspect related tools without losing context |
+  | 3 | Presentation | Interactive graph with contextual inspector |
+  | 4 | Implementation | React Flow with resizable panels |
+
+Distinguish requirement authority explicitly:
+
+  - **Required:** Must be satisfied.
+  - **Preferred:** Favor unless justified otherwise.
+  - **Suggested:** Candidate approach without obligation.
+  - **Delegated:** Implementing agent owns the decision.
+  - **Unresolved:** Insufficient knowledge or intent to resolve.
+
+  Do not interpret a higher-resolution example as a mandatory implementation unless explicitly designated.
+
+## Agent Responsibilities
+
+### Specifying Agent
+
+- Establish intent and desired outcomes.
+- Identify required information, capabilities, interactions, and constraints.
+- Reference existing domain entities and platform contracts.
+- Specify presentation only where it materially affects outcomes.
+- Define observable acceptance criteria.
+- Expose uncertainties rather than silently resolving them.
+
+### Implementing Agent
+
+- Inspect existing architecture, contracts, and conventions.
+- Satisfy mandatory requirements and preserve intent.
+- Resolve delegated decisions using available context.
+- Record consequential design decisions and deviations.
+- Surface conflicts, ambiguities, and unsupported capabilities.
+- Validate implementation against acceptance criteria.
+- Do not promote implementation choices into canonical requirements.
+
+## Architecture
+  
+  Treat the UIS as the canonical interaction contract, independent of its rendering target.
+  
+  ```text
+  UI Intent Specification
+  |
+  Design Resolution
+  |
+  +-- Persistent Web UI
+  +-- Dynamically Generated UI
+  +-- Agent Interface
+  |
+  Shared Platform Capabilities
+  ```
+  
+  Rendering specifications, component trees, wireframes, and source code are downstream representations of resolved intent, not substitutes for it.
+
+## Persistence and Validation
+
+Recommended artifacts when durable specification is needed:
+
+  - `intent.md` — Purpose and rationale.
+  - `requirements.yaml` — Declarative requirements.
+  - `requirements.schema.json` — Structural validation.
+  - `acceptance.feature` — Behavioral validation.
+  - `decisions.md` — Consequential implementation decisions.
+
+  Use stable identifiers to support traceability and incremental modification. Avoid duplicating existing domain definitions or API schemas; reference authoritative sources instead.
+
+  **Guiding principle:** Specify an interface by the agency it provides, not by the mechanisms through which that agency is expressed.

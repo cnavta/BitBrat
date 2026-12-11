@@ -33,3 +33,99 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - status: clean apart from planning/sprint-75-nblegy/
 
 **State**: planning. Waiting for the human's next task; no implementation before an approved plan (§2.4).
+
+## Request 2
+**Timestamp**: 2026-12-11T14:31:46Z
+**Prompt**: As UI Architect, analyze `planning/sprint-75-nblegy/phase1.yaml` (UI intent spec, format reference `planning/ui_req.yaml`) and the current code; list open questions; then, from the research and the human's answers, write a Technical Architecture document for an LLM coding agent.
+**Interpretation**: Two steps. Step 1 (this turn): read-only research and a list of open questions. Step 2 (after answers): write `planning/sprint-75-nblegy/technical-architecture.md`. No implementation.
+
+**Research (read-only)**:
+- Code: `src/apps/tool-orchestrator-service.ts` (root and namespace serving paths, registry and composition reads), `modules/registry/tool-registry.ts`, `modules/types/tool-registry-document.ts`, `src/common/mcp/namespace-endpoints.ts`, `src/common/profiles/mcp-client-profile.ts`, `src/common/base-server.ts`, `src/apps/api-gateway.ts` and `src/services/api-gateway/`, `tools/brat/src/dev-mcp/`, `tools/brat/src/context/`, `examples/compositions/grockle.yaml`, `architecture.yaml`.
+- Data: one read of `platform_tool_registry` on staging through the dev MCP `db.query` (259 rows; no writes).
+
+**Findings that shape the design**:
+- The repository has no web UI, static file serving, CORS, session or operator login. The only caller identity is an `api_tokens` bearer token.
+- An advertised name is every namespace membership joined by `.`, then the canonical name. Root `/mcp` and `/mcp/<namespace>` build it in two separate code paths that differ (cap, 128-character shortening, the orchestrator's own tools).
+- An advertised name cannot be parsed back to a registry ID, and canonical names are not unique (190 of 259 staging rows share one).
+- `tool.list` has no text search, namespace filter or paging. No read exists for namespaces, endpoint observation, comparison, or advertisement-to-registry lookup.
+- The dev MCP resolves only the api-gateway URL for a context, not tool-orchestrator.
+
+**Questions put to the human**: hosting, operator authentication, authorization granularity, agent audience, configuration sources, identity evidence on `tools/list`, handling of anomalies found, frontend stack, wire-spelling depth.
+
+**State**: planning. Waiting for the human's answers; the Technical Architecture document is not written yet.
+
+## Request 3
+**Timestamp**: 2026-12-11T15:50:41Z
+**Prompt**: The human answered the nine open questions and approved all assumptions.
+**Decisions (human)**:
+1. Hosting: a generic `admin-ui` Bit, because more administrative UI is expected; the tool workbench is its first part.
+2. Sign-in: reuse the existing OAuth flow, relying for now on Twitch or Discord authentication.
+3. Authorization: one coarse read permission ("works for now").
+4. Agents: operator and coding agents only, through bitbrat-dev MCP tools calling the same read API.
+5. Configurations: root, namespace list, and "llm-bot as deployed".
+6. Registry ID in `_meta` on `tools/list`, with one shared name-building module: approved.
+7. Anomalies found in research: fix in this sprint.
+8. Frontend stack (React, Vite, TypeScript, isolated package): accepted.
+9. Wire-spelling depth: tool-orchestrator endpoints only.
+
+**Further research (read-only)**: `src/services/oauth/`, `src/services/twitch-oauth.ts`, `src/services/auth/`, namespace writers and duplicate check in `modules/registry/tool-registry.ts`, `modules/gateway/tool-gateway.ts`, llm-bot `/_debug/mcp`; one read of tool-orchestrator warn/error logs on staging.
+
+**Outcome**: wrote `planning/sprint-75-nblegy/technical-architecture.md` (decisions D-1 to D-19, work packages, acceptance checks AC-1 to AC-14).
+
+**Points returned to the human** (document §14.3): O1 browser-facing URL of oauth-flow and provider redirect URI registration; O2 new root order; O3 first operators; O4 role name `admin`; O5 migration 036 on staging; O6 agent token with `tool:inspect`.
+
+**Not verified**: items marked VERIFY in the document; follow-up F1 (duplicate canonical-name rejection) was read in code and not reproduced.
+
+**State**: planning. No code changed. Next: human review of the document, then `execution-plan.md` and `backlog.yaml` (AGENTS.md §2.4).
+
+## Request 4
+**Timestamp**: 2026-12-11T22:14:32Z
+**Prompt**: "Approved, finalize the answers below: 1. staging.bitbrat.lan will work 2. Confirm 3. twitch:91960688 and Agreed on admin 4. Please make them"
+**Interpretation**: The human approves the Technical Architecture document and answers its open items O1 to O6. Write the answers into the document. Item 4 approves the two staging writes (migration 036, `tool:inspect` on an agent token); neither can be made yet, because the migration file and the code that keeps namespaces valid do not exist before implementation.
+
+**Decisions (human)**, recorded in the document as H10 to H14:
+- H10: browser-facing host on staging is `staging.bitbrat.lan`; the human states sign-in will work through it.
+- H11: new root order (admin, domain, platform) confirmed.
+- H12: first operator `twitch:91960688`.
+- H13: role name `admin` agreed.
+- H14: staging writes approved (migration 036; `tool:inspect` grant).
+
+**Research (read-only, staging)**: container list and environment variable names of oauth-flow. oauth-flow is published on host port 3001; no container publishes port 80 or 443.
+
+**Changes**: `technical-architecture.md` only. Status line; §1 (H10 to H14); §5.3; §5.5 step 5 (apply condition); §7.3; §7.5; §9 (grant on the existing agent token row, no new token); §10.3 (staging values and redirect URIs); §11.3 (which writes are approved); §14.2 R1 and R3; §14.3 (items resolved; human setup steps S1 and S2).
+
+**Not done**: no staging write was made. No code changed. Twitch sign-in over plain HTTP on `staging.bitbrat.lan` was not tested (risk R1 stays).
+
+**State**: planning. Architecture approved. Next per AGENTS.md §2.4: `execution-plan.md` and `backlog.yaml` for approval, then implementation.
+
+## Request 5 (REQ-005)
+**Timestamp**: 2026-12-11T22:23:25Z
+**Prompt**: "Assume the role of Lead Implementor. Based on the specification and technical architecture documents create a Sprint Execution Plan and Trackable Prioritized YAML Backlog that breaks the sprint down into accomplishable, verifyable tasks."
+**Interpretation**: Write `execution-plan.md` and `backlog.yaml` (AGENTS.md §2.4) from `phase1.yaml` and the approved `technical-architecture.md`. Planning only; no code.
+
+**Read**: AGENTS.md §2.3–§2.9 and §3; `documentation/reference/execution-plan-template.md`; Sprint 74's plan and backlog as the house style. `documentation/reference/backlog-template.md`, which AGENTS.md §2.3.1 names, does not exist in the repository; the shape in AGENTS.md §2.3.1 was used.
+
+**Outcome**:
+- `execution-plan.md` (draft rev. 1): objective, scope, eight milestones, work-package mapping, six decisions requested with approval (P-1 to P-6), acceptance mapping, testing, deployment, handoff, risks.
+- `backlog.yaml`: 41 items (BL-001 to BL-041) in execution order, all `todo` with `approval: pending`; each has acceptance criteria, a `verify` field, dependencies and references to the TA and the specification. Estimated size 120 h (P0 16, P1 81, P2 23); the estimates are rough.
+- Turn IDs: `REQ-00N` in the backlog means "Request N" in this log.
+
+**Corrections to `technical-architecture.md` made while planning**:
+- Migration file name `036-normalize-tool-namespaces.sql` (hyphens, as migrations 024 to 035), was `036_normalize_tool_namespaces.sql`.
+- §12: the session cookie and `POST /auth/token` belong to WP-A2 (browser token sign-in needs them); WP-L2 keeps OAuth sign-in and permission resolution for humans. A note says the backlog sets the order followed.
+
+**Not verified**: whether a deploy applies `migrations/*.sql` by itself (assigned to BL-034); whether the local stack runs on this machine (BL-001).
+
+**State**: planning. Waiting for the human's approval of the plan and of decisions P-1 to P-6. No code changed; nothing committed.
+
+## Request 6 (REQ-006)
+**Timestamp**: 2026-12-11T23:00:44Z
+**Prompt**: "All documentation approved, begin implementing the backlog, being sure to keep items up to date as they progress." (switched the session model to Sonnet 5.5 before this message)
+**Interpretation**: The human approves the technical architecture, `execution-plan.md` (rev. 1, including decisions P-1 to P-6 as proposed) and `backlog.yaml`, and directs implementation. Approval of P-2 authorises local commits per backlog item in the AGENTS.md §2.5.1 shape; nothing is pushed before BL-041.
+
+**Actions**:
+- All 41 backlog items set to `approval: approved`; backlog sprint status `in-progress`; manifest status `in-progress` (edited in the worktree manifest; the derived sprint index was not touched, because the sprint MCP tool acts on the main checkout's planning directory and AGENTS.md §2.2.1 keeps work in this worktree).
+- Planning files committed in one commit (plan, backlog, architecture, log, specification, and `planning/ui_req.yaml`, which the human had already staged).
+- Next item: BL-001.
+
+**State**: in-progress.
