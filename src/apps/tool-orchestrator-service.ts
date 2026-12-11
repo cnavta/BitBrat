@@ -7,6 +7,7 @@ import { HealthUpdater } from './tool-orchestrator-service/modules/observer/heal
 import { ToolGateway } from './tool-orchestrator-service/modules/gateway/tool-gateway';
 import { createDocumentStore } from '../common/persistence/factory';
 import { ToolRegistryDocument } from './tool-orchestrator-service/modules/types';
+import { explainAdvertisement } from './tool-orchestrator-service/modules/advertisement/explain';
 import { buildRegistryMeta } from '../common/mcp/registry-meta';
 import { planAdvertisements, sanitizeOwnToolName, type AdvertisementPlan, type EndpointScope } from './tool-orchestrator-service/modules/advertisement/advertisement-builder';
 import { McpServer, ServerContext, createMcpHandler } from '@modelcontextprotocol/server';
@@ -845,6 +846,9 @@ export class ToolOrchestratorServer extends Bit {
       }
     );
 
+    // Sprint 75 (BL-011): tool.advertisement.explain - why a tool is, or is not, advertised on an endpoint
+    this.registerAdvertisementExplainTool();
+
     // Model registry tools
 
     // model.list - List all models with optional filtering
@@ -1291,7 +1295,7 @@ Returns composition metadata (id, name, version, contentHash).`,
       this.handleCompositionListTools.bind(this)
     );
 
-    this.getLogger().info('tool_orchestrator.mcp_tools_registration_complete', { toolsRegistered: 18 });
+    this.getLogger().info('tool_orchestrator.mcp_tools_registration_complete', { toolsRegistered: 19 });
   }
 
   /**
@@ -2892,6 +2896,39 @@ Returns composition metadata (id, name, version, contentHash).`,
   ): Promise<void> {
     this.toolGateway?.invalidateTools([removed.id]);
     await this.toolEvents?.publishRemoved(removed, ctx);
+  }
+
+  /**
+   * Sprint 75 (BL-011, TA 5.6): `tool.advertisement.explain`, a read-only own tool. For a registry tool ID and an
+   * endpoint reference (`root`, `ns:<path>`) it answers whether the endpoint advertises the tool and, if not,
+   * why, using the same selection and builder as the serving paths. Writes nothing; no roles are required.
+   */
+  private registerAdvertisementExplainTool(): void {
+    this.registerTool(
+      'tool.advertisement.explain',
+      'Explain why a registry tool is or is not advertised on an MCP endpoint (root or a namespace endpoint): ' +
+        'returns the advertised name and how it was derived, or the reason it is omitted. Read-only.',
+      z.object({
+        toolId: z.string().min(1).describe('Registry tool ID, e.g. mcp:counter.get'),
+        endpoint: z.string().min(1).describe('Endpoint reference: "root" or "ns:<namespace-path>"'),
+      }),
+      async (args) => {
+        if (!this.toolRegistry) throw new Error('ToolRegistry not initialized');
+        const registry = this.toolRegistry;
+        const result = await explainAdvertisement(args, {
+          getTool: (id) => registry.getTool(id),
+          isServable: isServableTool,
+          rootRows: () => this.getAllToolsFromRegistry(),
+          queryNamespacePrefix: (paths) => registry.queryToolsByNamespacePrefix(paths),
+          rootCap: parseInt(process.env.MCP_MAX_TOOLS_LIST || '200', 10),
+          now: () => new Date(),
+        });
+        if (!result.ok) {
+          return { content: [{ type: 'text' as const, text: JSON.stringify({ error: result.error }) }], isError: true };
+        }
+        return { content: [{ type: 'text' as const, text: JSON.stringify(result.explanation, null, 2) }] };
+      }
+    );
   }
 
   /**

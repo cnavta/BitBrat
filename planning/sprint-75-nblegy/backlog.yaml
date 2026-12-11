@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-11T23:52:52Z
+  updated_at: 2026-12-11T23:55:31Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -467,7 +467,7 @@ items:
   - id: BL-011
     title: "Explanation read tool.advertisement.explain"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: WP-O6
@@ -482,8 +482,9 @@ items:
       - "An invalid endpoint reference returns an error result, not an explanation."
     verify:
       - "npx jest src/apps/tool-orchestrator-service -t explain"
-    evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-011-explain.md"
+    updated_at: 2026-12-11T23:55:31Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -495,6 +496,16 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:52:55Z
+        from: todo
+        to: in-progress
+        reason: "Started: tool.advertisement.explain."
+        turn_id: REQ-007
+      - at: 2026-12-11T23:55:31Z
+        from: in-progress
+        to: done
+        reason: "explainAdvertisement + tool.advertisement.explain; every outcome tested; real-client name equality shown; wider suites pass."
+        turn_id: REQ-007
 
   - id: BL-012
     title: "admin-ui Bit skeleton: service entry, configuration, module system, session route, error envelope, static serving"
