@@ -65,7 +65,7 @@ Rules for the implementing agent:
 - Names of files, routes, tools, parameters and environment variables in this document are the contract between work packages. Change one only by updating this document in the same commit.
 - Do not import from `./deprecated`. Do not create a pull request; the human opens it.
 - Staging is shared. Reading is allowed. Ask the human before any deploy, migration, flag change or container stop on staging, and run `gcloud auth print-access-token >/dev/null; echo $?` before asking.
-- Validation targets are `local` and `staging`. Do not use agent-dev contexts for this sprint (approved assumption; they are unreliable).
+- The validation target is `staging` only (human direction, REQ-007; the local stack was tried and is not used). Do not use agent-dev contexts for this sprint (approved assumption; they are unreliable). Wherever this document says a check runs "on local", read "on staging"; the execution plan and backlog state which evidence is a test and which is a staging walk.
 - Line numbers in this document refer to base commit `42646efd`.
 
 ---
@@ -92,7 +92,7 @@ Approved assumptions:
 - Observations are live and not stored. A share link holds configuration references, filters and selection; the recipient re-observes.
 - An endpoint is this environment's tool-orchestrator root or a valid namespace path, never a free-form URL.
 - Phase 1 is read-only.
-- Validation targets are `local` and `staging`.
+- Validation target: `staging` only (amended in REQ-007; was `local` and `staging`).
 
 Decisions given with the approval of this document (2026-12-11):
 

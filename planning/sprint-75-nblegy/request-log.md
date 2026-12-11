@@ -129,3 +129,20 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Next item: BL-001.
 
 **State**: in-progress.
+
+## Request 7 (REQ-007)
+**Timestamp**: 2026-12-11T23:34:32Z
+**Prompt**: "The local environment may not work as expected, please use staging"
+**Interpretation**: Staging is the only runtime target for this sprint (amends execution plan P-5; assumption in TA §0 and §1). Sent while BL-001's local stack attempt was running.
+
+**Actions**:
+- Stopped what I had started for the local run (log watchers, the hung probe) and took the local stack down with `npm run local:down`. Nothing of the user's was touched.
+- Recorded the local attempt as an observation in `evidence/bl-001-baseline.md`: the deploy fails at `build --pull` on Docker 29.10.1; with a session-only wrapper it deploys, but the local registry table is absent and the local tool-orchestrator cannot reach its Bits.
+- Amended the plan to rev. 2 and the backlog: BL-034 and BL-035 (staging preparation, human setup) now come before the first staging deploy; new item BL-042 (first staging deploy of tool-orchestrator and admin-ui, and the agent-token grant); BL-019, BL-022 to BL-026, BL-037, BL-038 walk on staging; BL-012, BL-028, BL-033, BL-039 lost their local criteria. New plan decision P-7: AC-3's unavailable state and AC-7's failing endpoint are shown by tests, not live, because forcing them on staging would stop a shared container.
+- Baseline findings that changed the plan: staging root already serves 288 tools (cap not binding, so BL-027 changes nothing there); all four staging `api_tokens` rows have empty permissions, so no row holds `mcp:import` and BL-042 must find the dev MCP's token row by hashing.
+
+**Needs the human**: (a) accept P-7 (with the verification report at the latest); (b) at BL-042, say whether admin-ui-only redeploys may be done on request for the rest of the sprint; (c) the staging secrets and overlay keys of BL-035 (listed by BL-034) before BL-042.
+
+**Corrections to my own earlier statements**: the execution plan said the staging grant goes to "the row that holds `mcp:import`"; no such row exists.
+
+**State**: in-progress. BL-001 done; next BL-002.

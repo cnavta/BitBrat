@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-11T23:00:45Z
+  updated_at: 2026-12-11T23:34:32Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -25,7 +25,7 @@ items:
   - id: BL-001
     title: "Record the build, lint, test and environment baseline on base 42646efd"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: gate
@@ -34,18 +34,19 @@ items:
     dependencies: []
     blocked_reason: null
     acceptance:
-      - "npm run build, npm run lint and `npm run brat -- config validate` are run on the unchanged branch and their results recorded; a failure is recorded with its decisive error line and is not fixed in this item."
-      - "The full `npx jest` result is recorded with every failing test listed, as the reference for telling later regressions apart."
-      - "The local stack is started once (`npm run local`); the record states which of PostgreSQL, tool-orchestrator, llm-bot and oauth-flow reach healthy, the local registry row count, and anything that blocks local validation."
-      - "Read-only staging baseline recorded: registry row count, `tools/list` count on root and on `/mcp/utility`, llm-bot `/_debug/mcp` server names, and whether `MCP_MAX_TOOLS_LIST` is set on tool-orchestrator (variable name only). No staging write."
+      - "npm run build, npm run lint and `npm run brat -- config validate` are run on the unchanged branch and recorded: build and config validate pass; lint reports 4 existing errors (no-case-declarations in src/services/utility/scope-resolver.ts:167 and tools/brat/src/test-migration.ts:177,182,206), none in files this sprint touches."
+      - "The full `npx jest` result is recorded: 536 suites passed, 38 skipped, 5989 tests passed, 0 failed, as the reference for later regressions."
+      - "The local stack attempt is recorded as an observation, not as a requirement (REQ-007: the human directed staging as the only runtime target): `npm run local` fails at `docker compose build --pull` on Docker 29.10.1 because the locally built bitbrat-base is pulled from Docker Hub; with a session-only wrapper that drops --pull it deploys 19 of 19 services (17 healthy, context-pack unhealthy as on staging); the local database has no platform_tool_registry table and the local tool-orchestrator cannot reach its upstream Bits (MCP_AUTH_TOKEN unresolved). The stack was taken down afterwards."
+      - "Read-only staging baseline recorded: registry rows (259, all active), tools/list on root (288), /mcp/utility (25) and /mcp/domain (1) with the number carrying _meta (0), llm-bot /_debug/mcp server names, whether MCP_MAX_TOOLS_LIST is set (name only; present), the api_tokens rows by 8-character id prefix with their permissions (4 rows, all empty), running containers and their health. No staging write."
       - "Evidence file planning/sprint-75-nblegy/evidence/bl-001-baseline.md exists and is cited here."
     verify:
       - "npm run build"
       - "npm run lint"
       - "npx jest"
       - "npm run local"
-    evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-001-baseline.md"
+    updated_at: 2026-12-11T23:34:32Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -57,6 +58,21 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:01:02Z
+        from: todo
+        to: in-progress
+        reason: "Started: recording the baseline on base 42646efd."
+        turn_id: REQ-006
+      - at: 2026-12-11T23:33:20Z
+        from: in-progress
+        to: in-progress
+        reason: "Materially revised: the human directed staging as the only runtime target (REQ-007); the local-stack criterion is now an observation. Findings of the baseline are written into the criteria."
+        turn_id: REQ-007
+      - at: 2026-12-11T23:34:32Z
+        from: in-progress
+        to: done
+        reason: "Baseline recorded on base 42646efd: build, config validate and full Jest pass; lint has 4 existing errors in unrelated files; staging read-only baseline taken; local stack observed and dropped on the human's direction."
+        turn_id: REQ-007
 
   - id: BL-002
     title: "Check every VERIFY marker of the technical architecture that can be checked by reading or by an existing test"
@@ -395,13 +411,12 @@ items:
       - "`GET /api/v1/session` answers 200 with `authenticated: false`, the environment, login methods and the module list; module `tools` is registered through the `AdminModule` interface."
       - "An unknown path under `/api` answers 404 with the error envelope; every `/api` response carries `Cache-Control: no-store`."
       - "Static serving: without a build directory the Bit starts and `GET /` returns the plain \"web application not built\" page; with a fixture directory `GET /` returns `index.html` with the headers of TA §6.6 and `GET /tools/compare` falls back to `index.html`; `/healthz` and `/mcp` still answer as for any Bit."
-      - "`env/local/admin-ui.yaml` exists; the Bit deployed to the local context answers `GET /healthz` with 200 (recorded)."
+      - "`env/local/admin-ui.yaml` exists so `brat config validate` and tests resolve the Bit's settings; the local runtime is not used for acceptance (REQ-007). The Bit's first deployment is on staging in BL-042."
     verify:
       - "npx jest src/apps/admin-ui-service.test.ts src/services/admin-ui"
       - "npm run brat -- config validate"
-      - "npm run brat -- bit deploy admin-ui --context local; curl -s localhost:$PORT/healthz"
     evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    updated_at: 2026-12-11T23:33:20Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -413,6 +428,11 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:33:20Z
+        from: todo
+        to: todo
+        reason: "Local deployment criterion replaced by a configuration-only criterion; first deployment moved to BL-042 (REQ-007)."
+        turn_id: REQ-007
 
   - id: BL-013
     title: "Token authentication, session cookie, dev auto-grant and permission middleware"
@@ -614,27 +634,28 @@ items:
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
 
-  - id: BL-019
-    title: "Walk AC-1 to AC-10 and AC-14 through the API on the local stack"
-    priority: P1
+  - id: BL-034
+    title: "Staging preparation: read-only checks and the settings list for the human"
+    priority: P0
     status: todo
     approval: approved
-    owner: llm
-    work_package: WP-A3
-    refs: ["TA §11.2", "AGENTS.md §2.6 local runtime"]
-    estimate_hours: 2
-    dependencies: [BL-016, BL-017, BL-018]
+    owner: partnership
+    work_package: WP-V1
+    refs: ["TA §10.3", "TA §11.3", "TA risk R5"]
+    estimate_hours: 1.5
+    dependencies: [BL-018]
     blocked_reason: null
     acceptance:
-      - "tool-orchestrator, llm-bot and admin-ui run in the local context from the sprint head; the start commands are recorded."
-      - "Each of AC-1 to AC-10 and AC-14 is exercised with an HTTP request against the local admin-ui; the request and the part of the response that shows the check are recorded in planning/sprint-75-nblegy/evidence/bl-019-local-api.md."
-      - "AC-3 is shown by stopping the local tool-orchestrator container that this item started, then starting it again."
-      - "AC-9 uses a composition registered in the local registry (the `grockle` example or an equivalent); the registration command is recorded."
-      - "A check that cannot be shown locally is listed with its reason and is assigned to BL-038."
+      - "A free host port for admin-ui on staging is chosen from a read-only listing of used ports, and the exact overlay keys and values of TA §10.3 are given to the human; secrets are named, never read or printed."
+      - "The services this worktree's architecture.yaml would deploy are compared read-only with what runs on staging; any difference is shown to the human."
+      - "Whether a deploy applies `migrations/*.sql` by itself is established by reading the deploy code, so BL-036 and BL-037 run in a known order."
+      - "`.secure.staging` files are copied into the worktree with `cp -p` and compared with `cmp`; their content is not read. `gcloud auth print-access-token >/dev/null; echo $?` prints 0."
+      - "No staging write is made in this item."
     verify:
-      - "curl against http://localhost:$ADMIN_UI_HOST_PORT/api/v1/tools/*"
+      - "ssh root@staging.bitbrat.lan docker ps --format (read-only)"
+      - "gcloud auth print-access-token >/dev/null; echo $?"
     evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    updated_at: 2026-12-11T23:33:42Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -646,6 +667,117 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:33:42Z
+        from: todo
+        to: todo
+        reason: "Moved before the first staging deploy and made independent of the P2 items: staging is now the only runtime target and the read API is first walked there (REQ-007). The web build-context check moved to BL-022."
+        turn_id: REQ-007
+
+  - id: BL-035
+    title: "Human setup: staging secrets and overlay keys"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: human
+    work_package: S2
+    refs: ["TA §10.3", "TA §14.3 S2"]
+    estimate_hours: 0.5
+    dependencies: [BL-034]
+    blocked_reason: null
+    acceptance:
+      - "`ADMIN_UI_SESSION_SECRET` is in `.secure.staging/.env`; `OPERATOR_LOGIN_SECRET` is added when BL-030 and BL-031 are done and are going to be deployed."
+      - "The non-secret keys listed by BL-034 are in the staging overlays, including `ADMIN_UI_OPERATORS=twitch:91960688` and the pinned `ADMIN_UI_HOST_PORT`."
+      - "The LLM confirms the key names are present by name only (never values)."
+    verify:
+      - "grep of key names only in the staging overlay and secure file"
+    evidence: []
+    updated_at: 2026-12-11T23:33:42Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+      - at: 2026-12-11T23:33:42Z
+        from: todo
+        to: todo
+        reason: "Moved before the first staging deploy (REQ-007); the OAuth secret is needed only when OAuth sign-in is deployed."
+        turn_id: REQ-007
+
+  - id: BL-042
+    title: "First staging deploy: tool-orchestrator identity changes, admin-ui read API, and the agent-token grant"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: partnership
+    work_package: WP-V1
+    refs: ["TA §10.3", "TA §11.3", "human decisions H10, H14", "REQ-007"]
+    estimate_hours: 3
+    dependencies: [BL-035, BL-018]
+    blocked_reason: null
+    acceptance:
+      - "Each deploy and the token grant is confirmed by the human at the time, with its effect named (which containers are recreated); non-multiplexed SSH; `gcloud auth print-access-token >/dev/null; echo $?` is run before asking."
+      - "The human states in the request log whether later admin-ui-only redeploys during this sprint (BL-022 to BL-026, BL-031) may be done on request without asking each time. Every other staging write still needs a confirmation."
+      - "tool-orchestrator is deployed with BL-009 to BL-011 (and any of BL-027 to BL-029 already done); `node tools/staging-check/tool-args-check.js --context staging --verify-logs` passes; `tools/list` on root and on `/mcp/utility` returns `_meta` registry IDs, and the name counts are compared with the BL-001 baseline (root 288, utility 25, domain 1) with every difference explained by the changes made so far."
+      - "`tool:inspect` is added to the `permissions` of the row of the token that the dev MCP uses (found by hashing that token locally with SHA-256; the token is never printed; the row is shown by its 8-character id prefix); `permissions` is selected before and after. BL-001 found all four rows with empty permissions, so no row holds `mcp:import`."
+      - "admin-ui is deployed on the pinned port: `/healthz` answers 200, `GET /` serves the \"web application not built\" page, `/api/v1/session` reports environment `staging`, and llm-bot `/_debug/mcp` shows the same servers connected as in BL-001."
+      - "Whether admin-ui's own `bit.*` tools were registered in the registry is recorded as the observation for risk R7 in planning/sprint-75-nblegy/evidence/bl-042-staging-deploy.md."
+    verify:
+      - "node tools/staging-check/tool-args-check.js --context staging --verify-logs"
+      - "curl http://staging.bitbrat.lan:$ADMIN_UI_HOST_PORT/healthz"
+      - "SELECT left(id,8), permissions FROM api_tokens (before and after)"
+    evidence: []
+    updated_at: 2026-12-11T23:33:42Z
+    history:
+      - at: 2026-12-11T23:33:42Z
+        from: null
+        to: todo
+        reason: "Created for staging-only validation (REQ-007): the read API and the web application are walked on staging, so the first deploy and the token grant happen before BL-019, not at the end."
+        turn_id: REQ-007
+
+  - id: BL-019
+    title: "Walk AC-1 to AC-10 and AC-14 through the API on staging"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: WP-A3
+    refs: ["TA §11.2", "AGENTS.md §2.6 health checks", "REQ-007"]
+    estimate_hours: 2
+    dependencies: [BL-016, BL-017, BL-018, BL-042]
+    blocked_reason: null
+    acceptance:
+      - "Each of AC-1 to AC-10 and AC-14 is exercised by an HTTP request to the staging admin-ui with a token that has tool:inspect; the request and the part of the response that shows the check are recorded in planning/sprint-75-nblegy/evidence/bl-019-staging-api.md. The token is never printed."
+      - "AC-3: \"No tools match\" is shown live by a query with no match. The \"Catalog unavailable\" state is shown by the automated test with a failing upstream stub (BL-015), not live, because forcing it would mean stopping a staging container, which is not permitted. This deviation is plan decision P-7."
+      - "AC-7: shown by the automated comparison test with one failing endpoint (BL-016), not live, for the same reason (P-7). Live: the comparison of root with consumer:llm-bot shows each endpoint with capture time and state."
+      - "AC-9 uses the composition `grockle` registered on staging."
+      - "A check that cannot be shown on staging is listed with its reason and is assigned to BL-038."
+      - "This item makes no staging write."
+    verify:
+      - "curl with a bearer token against http://staging.bitbrat.lan:$ADMIN_UI_HOST_PORT/api/v1/tools/* (token read from the environment, never echoed)"
+    evidence: []
+    updated_at: 2026-12-11T23:33:21Z
+    history:
+      - at: 2026-12-11T22:23:25Z
+        from: null
+        to: todo
+        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
+        turn_id: REQ-005
+      - at: 2026-12-11T23:00:45Z
+        from: todo
+        to: todo
+        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
+        turn_id: REQ-006
+      - at: 2026-12-11T23:33:21Z
+        from: todo
+        to: todo
+        reason: "Materially revised: runs on staging after the first staging deploy (BL-042) instead of on the local stack (REQ-007). AC-3 unavailable state and AC-7 shown by tests, not live (P-7)."
+        turn_id: REQ-007
 
   - id: BL-020
     title: "Web package, application shell, sign-in page and build integration"
@@ -724,19 +856,19 @@ items:
     work_package: WP-W2
     refs: ["TA §8.3", "TA §8.4", "AC-1", "AC-2", "AC-3", "phase1.yaml views.catalog, interactions.discover"]
     estimate_hours: 4
-    dependencies: [BL-021, BL-015]
+    dependencies: [BL-021, BL-015, BL-019]
     blocked_reason: null
     acceptance:
       - "The table shows registry ID, canonical name, description, source, status and namespaces; search and the namespace and source filters write `q`, `ns` and `source` to the URL with replace navigation; reloading the page restores the same result (test)."
       - "With `a` or `b` set and `q` matching advertised names, an \"Observed names\" list shows name, endpoint, capture time and identity; choosing an entry sets `sel=adv:…`."
       - "An empty result shows \"No tools match\"; a failed read shows \"Catalog unavailable\" with a Retry control; a test asserts the two states render differently."
       - "The data is a real table with a caption and header cells; every control is reachable and operable by keyboard with visible focus."
-      - "AC-1, AC-2 and AC-3 are walked in a real browser against the local stack; what was seen is recorded in planning/sprint-75-nblegy/evidence/bl-022-catalog.md."
+      - "AC-1 and AC-2 are walked in a real browser against the staging admin-ui, and the \"No tools match\" state is seen live; \"Catalog unavailable\" is shown by a Vitest case with a failing API mock (P-7). The first deployment that includes the web build is confirmed by the human or covered by the standing approval recorded in BL-042, and `ls web/admin-ui/dist/index.html` inside the staging container shows the web build reached the staging image (TA §10.2 VERIFY). Recorded in planning/sprint-75-nblegy/evidence/bl-022-catalog.md."
     verify:
       - "npm run test:web"
-      - "browser walk against local admin-ui"
+      - "browser walk against staging admin-ui"
     evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    updated_at: 2026-12-11T23:33:21Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -748,6 +880,11 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:33:21Z
+        from: todo
+        to: todo
+        reason: "Browser or tool walk moved from the local stack to staging (REQ-007)."
+        turn_id: REQ-007
 
   - id: BL-023
     title: "Comparison view and configuration picker"
@@ -758,7 +895,7 @@ items:
     work_package: WP-W3
     refs: ["TA §8.3", "TA §8.4", "AC-4", "AC-5", "AC-6", "AC-7", "AC-8", "phase1.yaml views.comparison, interactions.compare-configurations"]
     estimate_hours: 5
-    dependencies: [BL-021, BL-016]
+    dependencies: [BL-021, BL-016, BL-019]
     blocked_reason: null
     acceptance:
       - "Each side's header shows the configuration label and, per endpoint, capture time, state and count; the picker offers the presets and a namespace multi-select that writes an `ns:` reference to the URL."
@@ -767,12 +904,12 @@ items:
       - "With one endpoint failed, the completed captures stay on screen and the failed endpoint shows its error and a Retry control (AC-7; test)."
       - "Refresh keeps `a`, `b`, `diff`, `q` and `sel` in the URL and keeps earlier results visible while it runs; a selection that no longer exists shows \"The selected item is no longer advertised\" (AC-8; test)."
       - "Moving between catalog and comparison keeps `a` and `b`."
-      - "AC-4 to AC-8 are walked in a real browser against the local stack and recorded in planning/sprint-75-nblegy/evidence/bl-023-comparison.md."
+      - "AC-4, AC-5, AC-6 and AC-8 are walked in a real browser against the staging admin-ui; AC-7 (a failing endpoint) is shown by a Vitest case with a failing API mock (P-7). Redeploys of admin-ui follow the approval recorded in BL-042. Recorded in planning/sprint-75-nblegy/evidence/bl-023-comparison.md."
     verify:
       - "npm run test:web"
-      - "browser walk against local admin-ui"
+      - "browser walk against staging admin-ui"
     evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    updated_at: 2026-12-11T23:33:21Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -784,6 +921,11 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:33:21Z
+        from: todo
+        to: todo
+        reason: "Browser or tool walk moved from the local stack to staging (REQ-007)."
+        turn_id: REQ-007
 
   - id: BL-024
     title: "Inspector panel with schemas, composition definition and explanation"
@@ -803,12 +945,12 @@ items:
       - "Composition steps show condition, call and bindings; a resolved call is a link that sets `sel` with push navigation; the browser's Back and the panel's Back control return to the originating selection (test)."
       - "\"Why absent here?\" calls the explanation route and shows \"tool-orchestrator's explanation, evaluated <time>\"; when the read fails the cause is shown as \"Unknown\" (test)."
       - "Opening the panel moves focus to its heading; closing it returns focus to the originating row."
-      - "AC-9 and AC-10 are walked in a real browser against the local stack and recorded in planning/sprint-75-nblegy/evidence/bl-024-inspector.md."
+      - "AC-9 and AC-10 are walked in a real browser against the staging admin-ui (composition `grockle`) and recorded in planning/sprint-75-nblegy/evidence/bl-024-inspector.md."
     verify:
       - "npm run test:web"
-      - "browser walk against local admin-ui"
+      - "browser walk against staging admin-ui"
     evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    updated_at: 2026-12-11T23:33:21Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -820,6 +962,11 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:33:21Z
+        from: todo
+        to: todo
+        reason: "Browser or tool walk moved from the local stack to staging (REQ-007)."
+        turn_id: REQ-007
 
   - id: BL-025
     title: "Share menu, link states and the keyboard path"
@@ -834,16 +981,16 @@ items:
     blocked_reason: null
     acceptance:
       - "\"Copy link\" gives the current URL with `env` and without `refresh`; \"Copy for agent\" gives the equivalent agent tool name and JSON arguments (tests for catalog, comparison and inspection inquiries)."
-      - "AC-11: a copied link opened in a second browser session by another authorized principal shows the same configurations, filters and selection with new capture times (browser walk, recorded)."
+      - "AC-11: an automated test shows that the same URL reproduces the same inquiry for a second authorized principal with new capture times; the two-person walk on staging is BL-038."
       - "AC-13: a principal without `tool:inspect` sees the no-access page with their own identifier and how access is granted; a link whose selection no longer exists says so; a link for another environment shows \"This link is for environment <x>; you are on <y>\" (tests)."
       - "A shared selection the recipient cannot open shows \"Not accessible or no longer present\" with no further detail."
       - "A Testing Library test completes compare, inspect, follow a referenced call, and back, using the keyboard only; capture state changes are announced through one `aria-live=\"polite\"` region."
       - "Text contrast is at least 4.5:1 in the light and the dark theme (measured values recorded)."
     verify:
       - "npm run test:web"
-      - "browser walk against local admin-ui"
+      - "browser walk against staging admin-ui"
     evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    updated_at: 2026-12-11T23:33:21Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -855,6 +1002,11 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:33:21Z
+        from: todo
+        to: todo
+        reason: "AC-11 two-session walk moved to BL-038 on staging; this item proves it with an automated test (REQ-007)."
+        turn_id: REQ-007
 
   - id: BL-026
     title: "bitbrat-dev MCP tools tools.catalog, tools.compare, tools.inspect, tools.explain"
@@ -865,7 +1017,7 @@ items:
     work_package: WP-M1
     refs: ["TA §9", "TA D-2", "AC-12", "phase1.yaml principle: equivalence across human and agent interfaces", "human decision H4"]
     estimate_hours: 4
-    dependencies: [BL-016, BL-017, BL-018]
+    dependencies: [BL-016, BL-017, BL-018, BL-019]
     blocked_reason: null
     acceptance:
       - "`tools/brat/src/dev-mcp/tools/tool-workbench.ts` registers the four tools; their parameters map one-to-one to TA §4.8 and the tool adds `env=<context name>` (unit tests)."
@@ -874,11 +1026,11 @@ items:
       - "The admin-ui URL is resolved in the order of TA §9 (`ADMIN_UI_URL`, context `runtime.adminUi.url`, Docker discovery through `discoverServicePort`, else an error naming `ADMIN_UI_URL`); each step has a test; `discoverGatewayPort` callers still work."
       - "`resolveApiToken` is used and the old `resolveImportToken` export still works; the token is sent as a bearer header and never appears in output or logs (test)."
       - "API errors come back as `isError: true` with the envelope's `code` and `message`."
-      - "Against the local stack, the four tools are called through the dev MCP server over stdio and a returned `shareUrl` opens the same inquiry in the browser (planning/sprint-75-nblegy/evidence/bl-026-agent-tools.md)."
+      - "Against staging, the four tools are called through the dev MCP server over stdio with context staging, and a returned `shareUrl` opens the same inquiry in the browser (planning/sprint-75-nblegy/evidence/bl-026-agent-tools.md)."
     verify:
       - "npx jest tools/brat/src/dev-mcp tools/brat/src/context tools/brat/src/business"
     evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    updated_at: 2026-12-11T23:33:21Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -890,6 +1042,11 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:33:21Z
+        from: todo
+        to: todo
+        reason: "Browser or tool walk moved from the local stack to staging (REQ-007)."
+        turn_id: REQ-007
 
   - id: BL-027
     title: "Root selection order: admin, then domain, then platform"
@@ -911,7 +1068,7 @@ items:
     verify:
       - "npx jest src/apps/tool-orchestrator-service"
     evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    updated_at: 2026-12-11T23:33:21Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -923,6 +1080,11 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:33:21Z
+        from: todo
+        to: todo
+        reason: "Baseline finding (BL-001): staging root already serves 288 tools because MCP_MAX_TOOLS_LIST is raised there, so the cap is not binding on staging and the new order changes nothing there today. The order is shown by unit tests; the root_cap_applied log is not expected on staging."
+        turn_id: REQ-007
 
   - id: BL-028
     title: "Namespace normalisation at every writer and migration 036"
@@ -940,12 +1102,12 @@ items:
       - "`ToolRegistry.registerTool` stores normalised, de-duplicated namespaces that all match `NAMESPACE_PATTERN`; existing fixtures with valid namespaces register unchanged."
       - "Every production code path that writes `namespaces` is listed in planning/sprint-75-nblegy/evidence/bl-028-namespaces.md with the test that covers it."
       - "`ToolRegistry.importFromBit` is removed from the class, the interface and the in-memory registry if BL-002 confirmed no production caller; otherwise it normalises."
-      - "`migrations/036-normalize-tool-namespaces.sql` contains a listing `SELECT` and an idempotent update; on a local PostgreSQL seeded with one `Tavily Web Search` row it changes that row only, and a second run changes nothing (before and after recorded)."
+      - "`migrations/036-normalize-tool-namespaces.sql` contains a listing `SELECT` and an idempotent update; on a throwaway PostgreSQL container started for this test only (and removed afterwards) and seeded with one `Tavily Web Search` row it changes that row only, and a second run changes nothing (before and after recorded)."
     verify:
       - "npx jest src/common/mcp src/apps/tool-orchestrator-service/modules/registry"
-      - "psql (local) -f migrations/036-normalize-tool-namespaces.sql, twice"
+      - "throwaway postgres container: psql -f migrations/036-normalize-tool-namespaces.sql, twice"
     evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    updated_at: 2026-12-11T23:33:21Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -957,6 +1119,11 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:33:21Z
+        from: todo
+        to: todo
+        reason: "Test database is a throwaway container, not the local stack (REQ-007)."
+        turn_id: REQ-007
 
   - id: BL-029
     title: "Registry rows for tool-orchestrator's own tools"
@@ -1108,12 +1275,11 @@ items:
     blocked_reason: null
     acceptance:
       - "`http://staging.bitbrat.lan:3001/oauth/login/twitch/callback` and `http://staging.bitbrat.lan:3001/oauth/login/discord/callback` are registered in the provider consoles, or the console's refusal is reported to the LLM (risk R1)."
-      - "`http://localhost:<oauth-flow local port>/oauth/login/twitch/callback` is registered as well, so a real sign-in can be shown locally if a provider refuses the staging URI."
       - "The human states in the request log turn which URIs were accepted."
     verify:
       - "human statement recorded in request-log.md"
     evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    updated_at: 2026-12-11T23:34:10Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1125,73 +1291,11 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
-
-  - id: BL-034
-    title: "Staging preparation: read-only checks and the settings list for the human"
-    priority: P0
-    status: todo
-    approval: approved
-    owner: partnership
-    work_package: WP-V1
-    refs: ["TA §10.3", "TA §11.3", "TA risk R5"]
-    estimate_hours: 1.5
-    dependencies: [BL-026, BL-032]
-    blocked_reason: null
-    acceptance:
-      - "Every P2 item (BL-027 to BL-031) is `done` or has been deferred by the human, so the content of the staging deploy is fixed."
-      - "A free host port for admin-ui on staging is chosen from a read-only listing of used ports, and the exact overlay keys and values of TA §10.3 are given to the human; secrets are named, never read or printed."
-      - "The services this worktree's architecture.yaml would deploy are compared read-only with what runs on staging; any difference is shown to the human."
-      - "`web/` reaches the staging build context (shown by a dry-run or a listing; TA §10.2 VERIFY)."
-      - "Whether a deploy applies `migrations/*.sql` by itself is established by reading the deploy code, so BL-036 and BL-037 run in a known order."
-      - "`.secure.staging` files are copied into the worktree with `cp -p` and compared with `cmp`; their content is not read. `gcloud auth print-access-token >/dev/null; echo $?` prints 0."
-      - "No staging write is made in this item."
-    verify:
-      - "ssh root@staging.bitbrat.lan docker ps --format (read-only)"
-      - "gcloud auth print-access-token >/dev/null; echo $?"
-    evidence: []
-    updated_at: 2026-12-11T23:00:45Z
-    history:
-      - at: 2026-12-11T22:23:25Z
-        from: null
-        to: todo
-        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
-        turn_id: REQ-005
-      - at: 2026-12-11T23:00:45Z
+      - at: 2026-12-11T23:34:10Z
         from: todo
         to: todo
-        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
-        turn_id: REQ-006
-
-  - id: BL-035
-    title: "Human setup: staging secrets and overlay keys"
-    priority: P0
-    status: todo
-    approval: approved
-    owner: human
-    work_package: S2
-    refs: ["TA §10.3", "TA §14.3 S2"]
-    estimate_hours: 0.5
-    dependencies: [BL-034]
-    blocked_reason: null
-    acceptance:
-      - "`ADMIN_UI_SESSION_SECRET` is in `.secure.staging/.env`; `OPERATOR_LOGIN_SECRET` is there too when BL-030 and BL-031 are done."
-      - "The non-secret keys listed by BL-034 are in the staging overlays, including `ADMIN_UI_OPERATORS=twitch:91960688` and the pinned `ADMIN_UI_HOST_PORT`."
-      - "The LLM confirms the key names are present by name only (never values)."
-    verify:
-      - "grep of key names only in the staging overlay and secure file"
-    evidence: []
-    updated_at: 2026-12-11T23:00:45Z
-    history:
-      - at: 2026-12-11T22:23:25Z
-        from: null
-        to: todo
-        reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval."
-        turn_id: REQ-005
-      - at: 2026-12-11T23:00:45Z
-        from: todo
-        to: todo
-        reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
-        turn_id: REQ-006
+        reason: "Removed the localhost redirect URI criterion: no local stack to sign in on (REQ-007)."
+        turn_id: REQ-007
 
   - id: BL-036
     title: "Apply migration 036 on staging (approved, conditional)"
@@ -1227,7 +1331,7 @@ items:
         turn_id: REQ-006
 
   - id: BL-037
-    title: "Deploy tool-orchestrator, oauth-flow and admin-ui to staging and check the serving paths"
+    title: "Deploy the remaining changes to staging and check the serving paths"
     priority: P0
     status: todo
     approval: approved
@@ -1235,20 +1339,20 @@ items:
     work_package: WP-V1
     refs: ["TA §10.3", "TA §11.3 steps 1-2", "TA risks R2, R7"]
     estimate_hours: 3
-    dependencies: [BL-034, BL-035]
+    dependencies: [BL-042, BL-036]
     blocked_reason: null
     acceptance:
-      - "Each deploy is confirmed by the human at the time, with its effect named (which containers are recreated); deploys use non-multiplexed SSH."
-      - "After the tool-orchestrator deploy, `node tools/staging-check/tool-args-check.js --context staging --verify-logs` passes."
-      - "`tools/list` on root and on `/mcp/utility` returns `_meta` registry IDs for registry tools; when BL-027 is done, root includes domain tools and `mcp_server.root_cap_applied` is logged."
-      - "admin-ui answers `/healthz` on the pinned port and serves the web application at `/`; `/api/v1/session` reports environment `staging`."
-      - "When BL-029 is done, the own-tool rows exist and `tool.list` through root still works for llm-bot's namespace connections (llm-bot `/_debug/mcp` shows the same servers connected as in BL-001)."
-      - "Whether admin-ui's own `bit.*` tools were registered is recorded as the observation for risk R7 (planning/sprint-75-nblegy/evidence/bl-037-staging-deploy.md)."
+      - "Each deploy is confirmed by the human at the time (or covered by the standing approval recorded in BL-042 for admin-ui-only redeploys), with its effect named; deploys use non-multiplexed SSH."
+      - "Deployed from the final head: tool-orchestrator with the P2 changes that are done (BL-027 to BL-029), oauth-flow (BL-030) and admin-ui with the web application (BL-031 included)."
+      - "After the tool-orchestrator deploy, `node tools/staging-check/tool-args-check.js --context staging --verify-logs` passes again."
+      - "`tools/list` on root and on `/mcp/utility` still returns `_meta` registry IDs. `mcp_server.root_cap_applied` is not expected on staging because the cap is not binding there (BL-001: 288 tools); the order rule is shown by unit tests (BL-027)."
+      - "When BL-029 is done, the own-tool rows exist and llm-bot `/_debug/mcp` shows the same servers connected as in BL-001."
+      - "Results are in planning/sprint-75-nblegy/evidence/bl-037-staging-deploy.md."
     verify:
       - "node tools/staging-check/tool-args-check.js --context staging --verify-logs"
       - "curl http://staging.bitbrat.lan:$P/healthz"
     evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    updated_at: 2026-12-11T23:33:42Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1260,9 +1364,14 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:33:42Z
+        from: todo
+        to: todo
+        reason: "Revised: the first deploy moved to BL-042; this item deploys what was added afterwards (REQ-007)."
+        turn_id: REQ-007
 
   - id: BL-038
-    title: "Staging acceptance: grant tool:inspect and walk AC-4, AC-9, AC-11 and AC-12"
+    title: "Staging acceptance: walk AC-4, AC-9, AC-11 and AC-12 on the final head"
     priority: P0
     status: todo
     approval: approved
@@ -1273,8 +1382,8 @@ items:
     dependencies: [BL-037]
     blocked_reason: null
     acceptance:
-      - "`tool:inspect` is added to the existing agent token's row with the idempotent update; `permissions` is selected before and after by row ID prefix; no token value is selected or printed."
-      - "AC-4: `root` compared with `consumer:llm-bot` on staging shows each endpoint's capture time and state and rows in each difference class that the data contains (counts recorded)."
+      - "`tool:inspect` is still present on the agent token row (granted in BL-042); `permissions` shown by row id prefix, no token value selected or printed."
+      - "AC-4: `root` compared with `consumer:llm-bot` on the final head shows each endpoint's capture time and state and rows in each difference class that the data contains (counts recorded)."
       - "AC-9: `grockle` inspected on staging shows its steps, the condition, both calls resolved to registry tools, and bindings."
       - "AC-12: `tools.compare` and `tools.inspect` through the dev MCP server with context `staging` return the same rows and inspection as the API, and a `shareUrl`."
       - "AC-11: the human opens that `shareUrl` in their own browser and sees the same inquiry with new capture times."
@@ -1283,7 +1392,7 @@ items:
       - "tools.compare / tools.inspect with context staging"
       - "human opens shareUrl"
     evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    updated_at: 2026-12-11T23:33:43Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1295,6 +1404,11 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:33:43Z
+        from: todo
+        to: todo
+        reason: "The tool:inspect grant moved to BL-042 (REQ-007). Note from BL-001: no staging token row holds mcp:import, so the plan's wording about the row holding it was wrong; BL-042 identifies the dev MCP's token by hashing it locally."
+        turn_id: REQ-007
 
   - id: BL-039
     title: "Real OAuth sign-in as the first operator"
@@ -1311,13 +1425,13 @@ items:
       - "On staging the human signs in through Twitch as `twitch:91960688` and `/api/v1/session` shows that principal with `tool:inspect`."
       - "If Discord sign-in is configured, the human signs in with it; an account that is not in `ADMIN_UI_OPERATORS` and has no `admin` role sees the no-access page with its platform ID (AC-13)."
       - "After sign-in, the shared bot token records of oauth-flow are unchanged (their update times are compared before and after, values never read)."
-      - "If a provider refuses the staging redirect URI (risk R1), the refusal is recorded, the same sign-in is shown on the local stack with the localhost URI, and staging keeps token sign-in."
+      - "If a provider refuses the staging redirect URI (risk R1), the refusal is recorded, staging keeps token sign-in, and the OAuth flow is listed as partial in the verification report (proven by tests only)."
       - "Results are in planning/sprint-75-nblegy/evidence/bl-039-oauth-sign-in.md."
     verify:
       - "human sign-in in a browser"
       - "GET /api/v1/session"
     evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    updated_at: 2026-12-11T23:34:10Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1329,6 +1443,11 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:34:10Z
+        from: todo
+        to: todo
+        reason: "Fallback for a refused staging URI changed: no local sign-in (REQ-007)."
+        turn_id: REQ-007
 
   - id: BL-040
     title: "Final validation run"

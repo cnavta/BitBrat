@@ -1,7 +1,7 @@
 # Execution Plan – sprint-75-nblegy
 
 **Sprint**: Sprint 75: Tool Management UI & Toolset – Phase 1
-**Plan revision**: rev. 1, approved by the human in REQ-006 (drafted in REQ-005)
+**Plan revision**: rev. 2 (REQ-007). Rev. 1 was approved by the human in REQ-006 (drafted in REQ-005); rev. 2 follows the human's direction in REQ-007 that staging is the only runtime target (§4, P-5 and P-7)
 **Backlog**: `planning/sprint-75-nblegy/backlog.yaml` (BL-001 … BL-041)
 **Specification**: `planning/sprint-75-nblegy/phase1.yaml` (UI Intent Specification `bitbrat.tool-workbench.phase-1`)
 **Architecture**: `planning/sprint-75-nblegy/technical-architecture.md` ("TA"; approved in REQ-004, human decisions H1–H14)
@@ -26,7 +26,7 @@ Humans use a web application served by a new `admin-ui` Bit. Agents use four `bi
 
 - **The specification's path (P1)**: shared contracts; registry identity on advertised tools (`_meta`) with one name builder for both tool-orchestrator serving paths; the explanation read; the `admin-ui` Bit with token sign-in and the read API; the web application (catalog, comparison, inspector, share); the agent tools; documentation.
 - **Additions the human decided (P2)**: the three anomaly fixes (H7: root order, namespace normalisation with migration 036, registry rows for tool-orchestrator's own tools) and OAuth sign-in through oauth-flow (H2).
-- **Validation (P0)**: baseline, `validate_deliverable.sh`, local walks, staging deploy and acceptance, verification and handoff.
+- **Validation (P0)**: baseline, `validate_deliverable.sh`, staging deploys, staging walks and acceptance, verification and handoff. The local stack is not used (REQ-007).
 
 ### Out of scope
 
@@ -44,8 +44,8 @@ Items are worked in backlog order, one at a time (`wip_limit: 1`).
 |---|---|---|---|
 | M1 | Foundations | BL-001 – BL-006 | Recorded baseline, checked VERIFY markers, validation script, contracts, pure comparison, signed tokens |
 | M2 | Registry identity | BL-007 – BL-011 | Both serving paths use one name builder; every advertised registry tool carries its registry ID; explanation read |
-| M3 | Read API | BL-012 – BL-019 | `admin-ui` Bit with token sign-in; catalog, comparison, inspection and explanation over HTTP; AC-1 to AC-10 and AC-14 shown through the API on local |
-| M4 | Web application | BL-020 – BL-025 | The workbench usable in a browser with token sign-in; AC-1 to AC-11 and AC-13 shown on local |
+| M3 | Read API | BL-012 – BL-018, BL-034, BL-035, BL-042, BL-019 | `admin-ui` Bit with token sign-in; catalog, comparison, inspection and explanation over HTTP, proven by tests; staging prepared, first staging deploy (BL-042); AC-1 to AC-10 and AC-14 walked through the API on staging (BL-019) |
+| M4 | Web application | BL-020 – BL-025 | The workbench usable in a browser with token sign-in; browser walks on staging; AC-11 and AC-13 proven by tests, with the two-person walk in BL-038 |
 | M5 | Agent interface | BL-026 | The four agent tools; AC-12 |
 | M6 | Human-decided additions | BL-027 – BL-031 | Root order, namespace normalisation and migration file, own-tool rows, OAuth sign-in |
 | M7 | Documentation and staging | BL-032 – BL-039 | Documentation; staging deploy; acceptance on staging data; real sign-in |
@@ -86,8 +86,9 @@ Work package to backlog mapping:
 | P-1 | Order | The specification's path first (M1–M5), then the P2 additions (M6). This differs from the TA's suggested order, which did WP-O3 and WP-O5 early. |
 | P-2 | Commits | Approval of this plan authorises local commits per backlog item in the commit shape of AGENTS.md §2.5.1, including one first commit of the planning files. Nothing is pushed before BL-041. |
 | P-3 | New dependencies | Root: `cookie`. New isolated package `web/admin-ui`: React, React Router, TanStack Query, Zod, Vite, Vitest, Testing Library, TypeScript, ESLint. No component library (H8). |
-| P-4 | Browser checks | On local, the LLM walks the acceptance checks in a real browser by automation. On staging, the steps that need a person (AC-11 in BL-038, sign-in in BL-039) are done by the human. |
-| P-5 | Local stack | Local walks (BL-012, BL-019, BL-022 – BL-026) need the local stack. If BL-001 shows it cannot run here, the LLM stops and asks before moving those walks to staging. |
+| P-4 | Browser checks | Browser walks run against the staging admin-ui. Where a session can be established without printing a token, the LLM walks them by automation; otherwise the human performs the step and reports. The steps that need a person (AC-11 in BL-038, sign-in in BL-039) are done by the human. |
+| P-5 | Validation target (REQ-007) | Staging is the only runtime target. BL-001 recorded the local attempt as an observation: with a wrapper that drops `--pull` the stack deploys, but the local database has no registry table and the local tool-orchestrator cannot reach its Bits. Consequences: BL-034 and BL-035 (staging preparation and the human's setup) and the new BL-042 (first staging deploy and the token grant) come before BL-019 and the web walks; the web walks need admin-ui redeploys. BL-042 asks the human whether admin-ui-only redeploys during this sprint may be done on request. |
+| P-7 | Evidence type for two checks | AC-3's "Catalog unavailable" state and AC-7's failing endpoint are shown by automated tests with a failing upstream, not live, because forcing the failure on staging would mean stopping a shared container. Proposed by the LLM in REQ-007; the human accepts it with the verification report or says otherwise. |
 | P-6 | Size | About 120 estimated hours: P0 16, P1 81, P2 23. The estimates are rough sizes. If the sprint must shrink, the human defers P2 items; BL-027 (root order, 2 h) has the most effect on what the comparison shows on staging. |
 
 Two corrections were made to the TA while planning, both recorded in REQ-005: the migration file is named `036-normalize-tool-namespaces.sql` (as migrations 024 to 035 are), and the session cookie moved from WP-L2 to WP-A2 because browser token sign-in needs it.
@@ -110,11 +111,11 @@ The sprint is accepted when each check below has evidence in the verification re
 
 | Check | Shown by |
 |---|---|
-| AC-1, AC-2, AC-3 discover | BL-015 (API tests), BL-019 (local API), BL-022 (browser) |
+| AC-1, AC-2, AC-3 discover | BL-015 (API tests), BL-019 (staging API), BL-022 (browser on staging; AC-3 unavailable state by test, P-7) |
 | AC-4 – AC-8 compare | BL-016 (API tests), BL-019, BL-023 (browser), BL-038 (AC-4 on staging) |
 | AC-9, AC-10 inspect | BL-017 (API tests), BL-019, BL-024 (browser), BL-038 (AC-9 on staging) |
-| AC-11 share between people | BL-025 (local), BL-038 (human on staging) |
-| AC-12 same inquiry for agent and human | BL-026 (parity test, local), BL-038 (staging) |
+| AC-11 share between people | BL-025 (automated test), BL-038 (human on staging) |
+| AC-12 same inquiry for agent and human | BL-026 (parity test and a staging run), BL-038 (staging) |
 | AC-13 no access, selection gone | BL-025 (tests), BL-039 (real account) |
 | AC-14 401 and 403 | BL-013, BL-019 |
 
@@ -133,7 +134,7 @@ Sprint-level criteria:
 - **Stub MCP server**: observer pagination, partial and failed captures, `-32601`, caching.
 - **supertest**: every admin-ui route, error code and auth case; oauth-flow sign-in routes with a stubbed provider.
 - **Vitest and Testing Library**: URL round trips, required wording, state kept across view change and refresh, the keyboard path.
-- **Local stack**: API walk (BL-019) and browser walks (BL-022 – BL-026). Evidence is one file per item under `evidence/`.
+- **Staging walks**: API walk (BL-019) and browser and tool walks (BL-022 – BL-026) against the staging admin-ui. Evidence is one file per item under `evidence/`. No local stack (REQ-007); the one database-dependent test of BL-028 uses a throwaway PostgreSQL container.
 - **Staging** (BL-034 – BL-039): the default validation target; agent-dev contexts are not used. Read-only unless stated. Two writes are approved in advance (H14): migration 036 under its dry-run condition, and the `tool:inspect` grant. Every deploy is confirmed with the human at the time.
 - **Each item's commit** runs the suites named in its `verify` field plus build and lint for the touched files. The full suite runs at BL-001, BL-009, BL-029 and BL-040.
 
@@ -141,7 +142,7 @@ Sprint-level criteria:
 
 - `admin-ui` is added to `architecture.yaml` (`category: platform`, `profile: gateway`, `mcp.exposure: platform-only`) and builds through the standard `Dockerfile.service` on `Dockerfile.base`, which gains the web build step. No topic is added.
 - tool-orchestrator and oauth-flow ship as changed images of existing services. New oauth-flow and admin-ui settings are optional except the keys in TA §6.1.
-- Local: `npm run brat -- bit deploy <service> --context local`.
+- Staging only (REQ-007). Single-service deploys after the first (BL-042) follow the approval recorded there. Local images are built only to check `Dockerfile.base` (BL-020).
 - Staging order (TA §10.3): migration 036 dry-run and apply, tool-orchestrator, oauth-flow, admin-ui, token grant. BL-034 establishes whether a deploy applies migrations by itself before this order is used.
 - Rollback: redeploy the previous images. Migration 036 changes two rows' namespace text; the previous value is recorded in BL-036's evidence.
 
@@ -155,7 +156,6 @@ Sprint-level criteria:
 
 - Approval of this plan and the decisions in §4.
 - From the human: redirect URIs registered with Twitch and Discord (BL-033); staging secrets and overlay keys (BL-035); confirmation of each staging deploy (BL-037); opening a share link and signing in on staging (BL-038, BL-039).
-- A local stack that runs tool-orchestrator, llm-bot, oauth-flow and PostgreSQL (BL-001 records whether it does).
 - A reachable staging host, a valid gcloud token for the deploy hook, and `.secure.staging` copied into the worktree (BL-034).
 - The existing agent token on staging, to receive `tool:inspect` (BL-038).
 
@@ -171,8 +171,8 @@ The TA's risks R1 to R7 apply. Plan-level risks:
 |---|---|
 | The sprint is large (41 items, about 120 estimated hours). | The order makes the workbench usable after M5. No P0 or P1 item depends on a P2 item, so the human can defer P2 items (§3 lists the three dependencies among them). |
 | The refactor of both serving paths changes a name llm-bot uses (TA R2). | BL-007 before BL-009; expected differences are listed and limited to two; staging chat check in BL-037. |
-| The local stack does not run on this machine, so local walks cannot be done. | BL-001 finds out first; P-5 stops for a decision. |
-| Twitch refuses the plain-HTTP staging redirect URI (TA R1). | BL-033 reports it; BL-039 then shows the real sign-in on local with the localhost URI; staging keeps token sign-in. |
+| Staging is shared and every walk needs a deploy of the current head. | Staging preparation and the first deploy come early (BL-034, BL-035, BL-042); admin-ui-only redeploys are small and run under the approval asked for in BL-042; no step stops or restarts another Bit; every write beyond that is confirmed. |
+| Twitch refuses the plain-HTTP staging redirect URI (TA R1). | BL-033 reports it; staging keeps token sign-in; the OAuth flow is then proven by tests only and listed as partial in the verification report. |
 | Own-tool rows interact with lifecycle handling in a way not seen in reading (TA R4). | BL-029 is one isolated item late in the order, with its own tests and a full tool-orchestrator suite run. |
 | A VERIFY marker turns out false after items were planned on it. | BL-002 checks them before any design-dependent item; a false one goes to the human. |
 | `web/` does not reach the staging build context (TA R5). | Checked in BL-002 and again in BL-034 before the first staging deploy. |
