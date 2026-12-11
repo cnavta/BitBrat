@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-11T23:43:07Z
+  updated_at: 2026-12-11T23:45:19Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -295,7 +295,7 @@ items:
   - id: BL-007
     title: "Characterisation tests that pin today's advertised names on both serving paths"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: WP-O1
@@ -310,8 +310,9 @@ items:
     verify:
       - "npx jest src/apps/tool-orchestrator-service/__tests__ -t characterisation"
       - "git show --stat HEAD shows no non-test source file"
-    evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    evidence:
+      - "src/apps/tool-orchestrator-service/__tests__/advertised-names-characterisation.test.ts (15 tests pass on unchanged production code)"
+    updated_at: 2026-12-11T23:45:19Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -323,6 +324,16 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:43:12Z
+        from: todo
+        to: in-progress
+        reason: "Started: characterisation tests for both serving paths."
+        turn_id: REQ-007
+      - at: 2026-12-11T23:45:19Z
+        from: in-progress
+        to: done
+        reason: "15 characterisation tests pin today's names on root and namespace endpoints with a real SDK client; they pass on unchanged production code; five expectations are marked CHANGES-IN-BL-009 / BL-027."
+        turn_id: REQ-007
 
   - id: BL-008
     title: "Advertisement builder module (pure name, selection and plan functions)"
