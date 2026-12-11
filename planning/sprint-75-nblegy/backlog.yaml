@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-11T23:36:54Z
+  updated_at: 2026-12-11T23:38:38Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -120,7 +120,7 @@ items:
   - id: BL-003
     title: "Create the sprint's validate_deliverable.sh"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: gate
@@ -135,8 +135,9 @@ items:
       - "Later items extend it (web scripts in BL-020); BL-040 is the final full run."
     verify:
       - "planning/sprint-75-nblegy/validate_deliverable.sh; echo $?"
-    evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-003-validation-script.md"
+    updated_at: 2026-12-11T23:38:38Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -148,6 +149,16 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:37:16Z
+        from: todo
+        to: in-progress
+        reason: "Started: writing validate_deliverable.sh."
+        turn_id: REQ-007
+      - at: 2026-12-11T23:38:38Z
+        from: in-progress
+        to: done
+        reason: "validate_deliverable.sh written; baseline run passes (exit 0); failure path shown with a temporary lint error (exit 1)."
+        turn_id: REQ-007
 
   - id: BL-004
     title: "Contract schemas, reference codecs and the registry-meta parser"
