@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-11T23:38:38Z
+  updated_at: 2026-12-11T23:40:58Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -163,7 +163,7 @@ items:
   - id: BL-004
     title: "Contract schemas, reference codecs and the registry-meta parser"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: WP-C1
@@ -179,8 +179,10 @@ items:
     verify:
       - "npx jest src/common/tool-discovery src/common/mcp/__tests__/registry-meta.test.ts src/types"
       - "npm run build"
-    evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    evidence:
+      - "src/types/tool-workbench.ts; src/common/tool-discovery/references.ts; src/common/mcp/registry-meta.ts"
+      - "81 tests: src/types/__tests__/tool-workbench.test.ts, src/common/tool-discovery/__tests__/references.test.ts, src/common/mcp/__tests__/registry-meta.test.ts (npx jest ... passes)"
+    updated_at: 2026-12-11T23:40:58Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -192,6 +194,16 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:38:42Z
+        from: todo
+        to: in-progress
+        reason: "Started: contract schemas, reference codecs, registry-meta parser."
+        turn_id: REQ-007
+      - at: 2026-12-11T23:40:58Z
+        from: in-progress
+        to: done
+        reason: "Contracts, reference codecs and registry-meta parser written; 81 new tests pass; build and ESLint on the new files pass."
+        turn_id: REQ-007
 
   - id: BL-005
     title: "Pure comparison function compareObservations()"
