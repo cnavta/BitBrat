@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-11T23:40:58Z
+  updated_at: 2026-12-11T23:42:12Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -208,7 +208,7 @@ items:
   - id: BL-005
     title: "Pure comparison function compareObservations()"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: WP-C1
@@ -223,8 +223,10 @@ items:
       - "Row keys and row order are identical for the same input given in a different order."
     verify:
       - "npx jest src/common/tool-discovery/__tests__/compare.test.ts"
-    evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    evidence:
+      - "src/common/tool-discovery/compare.ts"
+      - "18 tests: src/common/tool-discovery/__tests__/compare.test.ts (npx jest passes)"
+    updated_at: 2026-12-11T23:42:12Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -236,6 +238,16 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:41:54Z
+        from: todo
+        to: in-progress
+        reason: "Started: pure comparison function."
+        turn_id: REQ-007
+      - at: 2026-12-11T23:42:12Z
+        from: in-progress
+        to: done
+        reason: "compareObservations written; 18 tests (one or more per rule 1-7); build and ESLint pass."
+        turn_id: REQ-007
 
   - id: BL-006
     title: "Signed-token helper (HMAC) for sessions and login hand-off"
