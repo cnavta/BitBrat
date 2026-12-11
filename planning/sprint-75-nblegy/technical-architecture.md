@@ -134,7 +134,7 @@ Read in code at base commit `42646efd` unless marked otherwise.
 | `tool.get({ toolId })` returns one row. `composition.get({ name, version? })` returns a compiled definition (`metadata`, `spec.steps`, `dependencies`). | `:843-866`, `:2351`, `src/common/composition/types.ts:417-438` |
 | A composition step's `call` holds a registry ID (`mcp:get_state` in `examples/compositions/grockle.yaml`). | `examples/compositions/grockle.yaml` |
 | `ToolRegistry.registerTool` throws when another row has the same `canonicalName` (`findDuplicates`). | `modules/registry/tool-registry.ts:52-66`, `:338-343` |
-| `ToolRegistry.importFromBit` writes `namespaces: [originServer]` without validation. No production code calls it (**VERIFY** with a repo-wide search). | `modules/registry/tool-registry.ts:516-690` |
+| `ToolRegistry.importFromBit` writes `namespaces: [originServer]` without validation. No production code calls it (**VERIFY** with a repo-wide search). Confirmed in BL-002: only the definitions in `tool-registry.ts`, `in-memory-tool-registry.ts` and `interfaces.ts`. | `modules/registry/tool-registry.ts:516-690` |
 | `ToolGateway` executes `internal` tools from a private `internalTools` map that holds one handler. | `modules/gateway/tool-gateway.ts:150`, `:186-200`, `:751-790` |
 
 ### 2.3 Staging data (one read of `platform_tool_registry`, 2026-12-11, 259 rows)
@@ -518,7 +518,7 @@ Intended behaviour changes, and no others:
 
 Before refactoring, add characterisation tests that pin current names for a fixture set (tools with zero, one and five namespaces; a name over 128 characters; two tools with one name; a tool without `canonicalName`). They must pass before and after, apart from the rows in the table above.
 
-Remove the unreachable `POST /mcp` handler in `setupNamespaceMcpRoutes()` and the `namespaces.length === 0` branch of `getMcpServerForNamespaces()` once a test shows root is served by `getMcpServer()` (**VERIFY** with the existing real-client test pattern before deleting).
+Remove the unreachable `POST /mcp` handler in `setupNamespaceMcpRoutes()` and the `namespaces.length === 0` branch of `getMcpServerForNamespaces()` once a test shows root is served by `getMcpServer()` (**VERIFY** with the existing real-client test pattern before deleting). BL-002 read result: the base constructor calls `initializeMcp` (`base-server.ts:227`) before the service's `setup()` registers its routes, so the base `/mcp` route answers first; BL-007 proves it with a test before anything is deleted.
 
 ### 5.2 Registry identity on advertised tools (WP-O2)
 
@@ -532,7 +532,7 @@ _meta: { 'bitbrat.ai/registry': { toolId: '<registry id>', derivation: '<Derivat
 - Own tools: `toolId` is the own-tool row's ID (§5.4). An own tool without a row gets no `_meta` key.
 - Export the key as `REGISTRY_META_KEY` from `src/common/mcp/registry-meta.ts`, together with a parser `readRegistryMeta(meta: unknown)` that returns `{ toolId, derivation } | 'absent' | 'malformed'`. admin-ui uses the same parser.
 - Add a real-client test: `listTools()` on root and on a namespace endpoint returns the key for registry tools.
-- **VERIFY** that llm-bot ignores unknown `_meta` on tools (`src/common/mcp/bridge.ts:41-70` reads only `name`, `description`, `inputSchema`, `scopes`) with the existing llm-bot client tests.
+- **VERIFY** that llm-bot ignores unknown `_meta` on tools (`src/common/mcp/bridge.ts:41-70` reads only `name`, `description`, `inputSchema`, `scopes`) with the existing llm-bot client tests. BL-002 read result: `translateTool` copies only `name`, `description`, `inputSchema` and `scopes`; BL-010 adds the test.
 
 ### 5.3 Root selection order and cap (WP-O3, anomaly 1)
 
@@ -566,7 +566,7 @@ Row shape:
 | `namespaces` | `['tool-orchestrator']` |
 | `status` | `active` |
 | `rbac`, `config`, `health` | same defaults the registry adapter writes for discovered tools |
-| `inputSchema` | JSON Schema of the tool's Zod schema (**VERIFY** which helper the base class uses when it publishes tool schemas, and reuse it) |
+| `inputSchema` | JSON Schema of the tool's Zod schema (BL-002: the base class does not convert schemas itself; `zodToJsonSchema` is imported in `base-server.ts:69` and unused. The MCP SDK converts with an internal `standardSchemaToJsonSchema` that it does not export. Use zod 4 `z.toJSONSchema(schema, { io: 'input' })` and prove with a test that the result equals what a real client receives from `tools/list` for the same tool) |
 
 Steps:
 
@@ -667,7 +667,7 @@ Then edit the generated entry in `architecture.yaml` to:
 
 - Keys listed under `env` and `secrets` are required at startup. Optional settings (§10.1) are delivered through env overlays and are not listed.
 - The Bit subscribes to no topic and publishes none.
-- **VERIFY** what `paths` drives in current tooling (documentation only, or routing) and keep the entry consistent with `oauth-flow`'s.
+- **VERIFY** what `paths` drives in current tooling (documentation only, or routing) and keep the entry consistent with `oauth-flow`'s. BL-002 result: `paths` drives nothing at deploy time. Only `brat bit create` reads it (to stub `GET` handlers); the cloud load balancer map is a separate file (`infrastructure/cdktf/lb/url-maps/`). Keep it as documentation.
 
 ### 6.2 File layout
 
@@ -771,7 +771,7 @@ A comparison never fails because one endpoint failed: that endpoint's observatio
 - SPA fallback: a `GET` that is not under `/api`, `/auth`, `/mcp`, `/healthz`, `/readyz`, `/livez` or `/_debug`, and accepts HTML, returns `index.html`.
 - When the directory is missing, the fallback returns a plain page saying the web application was not built; the API still works. The Bit must start either way.
 - Response headers for HTML: `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`.
-- The base class registers `GET /` (`base-server.ts:1111-1160`). **VERIFY** route order and make the static handler win for `/`, for example by mounting it in the constructor `setup(app)` hook or by replacing the base route for this Bit.
+- The base class registers `GET /` (`base-server.ts:1111-1160`). BL-002 result (D-20): the base constructor registers `GET /` in `registerHealth` (`base-server.ts:218`, route at `:1142`) before it runs `opts.setup` (`:220`), so a static handler mounted in `setup` cannot win for `/`. Add a small base-class option `registerRootRoute?: boolean` (default `true`), pass `false` from admin-ui, and mount the static handler in `setup`. Every other path (`/tools/compare`, assets) has no earlier route and works through `setup`.
 
 ### 6.7 Logging
 
@@ -1047,7 +1047,7 @@ Rules:
 ### 10.2 Build
 
 - `Dockerfile.base`, builder stage, after `npm run build`: `COPY web ./web`, then `npm --prefix web/admin-ui ci && npm --prefix web/admin-ui run build`. Runner stage: `COPY --from=builder /workspace/web/admin-ui/dist ./web/admin-ui/dist`.
-- **VERIFY** that `.dockerignore` does not exclude `web/`, and that the remote build context for staging (`/opt/bitbrat-staging`, a synced copy) receives `web/`.
+- BL-002 result (D-21): `.dockerignore` does not exclude `web/`, but its entries `node_modules` and `dist` match only the context root, so a local `web/admin-ui/node_modules` would be copied into a build context. Add `**/node_modules` and `web/**/dist`. The staging build context is a synced copy made from a fixed list in `tools/brat/src/orchestration/docker/orchestrator.ts` (`filesToSync`, near line 640); `web` is not in it, so the web package would not reach staging. Add `web` to that list with `node_modules` and `dist` excluded from the transfer, covered by a test in the style of `orchestrator.dry-run-remote.spec.ts`.
 - Root scripts: `build:web` (`npm --prefix web/admin-ui run build`), `test:web`, `lint:web`. `npm run build` stays TypeScript-only so service-only work is not slowed.
 - `validate_deliverable.sh` for the sprint runs root build, lint, Jest, and the three web scripts.
 
@@ -1056,7 +1056,7 @@ Rules:
 - Compose service: generated by `brat bit create`; host port variable `ADMIN_UI_HOST_PORT`, auto-assigned by PortManager otherwise. Add `MCP_AUTH_TOKEN` to its `environment` as other Bits do.
 - `ADMIN_UI_PUBLIC_URL` must match how operators reach the Bit (`http://localhost:<port>` locally; `http://staging.bitbrat.lan:<port>` on staging). The published port can change between `--all` deploys; pin `ADMIN_UI_HOST_PORT` in the staging overlay.
 - Order on staging: migration 036 dry-run and apply; deploy tool-orchestrator; deploy oauth-flow; deploy admin-ui; grant `tool:inspect`. The migration and the grant are approved (H14, conditions in §11.3). Each deploy still needs the human's confirmation at the time.
-- Staging values (H10, H12). Observed on 2026-12-11: oauth-flow is published on host port 3001 (`OAUTH_FLOW_HOST_PORT` is set), and no container publishes port 80 or 443, so the scheme is `http`. **VERIFY** the port again before writing the overlay.
+- Staging values (H10, H12). Observed on 2026-12-11: oauth-flow is published on host port 3001 (`OAUTH_FLOW_HOST_PORT` is set), and no container publishes port 80 or 443, so the scheme is `http`. **VERIFY** the port again before writing the overlay. BL-001 and BL-002 saw it again on 2026-12-11 (`0.0.0.0:3001->3000`); BL-034 reads it once more before the overlay is written.
 
   | Key | Bit | Staging value |
   |---|---|---|
@@ -1204,6 +1204,9 @@ Suggested order: WP-C1 → WP-O1 → WP-O2 → (WP-O3, WP-O5, WP-O6 in any order
 | D-18 | "llm-bot as deployed" is read from llm-bot's `/_debug/mcp` connection list. | H5. It reports actual connections, not intended configuration; no llm-bot change needed. | Reading llm-bot's environment; a new llm-bot tool. |
 | D-19 | Observations and registry snapshots are cached in memory for 15 s; nothing is stored. | Approved assumption; keeps catalog and comparison consistent within one interaction. | No cache (every keystroke re-observes); stored history (out of scope). |
 
+| D-20 | The base class gets an option to skip its own `GET /`; admin-ui uses it so the web application is served at `/`. | BL-002: the base route is registered before any `setup` hook, so nothing mounted there can take `/`. | Serving the web application under a prefix (links would be `/ui/tools/...`, unlike the URLs in §8.2); removing the layer from Express's route stack (relies on internals). |
+| D-21 | `web` is added to the staging sync list (without `node_modules` and `dist`) and `.dockerignore` excludes those directories anywhere. | BL-002: the sync list is fixed and omits `web`; a local `node_modules` would otherwise be copied into build contexts. | Listing web files in `additionalSyncPaths` (brittle); building the web application on the developer machine and syncing `dist` (the image build would depend on an uncommitted artifact). |
+
 Record any deviation made during implementation as a new row here, with the request-log turn that approved it.
 
 ---
@@ -1229,7 +1232,7 @@ Record any deviation made during implementation as a new row here, with the requ
 | R2 | Refactoring both serving paths can change names llm-bot relies on. | Characterisation tests first (WP-O1); staging chat check (§11.3). |
 | R3 | The root order change alters what a root-mode consumer sees. | Deterministic rule, log event, documentation. Confirmed by the human (H11). |
 | R4 | Own-tool rows interact with lifecycle handling or duplicate checks in ways not seen in reading. | WP-O4 is isolated and last; dedicated tests; rows written outside `registerTool`. |
-| R5 | `web/` not reaching the remote build context. | VERIFY in §10.2 before the first staging deploy. |
+| R5 | `web/` not reaching the remote build context. | Confirmed by BL-002: it does not today. Fixed by D-21 in BL-020; the first deploy that includes the web build (BL-022) shows `index.html` inside the staging container. |
 | R6 | Tokens and session cookies travel over plain HTTP on the staging LAN. | Accepted for phase 1 by H2/H3 context; `Secure` is set whenever HTTPS is used; note in the service doc. |
 | R7 | A new Bit's `bit.*` tools may fail to register because `registerTool` rejects duplicate canonical names (read in code, not reproduced). admin-ui's own `bit.*` tools would then be missing from the registry. | Does not affect the workbench. Follow-up F1; record what staging shows after the admin-ui deploy. |
 
