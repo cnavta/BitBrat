@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-11T23:51:20Z
+  updated_at: 2026-12-11T23:52:52Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -425,7 +425,7 @@ items:
   - id: BL-010
     title: "Registry identity (_meta) on every advertised registry tool"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: WP-O2
@@ -439,8 +439,9 @@ items:
       - "A test passes a tool with the `_meta` key through llm-bot's `translateTool` and gets the same result as without it; the existing llm-bot client tests pass unchanged."
     verify:
       - "npx jest src/apps/tool-orchestrator-service/__tests__ src/common/mcp"
-    evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-010-registry-identity.md"
+    updated_at: 2026-12-11T23:52:52Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -452,6 +453,16 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:51:22Z
+        from: todo
+        to: in-progress
+        reason: "Started: registry identity in tools/list _meta."
+        turn_id: REQ-007
+      - at: 2026-12-11T23:52:52Z
+        from: in-progress
+        to: done
+        reason: "_meta identity on both paths; 7 new tests; llm-bot/mcp suites pass unchanged (1208)."
+        turn_id: REQ-007
 
   - id: BL-011
     title: "Explanation read tool.advertisement.explain"

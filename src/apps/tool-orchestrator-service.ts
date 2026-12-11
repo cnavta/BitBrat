@@ -7,6 +7,7 @@ import { HealthUpdater } from './tool-orchestrator-service/modules/observer/heal
 import { ToolGateway } from './tool-orchestrator-service/modules/gateway/tool-gateway';
 import { createDocumentStore } from '../common/persistence/factory';
 import { ToolRegistryDocument } from './tool-orchestrator-service/modules/types';
+import { buildRegistryMeta } from '../common/mcp/registry-meta';
 import { planAdvertisements, sanitizeOwnToolName, type AdvertisementPlan, type EndpointScope } from './tool-orchestrator-service/modules/advertisement/advertisement-builder';
 import { McpServer, ServerContext, createMcpHandler } from '@modelcontextprotocol/server';
 import { toNodeHandler } from '@modelcontextprotocol/node';
@@ -1572,6 +1573,8 @@ Returns composition metadata (id, name, version, contentHash).`,
             // Sprint 71 (BL-020/BL-021): advertises the stored schema so the LLM sees the parameters, and
             // gives the SDK a schema so it hands over the arguments. Validation stays with the source Bit.
             inputSchema: registryToolInputSchema(tool.inputSchema) as any,
+            // Sprint 75 (BL-010, TA 5.2): which registry row this name belongs to; admin-ui reads it, never the name.
+            _meta: buildRegistryMeta(tool.id, entry.derivation),
           }, async (args: any, ctx: any) => {
             // With an inputSchema the SDK calls (args, ctx). (HOTFIX 7's (ctx)-only shape is the schema-less
             // case, in which @modelcontextprotocol/server 2.0.0 passes no arguments at all.)
@@ -1835,6 +1838,7 @@ Returns composition metadata (id, name, version, contentHash).`,
         server.registerTool(toolName, {
           description: tool.description || `Tool: ${tool.id}`,
           inputSchema: registryToolInputSchema(tool.inputSchema) as any, // Sprint 71 (BL-020/BL-021)
+          _meta: buildRegistryMeta(tool.id, entry.derivation), // Sprint 75 (BL-010, TA 5.2)
         }, async (args: any, ctx: any) => {
           // Execute tool via tool gateway
           return await this.executeToolById(tool.id, args, ctx);
