@@ -860,7 +860,7 @@ export function verifyToken<T>(token: string, secret: string, now?: number): T |
 ```
 
 - `verifyToken` returns `null` for a malformed token, a signature of the wrong length or value (compare with `crypto.timingSafeEqual` after a length check), a missing `exp`, or an `exp` in the past.
-- No secret fallback. An empty secret throws at startup.
+- No secret fallback. An empty secret throws at startup. Times (`iat`, `exp`, and the optional `now` argument) are epoch seconds. `issueToken(payload, secret, ttlSeconds)` adds `iat` and `exp`.
 
 Session:
 
