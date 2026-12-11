@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-11T23:45:19Z
+  updated_at: 2026-12-11T23:47:56Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -338,7 +338,7 @@ items:
   - id: BL-008
     title: "Advertisement builder module (pure name, selection and plan functions)"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: WP-O1
@@ -353,8 +353,9 @@ items:
       - "The serving paths are not changed in this item."
     verify:
       - "npx jest src/apps/tool-orchestrator-service/modules/advertisement"
-    evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-008-advertisement-builder.md"
+    updated_at: 2026-12-11T23:47:56Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -366,6 +367,16 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-11T23:46:16Z
+        from: todo
+        to: in-progress
+        reason: "Started: advertisement builder module."
+        turn_id: REQ-007
+      - at: 2026-12-11T23:47:56Z
+        from: in-progress
+        to: done
+        reason: "Builder module and 38 unit tests pass; lint and tsc clean; serving paths untouched."
+        turn_id: REQ-007
 
   - id: BL-009
     title: "Both serving paths register exactly the builder's plan"
