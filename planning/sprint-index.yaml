@@ -7,14 +7,14 @@
 #
 # To regenerate from scratch: Use the regenerate-sprint-index tool
 #
-# Generated: 2026-12-11T13:53:46.894Z
+# Generated: 2026-12-11T13:49:57.397Z
 #
 
 version: "1.0"
-generatedAt: 2026-12-11T13:53:46.915Z
+generatedAt: 2026-12-11T13:57:58.651Z
 totalSprints: 70
-activeSprints: 3
-completedSprints: 67
+activeSprints: 0
+completedSprints: 70
 sprints:
   - id: sprint-1-9ih2e3
     title: Fix Debug Trace Message Re-delivery Issue
@@ -499,11 +499,13 @@ sprints:
     completionMode: normal
   - id: sprint-58-6c8qqr
     title: Model-Based RBAC - Dual-Layer Validation & Context Propagation
-    status: planning
+    status: complete
     owner: christophernavta
     createdAt: 2026-11-10T02:53:26.729Z
     manifestPath: planning/sprint-58-6c8qqr/sprint-manifest.yaml
     branch: feature/sprint-58-6c8qqr-model-based-rbac-dual-layer-va
+    completedAt: 2026-12-11T14:00:00.000Z
+    completionMode: forced
   - id: sprint-59-ig0sr1
     title: Observability - ToolObserver + Loki Integration
     status: complete
@@ -542,11 +544,13 @@ sprints:
     completionMode: normal
   - id: sprint-63-d78dvc
     title: "Foundation: ToolRegistry + ModelRegistry Completion"
-    status: planning
+    status: complete
     owner: christophernavta
     createdAt: 2026-11-15T06:51:55.205Z
     manifestPath: planning/sprint-63-d78dvc/sprint-manifest.yaml
     branch: feature/sprint-63-d78dvc-foundation-toolregistry-modelr
+    completedAt: 2026-12-11T14:00:00.000Z
+    completionMode: forced
   - id: sprint-64-743ijk
     title: "Model-Based RBAC: Dual-Layer Validation"
     status: complete
@@ -566,12 +570,14 @@ sprints:
     completionMode: normal
   - id: sprint-66-pshifz
     title: Schema Injection via LlmProfile Integration
-    status: planning
+    status: complete
     owner: christophernavta
     createdAt: 2026-11-21T00:01:01.392Z
     manifestPath: planning/sprint-66-pshifz/sprint-manifest.yaml
     branch: feature/sprint-66-pshifz-schema-injection-via-llmprofil
     worktreePath: .worktrees/sprint-66-pshifz
+    completedAt: 2026-11-28T17:44:00.137Z
+    completionMode: forced
   - id: sprint-67-af44x5
     title: "Tool Namespacing Sprint 1: DocumentStore Foundation & Auto-Categorization"
     status: complete
@@ -654,13 +660,13 @@ sprints:
     worktreePath: .worktrees/sprint-74-825vr9
 statistics:
   byStatus:
-    planning: 3
+    planning: 0
     in-progress: 0
     validating: 0
     verifying: 0
     published: 0
-    complete: 67
+    complete: 70
   byCompletionMode:
     normal: 48
-    forced: 11
-  averageSprintDuration: PT155H
+    forced: 14
+  averageSprintDuration: PT173H

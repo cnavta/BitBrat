@@ -11,10 +11,10 @@
 #
 
 version: "1.0"
-generatedAt: 2026-12-11T13:53:38.062Z
-totalSprints: 79
-activeSprints: 3
-completedSprints: 76
+generatedAt: 2026-12-11T13:57:57.868Z
+totalSprints: 70
+activeSprints: 1
+completedSprints: 69
 sprints:
   - id: sprint-1-9ih2e3
     title: Fix Debug Trace Message Re-delivery Issue
@@ -499,11 +499,13 @@ sprints:
     completionMode: normal
   - id: sprint-58-6c8qqr
     title: Model-Based RBAC - Dual-Layer Validation & Context Propagation
-    status: planning
+    status: complete
     owner: christophernavta
     createdAt: 2026-11-10T02:53:26.729Z
     manifestPath: planning/sprint-58-6c8qqr/sprint-manifest.yaml
     branch: feature/sprint-58-6c8qqr-model-based-rbac-dual-layer-va
+    completedAt: 2026-12-11T14:00:00.000Z
+    completionMode: forced
   - id: sprint-59-ig0sr1
     title: Observability - ToolObserver + Loki Integration
     status: complete
@@ -542,11 +544,13 @@ sprints:
     completionMode: normal
   - id: sprint-63-d78dvc
     title: "Foundation: ToolRegistry + ModelRegistry Completion"
-    status: planning
+    status: complete
     owner: christophernavta
     createdAt: 2026-11-15T06:51:55.205Z
     manifestPath: planning/sprint-63-d78dvc/sprint-manifest.yaml
     branch: feature/sprint-63-d78dvc-foundation-toolregistry-modelr
+    completedAt: 2026-12-11T14:00:00.000Z
+    completionMode: forced
   - id: sprint-64-743ijk
     title: "Model-Based RBAC: Dual-Layer Validation"
     status: complete
@@ -566,32 +570,12 @@ sprints:
     completionMode: normal
   - id: sprint-66-pshifz
     title: Schema Injection via LlmProfile Integration
-    status: complete
-    owner: christophernavta
-    createdAt: 2026-11-21T00:01:01.392Z
-    manifestPath: .worktrees/sprint-66-pshifz/planning/sprint-66-pshifz/sprint-manifest.yaml
-    branch: feature/sprint-66-pshifz-schema-injection-via-llmprofil
-    completedAt: 2026-11-28T17:44:00.137Z
-    completionMode: forced
-    worktreePath: .worktrees/sprint-66-pshifz
-  - id: sprint-66-pshifz
-    title: Schema Injection via LlmProfile Integration
     status: planning
     owner: christophernavta
     createdAt: 2026-11-21T00:01:01.392Z
     manifestPath: planning/sprint-66-pshifz/sprint-manifest.yaml
     branch: feature/sprint-66-pshifz-schema-injection-via-llmprofil
     worktreePath: .worktrees/sprint-66-pshifz
-  - id: sprint-67-af44x5
-    title: "Tool Namespacing Sprint 1: DocumentStore Foundation & Auto-Categorization"
-    status: complete
-    owner: christophernavta
-    createdAt: 2026-11-28T17:44:32.000Z
-    manifestPath: .worktrees/sprint-67-af44x5/planning/sprint-67-af44x5/sprint-manifest.yaml
-    branch: feature/sprint-67-af44x5-tool-namespacing-sprint-1-docu
-    completedAt: 2026-11-28T21:42:00.000Z
-    completionMode: normal
-    worktreePath: .worktrees/sprint-67-af44x5
   - id: sprint-67-af44x5
     title: "Tool Namespacing Sprint 1: DocumentStore Foundation & Auto-Categorization"
     status: complete
@@ -607,31 +591,11 @@ sprints:
     status: complete
     owner: christophernavta
     createdAt: 2026-11-28T23:32:26.028Z
-    manifestPath: .worktrees/sprint-68-e9oklk/planning/sprint-68-e9oklk/sprint-manifest.yaml
-    branch: feature/sprint-68-e9oklk-tool-namespacing-sprint-2-dyna
-    completedAt: 2026-11-30T05:13:16.036Z
-    completionMode: normal
-    worktreePath: .worktrees/sprint-68-e9oklk
-  - id: sprint-68-e9oklk
-    title: "Tool Namespacing Sprint 2: Dynamic MCP Endpoint Routing"
-    status: complete
-    owner: christophernavta
-    createdAt: 2026-11-28T23:32:26.028Z
     manifestPath: planning/sprint-68-e9oklk/sprint-manifest.yaml
     branch: feature/sprint-68-e9oklk-tool-namespacing-sprint-2-dyna
     completedAt: 2026-11-30T05:13:16.036Z
     completionMode: normal
     worktreePath: .worktrees/sprint-68-e9oklk
-  - id: sprint-69-jgzfwu
-    title: Tool Lifecycle Architecture - Event-Driven Synchronization & Ownership Model
-    status: complete
-    owner: christophernavta
-    createdAt: 2026-11-30T13:49:01.832Z
-    manifestPath: .worktrees/sprint-69-jgzfwu/planning/sprint-69-jgzfwu/sprint-manifest.yaml
-    branch: feature/sprint-69-jgzfwu-tool-lifecycle-architecture-ev
-    completedAt: 2026-11-30T18:28:00.274Z
-    completionMode: normal
-    worktreePath: .worktrees/sprint-69-jgzfwu
   - id: sprint-69-jgzfwu
     title: Tool Lifecycle Architecture - Event-Driven Synchronization & Ownership Model
     status: complete
@@ -647,31 +611,11 @@ sprints:
     status: complete
     owner: christophernavta
     createdAt: 2026-11-30T18:28:25.584Z
-    manifestPath: .worktrees/sprint-70-5nkkqh/planning/sprint-70-5nkkqh/sprint-manifest.yaml
-    branch: feature/sprint-70-5nkkqh-sprint-70-event-driven-tool-di
-    completedAt: 2026-12-02T05:25:36.696Z
-    completionMode: normal
-    worktreePath: .worktrees/sprint-70-5nkkqh
-  - id: sprint-70-5nkkqh
-    title: "Sprint 70: Event-Driven Tool Discovery Foundation"
-    status: complete
-    owner: christophernavta
-    createdAt: 2026-11-30T18:28:25.584Z
     manifestPath: planning/sprint-70-5nkkqh/sprint-manifest.yaml
     branch: feature/sprint-70-5nkkqh-sprint-70-event-driven-tool-di
     completedAt: 2026-12-02T05:25:36.696Z
     completionMode: normal
     worktreePath: .worktrees/sprint-70-5nkkqh
-  - id: sprint-71-ygjyxw
-    title: "Sprint 71: Tool Lifecycle Reliability - Heartbeat & Graceful Degradation"
-    status: complete
-    owner: christophernavta
-    createdAt: 2026-12-02T16:29:26.433Z
-    manifestPath: .worktrees/sprint-71-ygjyxw/planning/sprint-71-ygjyxw/sprint-manifest.yaml
-    branch: feature/sprint-71-ygjyxw-sprint-71-tool-lifecycle-relia
-    completedAt: 2026-12-03T17:34:28.291Z
-    completionMode: normal
-    worktreePath: .worktrees/sprint-71-ygjyxw
   - id: sprint-71-ygjyxw
     title: "Sprint 71: Tool Lifecycle Reliability - Heartbeat & Graceful Degradation"
     status: complete
@@ -687,31 +631,11 @@ sprints:
     status: complete
     owner: christophernavta
     createdAt: 2026-12-03T18:24:52.503Z
-    manifestPath: .worktrees/sprint-72-5vrcoa/planning/sprint-72-5vrcoa/sprint-manifest.yaml
-    branch: feature/sprint-72-5vrcoa-sprint-72-extensibility-extern
-    completedAt: 2026-12-05T17:33:26.425Z
-    completionMode: normal
-    worktreePath: .worktrees/sprint-72-5vrcoa
-  - id: sprint-72-5vrcoa
-    title: "Sprint 72: Extensibility - External MCP Server Import"
-    status: complete
-    owner: christophernavta
-    createdAt: 2026-12-03T18:24:52.503Z
     manifestPath: planning/sprint-72-5vrcoa/sprint-manifest.yaml
     branch: feature/sprint-72-5vrcoa-sprint-72-extensibility-extern
     completedAt: 2026-12-05T17:33:26.425Z
     completionMode: normal
     worktreePath: .worktrees/sprint-72-5vrcoa
-  - id: sprint-73-e6sq95
-    title: "Sprint 73: llm-bot Multi-Namespace MCP Connections"
-    status: complete
-    owner: christophernavta
-    createdAt: 2026-12-07T19:48:45.477Z
-    manifestPath: .worktrees/sprint-73-e6sq95/planning/sprint-73-e6sq95/sprint-manifest.yaml
-    branch: feature/sprint-73-e6sq95-sprint-73-llm-bot-multi-namesp
-    completedAt: 2026-12-08T22:36:14.810Z
-    completionMode: normal
-    worktreePath: .worktrees/sprint-73-e6sq95
   - id: sprint-73-e6sq95
     title: "Sprint 73: llm-bot Multi-Namespace MCP Connections"
     status: complete
@@ -727,16 +651,6 @@ sprints:
     status: complete
     owner: castiron-cnavta
     createdAt: 2026-12-08T21:37:08.423Z
-    manifestPath: .worktrees/sprint-74-825vr9/planning/sprint-74-825vr9/sprint-manifest.yaml
-    branch: feature/sprint-74-825vr9-sprint-74-follow-up-items-from
-    completedAt: 2026-12-09T21:22:28.084Z
-    completionMode: normal
-    worktreePath: .worktrees/sprint-74-825vr9
-  - id: sprint-74-825vr9
-    title: "Sprint 74: Follow-up Items from Sprints 71-73"
-    status: complete
-    owner: castiron-cnavta
-    createdAt: 2026-12-08T21:37:08.423Z
     manifestPath: planning/sprint-74-825vr9/sprint-manifest.yaml
     branch: feature/sprint-74-825vr9-sprint-74-follow-up-items-from
     completedAt: 2026-12-09T21:22:28.084Z
@@ -744,13 +658,13 @@ sprints:
     worktreePath: .worktrees/sprint-74-825vr9
 statistics:
   byStatus:
-    planning: 3
+    planning: 1
     in-progress: 0
     validating: 0
     verifying: 0
     published: 0
-    complete: 76
+    complete: 69
   byCompletionMode:
-    normal: 56
-    forced: 12
-  averageSprintDuration: PT140H
+    normal: 48
+    forced: 13
+  averageSprintDuration: PT172H

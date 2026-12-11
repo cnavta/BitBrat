@@ -6,7 +6,9 @@ goal: "Implement Option 0 from schema-injection-architecture.md: Extend
   agent-dev, and document pattern for future services"
 owner: christophernavta
 createdAt: 2026-11-21T00:01:01.392Z
-status: planning
+status: complete
 links:
   branch: feature/sprint-66-pshifz-schema-injection-via-llmprofil
 notes: Sprint initialized via MCP start-sprint tool
+completedAt: 2026-11-28T17:44:00.137Z
+completionMode: forced
