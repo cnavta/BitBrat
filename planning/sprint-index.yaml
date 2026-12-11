@@ -7,15 +7,14 @@
 #
 # To regenerate from scratch: Use the regenerate-sprint-index tool
 #
-# Generated: 2026-11-09T19:11:26.018Z
-# Updated: 2026-11-30T14:55:00.000Z (manual update - MCP tool unavailable)
+# Generated: 2026-12-11T13:53:46.894Z
 #
 
 version: "1.0"
-generatedAt: 2026-11-30T14:55:00.000Z
-totalSprints: 57
-activeSprints: 1
-completedSprints: 56
+generatedAt: 2026-12-11T13:53:46.915Z
+totalSprints: 70
+activeSprints: 3
+completedSprints: 67
 sprints:
   - id: sprint-1-9ih2e3
     title: Fix Debug Trace Message Re-delivery Issue
@@ -450,36 +449,15 @@ sprints:
     branch: feature/sprint-50-mczu42-simplify-mcp-tool-response-acc
     completedAt: 2026-09-10T21:31:33.783Z
     completionMode: normal
-  - id: sprint-52-hwhlkn
-    title: Tool Gateway & Platform Evolution Ideation
+  - id: sprint-51-nha6rd
+    title: "Sprint 51: Tool Gateway Architecture Analysis (Auto-generated placeholder)"
     status: complete
-    owner: christophernavta
-    createdAt: 2026-10-22T00:01:23.706Z
-    manifestPath: .worktrees/sprint-52-hwhlkn/planning/sprint-52-hwhlkn/sprint-manifest.yaml
-    branch: feature/sprint-52-hwhlkn-tool-gateway-platform-evolutio
-    completedAt: 2026-11-03T14:00:24.447Z
+    owner: Unknown
+    createdAt: 2026-09-10T23:42:20.000Z
+    manifestPath: planning/sprint-51-nha6rd/sprint-manifest.yaml
+    branch: feature/sprint-51-nha6rd-tool-gateway-architecture-anal
     completionMode: forced
-    worktreePath: .worktrees/sprint-52-hwhlkn
-  - id: sprint-53-w506df
-    title: Fix Image Generation Model Error in Staging
-    status: complete
-    owner: christophernavta
-    createdAt: 2026-11-03T14:05:08.874Z
-    manifestPath: .worktrees/sprint-53-w506df/planning/sprint-53-w506df/sprint-manifest.yaml
-    branch: feature/sprint-53-w506df-fix-image-generation-model-err
-    completedAt: 2026-11-03T14:16:46.401Z
-    completionMode: normal
-    worktreePath: .worktrees/sprint-53-w506df
-  - id: sprint-54-ai45ym
-    title: Fix GPT Image API compatibility and update dependencies
-    status: complete
-    owner: christophernavta
-    createdAt: 2026-11-03T15:09:54.057Z
-    manifestPath: .worktrees/sprint-54-ai45ym/planning/sprint-54-ai45ym/sprint-manifest.yaml
-    branch: feature/sprint-54-ai45ym-fix-gpt-image-api-compatibilit
-    completedAt: 2026-11-03T18:01:10.652Z
-    completionMode: normal
-    worktreePath: .worktrees/sprint-54-ai45ym
+    worktreePath: .worktrees/sprint-51-nha6rd
   - id: sprint-54-ai45ym
     title: Fix GPT Image API compatibility and update dependencies
     status: complete
@@ -495,16 +473,6 @@ sprints:
     status: complete
     owner: christophernavta
     createdAt: 2026-11-07T03:13:04.685Z
-    manifestPath: .worktrees/sprint-55-h17jpp/planning/sprint-55-h17jpp/sprint-manifest.yaml
-    branch: feature/sprint-55-h17jpp-tool-centric-platform-architec
-    completedAt: 2026-11-08T00:05:12.590Z
-    completionMode: normal
-    worktreePath: .worktrees/sprint-55-h17jpp
-  - id: sprint-55-h17jpp
-    title: Tool-Centric Platform Architecture
-    status: complete
-    owner: christophernavta
-    createdAt: 2026-11-07T03:13:04.685Z
     manifestPath: planning/sprint-55-h17jpp/sprint-manifest.yaml
     branch: feature/sprint-55-h17jpp-tool-centric-platform-architec
     completedAt: 2026-11-08T00:05:12.590Z
@@ -515,39 +483,184 @@ sprints:
     status: complete
     owner: christophernavta
     createdAt: 2026-11-08T17:01:48.608Z
-    manifestPath: .worktrees/sprint-56-rqadsk/planning/sprint-56-rqadsk/sprint-manifest.yaml
-    branch: feature/sprint-56-rqadsk-tool-centric-platform-implemen
-    completedAt: 2026-11-09T20:15:00.000Z
-    completionMode: normal
-    worktreePath: .worktrees/sprint-56-rqadsk
-  - id: sprint-56-rqadsk
-    title: Tool-Centric Platform Implementation Planning
-    status: complete
-    owner: christophernavta
-    createdAt: 2026-11-08T17:01:48.608Z
     manifestPath: planning/sprint-56-rqadsk/sprint-manifest.yaml
     branch: feature/sprint-56-rqadsk-tool-centric-platform-implemen
     completedAt: 2026-11-09T20:15:00.000Z
     completionMode: normal
     worktreePath: .worktrees/sprint-56-rqadsk
+  - id: sprint-57-54vza9
+    title: Foundation - tool-orchestrator with Persistent Registries
+    status: complete
+    owner: christophernavta
+    createdAt: 2026-11-09T20:34:28.673Z
+    manifestPath: planning/sprint-57-54vza9/sprint-manifest.yaml
+    branch: feature/sprint-57-54vza9-foundation-tool-orchestrator-w
+    completedAt: 2026-11-10T02:30:00.000Z
+    completionMode: normal
+  - id: sprint-58-6c8qqr
+    title: Model-Based RBAC - Dual-Layer Validation & Context Propagation
+    status: planning
+    owner: christophernavta
+    createdAt: 2026-11-10T02:53:26.729Z
+    manifestPath: planning/sprint-58-6c8qqr/sprint-manifest.yaml
+    branch: feature/sprint-58-6c8qqr-model-based-rbac-dual-layer-va
+  - id: sprint-59-ig0sr1
+    title: Observability - ToolObserver + Loki Integration
+    status: complete
+    owner: christophernavta
+    createdAt: 2026-11-11T01:30:14.334Z
+    manifestPath: planning/sprint-59-ig0sr1/sprint-manifest.yaml
+    branch: feature/sprint-59-ig0sr1-observability-toolobserver-lok
+    completedAt: 2026-11-11T02:30:00.000Z
+  - id: sprint-60-j880fj
+    title: Tool Execution Migration
+    status: complete
+    owner: christophernavta
+    createdAt: 2026-11-11T22:59:44.224Z
+    manifestPath: planning/sprint-60-j880fj/sprint-manifest.yaml
+    branch: feature/sprint-60-j880fj-tool-execution-migration
+    completedAt: 2026-11-12T18:43:52.308Z
+    completionMode: normal
+    pr: https://github.com/cnavta/BitBrat/pull/new/feature/sprint-60-j880fj-tool-execution-migration
+  - id: sprint-61-s03uws
+    title: Composition RBAC + Validation
+    status: complete
+    owner: christophernavta
+    createdAt: 2026-11-12T18:56:26.271Z
+    manifestPath: planning/sprint-61-s03uws/sprint-manifest.yaml
+    branch: feature/sprint-61-s03uws-composition-rbac-validation
+    completedAt: 2026-11-14T04:37:44.689Z
+    completionMode: normal
+  - id: sprint-62-0auem0
+    title: Tool-Orchestrator MCP Aggregation Implementation
+    status: complete
+    owner: christophernavta
+    createdAt: 2026-11-14T04:54:46.566Z
+    manifestPath: planning/sprint-62-0auem0/sprint-manifest.yaml
+    branch: feature/sprint-62-0auem0-tool-orchestrator-mcp-aggregat
+    completedAt: 2026-11-15T04:45:00.000Z
+    completionMode: normal
+  - id: sprint-63-d78dvc
+    title: "Foundation: ToolRegistry + ModelRegistry Completion"
+    status: planning
+    owner: christophernavta
+    createdAt: 2026-11-15T06:51:55.205Z
+    manifestPath: planning/sprint-63-d78dvc/sprint-manifest.yaml
+    branch: feature/sprint-63-d78dvc-foundation-toolregistry-modelr
+  - id: sprint-64-743ijk
+    title: "Model-Based RBAC: Dual-Layer Validation"
+    status: complete
+    owner: christophernavta
+    createdAt: 2026-11-16T00:17:45.403Z
+    manifestPath: planning/sprint-64-743ijk/sprint-manifest.yaml
+    branch: feature/sprint-64-743ijk-model-based-rbac-dual-layer-va
+    completedAt: 2026-11-15T19:49:00.000Z
+  - id: sprint-65-yt9tbb
+    title: Tool Execution Migration & Validation
+    status: complete
+    owner: christophernavta
+    createdAt: 2026-11-16T01:08:13.088Z
+    manifestPath: planning/sprint-65-yt9tbb/sprint-manifest.yaml
+    branch: feature/sprint-65-yt9tbb-tool-execution-migration-valid
+    completedAt: 2026-11-20T21:38:15.793Z
+    completionMode: normal
+  - id: sprint-66-pshifz
+    title: Schema Injection via LlmProfile Integration
+    status: planning
+    owner: christophernavta
+    createdAt: 2026-11-21T00:01:01.392Z
+    manifestPath: planning/sprint-66-pshifz/sprint-manifest.yaml
+    branch: feature/sprint-66-pshifz-schema-injection-via-llmprofil
+    worktreePath: .worktrees/sprint-66-pshifz
+  - id: sprint-67-af44x5
+    title: "Tool Namespacing Sprint 1: DocumentStore Foundation & Auto-Categorization"
+    status: complete
+    owner: christophernavta
+    createdAt: 2026-11-28T17:44:32.000Z
+    manifestPath: planning/sprint-67-af44x5/sprint-manifest.yaml
+    branch: feature/sprint-67-af44x5-tool-namespacing-sprint-1-docu
+    completedAt: 2026-11-28T21:42:00.000Z
+    completionMode: normal
+    worktreePath: .worktrees/sprint-67-af44x5
+  - id: sprint-68-e9oklk
+    title: "Tool Namespacing Sprint 2: Dynamic MCP Endpoint Routing"
+    status: complete
+    owner: christophernavta
+    createdAt: 2026-11-28T23:32:26.028Z
+    manifestPath: planning/sprint-68-e9oklk/sprint-manifest.yaml
+    branch: feature/sprint-68-e9oklk-tool-namespacing-sprint-2-dyna
+    completedAt: 2026-11-30T05:13:16.036Z
+    completionMode: normal
+    worktreePath: .worktrees/sprint-68-e9oklk
   - id: sprint-69-jgzfwu
     title: Tool Lifecycle Architecture - Event-Driven Synchronization & Ownership Model
-    status: ready-for-handoff
+    status: complete
     owner: christophernavta
     createdAt: 2026-11-30T13:49:01.832Z
     manifestPath: planning/sprint-69-jgzfwu/sprint-manifest.yaml
     branch: feature/sprint-69-jgzfwu-tool-lifecycle-architecture-ev
+    completedAt: 2026-11-30T18:28:00.274Z
+    completionMode: normal
     worktreePath: .worktrees/sprint-69-jgzfwu
+  - id: sprint-70-5nkkqh
+    title: "Sprint 70: Event-Driven Tool Discovery Foundation"
+    status: complete
+    owner: christophernavta
+    createdAt: 2026-11-30T18:28:25.584Z
+    manifestPath: planning/sprint-70-5nkkqh/sprint-manifest.yaml
+    branch: feature/sprint-70-5nkkqh-sprint-70-event-driven-tool-di
+    completedAt: 2026-12-02T05:25:36.696Z
+    completionMode: normal
+    worktreePath: .worktrees/sprint-70-5nkkqh
+  - id: sprint-71-ygjyxw
+    title: "Sprint 71: Tool Lifecycle Reliability - Heartbeat & Graceful Degradation"
+    status: complete
+    owner: christophernavta
+    createdAt: 2026-12-02T16:29:26.433Z
+    manifestPath: planning/sprint-71-ygjyxw/sprint-manifest.yaml
+    branch: feature/sprint-71-ygjyxw-sprint-71-tool-lifecycle-relia
+    completedAt: 2026-12-03T17:34:28.291Z
+    completionMode: normal
+    worktreePath: .worktrees/sprint-71-ygjyxw
+  - id: sprint-72-5vrcoa
+    title: "Sprint 72: Extensibility - External MCP Server Import"
+    status: complete
+    owner: christophernavta
+    createdAt: 2026-12-03T18:24:52.503Z
+    manifestPath: planning/sprint-72-5vrcoa/sprint-manifest.yaml
+    branch: feature/sprint-72-5vrcoa-sprint-72-extensibility-extern
+    completedAt: 2026-12-05T17:33:26.425Z
+    completionMode: normal
+    worktreePath: .worktrees/sprint-72-5vrcoa
+  - id: sprint-73-e6sq95
+    title: "Sprint 73: llm-bot Multi-Namespace MCP Connections"
+    status: complete
+    owner: christophernavta
+    createdAt: 2026-12-07T19:48:45.477Z
+    manifestPath: planning/sprint-73-e6sq95/sprint-manifest.yaml
+    branch: feature/sprint-73-e6sq95-sprint-73-llm-bot-multi-namesp
+    completedAt: 2026-12-08T21:31:06.478Z
+    completionMode: normal
+    worktreePath: .worktrees/sprint-73-e6sq95
+  - id: sprint-74-825vr9
+    title: "Sprint 74: Follow-up Items from Sprints 71-73"
+    status: complete
+    owner: castiron-cnavta
+    createdAt: 2026-12-08T21:37:08.423Z
+    manifestPath: planning/sprint-74-825vr9/sprint-manifest.yaml
+    branch: feature/sprint-74-825vr9-sprint-74-follow-up-items-from
+    completedAt: 2026-12-09T21:22:28.084Z
+    completionMode: normal
+    worktreePath: .worktrees/sprint-74-825vr9
 statistics:
   byStatus:
-    planning: 0
+    planning: 3
     in-progress: 0
     validating: 0
     verifying: 0
-    ready-for-handoff: 1
     published: 0
-    complete: 56
+    complete: 67
   byCompletionMode:
-    normal: 39
+    normal: 48
     forced: 11
-  averageSprintDuration: PT185H
+  averageSprintDuration: PT155H
