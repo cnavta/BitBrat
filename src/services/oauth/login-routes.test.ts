@@ -1,5 +1,6 @@
 import express from 'express';
-import request from 'supertest';
+import type request from 'supertest';
+import { closeLoopbackServers, loopbackClient } from '../../common/__tests__/support/loopback-client';
 import {
   LOGIN_ASSERTION_PURPOSE,
   LOGIN_REQUEST_PURPOSE,
@@ -112,11 +113,15 @@ function signedState(over: Record<string, unknown> = {}, secret = SECRET, now = 
   );
 }
 
-const start = (app: express.Express, provider: string, req: string | undefined) =>
-  request(app).get(`/oauth/login/${provider}/start`).query(req === undefined ? {} : { request: req });
+const start = async (app: express.Express, provider: string, req: string | undefined) =>
+  (await loopbackClient(app)).get(`/oauth/login/${provider}/start`).query(req === undefined ? {} : { request: req });
 
-const callback = (app: express.Express, provider: string, query: Record<string, string>) =>
-  request(app).get(`/oauth/login/${provider}/callback`).query(query);
+const callback = async (app: express.Express, provider: string, query: Record<string, string>) =>
+  (await loopbackClient(app)).get(`/oauth/login/${provider}/callback`).query(query);
+
+afterEach(async () => {
+  await closeLoopbackServers();
+});
 
 function location(res: request.Response): URL {
   return new URL(String(res.header.location));
@@ -212,7 +217,7 @@ describe('operator sign-in routes: when sign-in is off', () => {
   it('does not answer when the router is used on its own and the path is not a sign-in path', async () => {
     const app = express();
     app.use('/oauth/login', createOperatorLoginRouter(new ProviderRegistry(), settings));
-    const res = await request(app).get('/oauth/login/twitch/elsewhere');
+    const res = await (await loopbackClient(app)).get('/oauth/login/twitch/elsewhere');
     expect(res.status).toBe(404);
   });
 });
@@ -323,7 +328,7 @@ describe('GET /oauth/login/:provider/start', () => {
 
     it('given twice (an array): 400 invalid_request', async () => {
       const { app, twitch } = setup();
-      const res = await request(app).get(`/oauth/login/twitch/start?request=${signedRequest()}&request=${signedRequest()}`);
+      const res = await (await loopbackClient(app)).get(`/oauth/login/twitch/start?request=${signedRequest()}&request=${signedRequest()}`);
       expect(res.status).toBe(400);
       expect(twitch.authorizeCalls).toHaveLength(0);
     });
@@ -631,8 +636,8 @@ describe('GET /oauth/login/:provider/callback', () => {
 describe('operator sign-in routes: ordering and logging', () => {
   it('leaves the generic routes working next to sign-in, and closes the identity "login" on them', async () => {
     const { app, store } = setup();
-    expect((await request(app).get('/oauth/twitch/bot/start?mode=json').set('Accept', 'application/json')).status).toBe(200);
-    const closed = await request(app).get('/oauth/twitch/login/start');
+    expect((await (await loopbackClient(app)).get('/oauth/twitch/bot/start?mode=json').set('Accept', 'application/json')).status).toBe(200);
+    const closed = await (await loopbackClient(app)).get('/oauth/twitch/login/start');
     expect(closed.status).toBe(400);
     expect(closed.body).toEqual({ error: 'reserved_identity' });
     expect(store.putAuthToken).not.toHaveBeenCalled();

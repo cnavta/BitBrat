@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-12T03:59:46Z
+  updated_at: 2026-12-12T04:02:31Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1450,7 +1450,7 @@ items:
       - "npx jest src/services/oauth src/apps/oauth-service"
     evidence:
       - "planning/sprint-75-nblegy/evidence/bl-030-oauth-login-routes.md"
-    updated_at: 2026-12-12T03:59:46Z
+    updated_at: 2026-12-12T04:02:31Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1472,11 +1472,16 @@ items:
         to: done
         reason: "Sign-in routes, provider user identity, scope and reserved-login changes in code and tests (165 new tests; mutation checks caught all behaviour mutants; full jest, lint baseline and build clean). Not deployed and not seen on a real provider."
         turn_id: REQ-008
+      - at: 2026-12-12T04:02:31Z
+        from: done
+        to: done
+        reason: "Follow-up: the new HTTP tests now use the repo's loopback client (no change in results: 14 oauth suites pass three times in a row)."
+        turn_id: REQ-008
 
   - id: BL-031
     title: "admin-ui OAuth sign-in and permissions for signed-in humans"
     priority: P2
-    status: todo
+    status: in-progress
     approval: approved
     owner: llm
     work_package: WP-L2
@@ -1494,7 +1499,7 @@ items:
       - "npx jest src/services/admin-ui/auth"
       - "npm run test:web"
     evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    updated_at: 2026-12-12T04:00:08Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1506,6 +1511,11 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-12T04:00:08Z
+        from: todo
+        to: in-progress
+        reason: "Started: admin-ui OAuth sign-in and permissions for signed-in humans"
+        turn_id: REQ-008
 
   - id: BL-032
     title: "Documentation, settings reference and architecture record"

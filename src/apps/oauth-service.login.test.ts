@@ -2,7 +2,7 @@
  * Operator sign-in through the real oauth-flow app (Sprint 75, BL-030): real Twitch and Discord adapters, the
  * provider's HTTP endpoints mocked at `fetch`, and spies on every token store the service can write to.
  */
-import request from 'supertest';
+import { closeLoopbackServers, loopbackClient } from '../common/__tests__/support/loopback-client';
 import type { IConfig, ITokenStore, TwitchTokenData } from '../types';
 import {
   LOGIN_REQUEST_PURPOSE,
@@ -80,8 +80,9 @@ describe('oauth-service operator sign-in', () => {
     });
     (global as any).fetch = fetchMock;
   });
-  afterEach(() => {
+  afterEach(async () => {
     (global as any).fetch = origFetch;
+    await closeLoopbackServers();
   });
 
   const noTokenWritten = () => {
@@ -92,8 +93,8 @@ describe('oauth-service operator sign-in', () => {
 
   it('answers 503 operator_login_disabled on both routes when no secret is set, and is mounted ahead of the generic routes', async () => {
     const app = createApp({ botStore, broadcasterStore, config: baseConfig });
-    const s = await request(app).get('/oauth/login/twitch/start').query({ request: signedRequest() });
-    const c = await request(app).get('/oauth/login/twitch/callback').query({ code: 'c', state: 'x' });
+    const s = await (await loopbackClient(app)).get('/oauth/login/twitch/start').query({ request: signedRequest() });
+    const c = await (await loopbackClient(app)).get('/oauth/login/twitch/callback').query({ code: 'c', state: 'x' });
     for (const res of [s, c]) {
       expect(res.status).toBe(503);
       expect(res.body).toEqual({ error: 'operator_login_disabled' });
@@ -103,7 +104,7 @@ describe('oauth-service operator sign-in', () => {
 
   it('starts a Twitch sign-in: no scopes, the sign-in redirect URI, and a state only the secret holder can read', async () => {
     const app = createApp({ botStore, broadcasterStore, config: loginConfig });
-    const res = await request(app).get('/oauth/login/twitch/start').query({ request: signedRequest() });
+    const res = await (await loopbackClient(app)).get('/oauth/login/twitch/start').query({ request: signedRequest() });
     expect(res.status).toBe(302);
     const url = new URL(String(res.header.location));
     expect(`${url.origin}${url.pathname}`).toBe('https://id.twitch.tv/oauth2/authorize');
@@ -118,10 +119,10 @@ describe('oauth-service operator sign-in', () => {
 
   it('completes a Twitch sign-in: reads the user, hands back an assertion, writes no token anywhere', async () => {
     const app = createApp({ botStore, broadcasterStore, config: loginConfig });
-    const started = await request(app).get('/oauth/login/twitch/start').query({ request: signedRequest() });
+    const started = await (await loopbackClient(app)).get('/oauth/login/twitch/start').query({ request: signedRequest() });
     const state = new URL(String(started.header.location)).searchParams.get('state')!;
 
-    const res = await request(app).get('/oauth/login/twitch/callback').query({ code: 'the-code', state });
+    const res = await (await loopbackClient(app)).get('/oauth/login/twitch/callback').query({ code: 'the-code', state });
     expect(res.status).toBe(302);
     const target = new URL(String(res.header.location));
     expect(`${target.origin}${target.pathname}`).toBe(CLIENT_URL);
@@ -150,7 +151,7 @@ describe('oauth-service operator sign-in', () => {
 
   it('completes a Discord sign-in: identify only, no bot permissions, who is read from /users/@me', async () => {
     const app = createApp({ botStore, broadcasterStore, config: loginConfig });
-    const started = await request(app).get('/oauth/login/discord/start').query({ request: signedRequest() });
+    const started = await (await loopbackClient(app)).get('/oauth/login/discord/start').query({ request: signedRequest() });
     expect(started.status).toBe(302);
     const url = new URL(String(started.header.location));
     expect(`${url.origin}${url.pathname}`).toBe('https://discord.com/oauth2/authorize');
@@ -158,7 +159,7 @@ describe('oauth-service operator sign-in', () => {
     expect(url.searchParams.has('permissions')).toBe(false);
     expect(url.searchParams.get('redirect_uri')).toBe(`${BASE}/oauth/login/discord/callback`);
 
-    const res = await request(app).get('/oauth/login/discord/callback').query({ code: 'dcode', state: url.searchParams.get('state')! });
+    const res = await (await loopbackClient(app)).get('/oauth/login/discord/callback').query({ code: 'dcode', state: url.searchParams.get('state')! });
     expect(res.status).toBe(302);
     const assertion = verifyToken<LoginAssertionPayload>(new URL(String(res.header.location)).searchParams.get('assertion')!, SECRET)!;
     expect(assertion).toMatchObject({ sub: 'discord:80351110224678912', provider: 'discord', username: 'nelly' });
@@ -173,9 +174,9 @@ describe('oauth-service operator sign-in', () => {
       throw new Error(`Unexpected fetch call: ${url}`);
     });
     const app = createApp({ botStore, broadcasterStore, config: loginConfig });
-    const started = await request(app).get('/oauth/login/twitch/start').query({ request: signedRequest() });
+    const started = await (await loopbackClient(app)).get('/oauth/login/twitch/start').query({ request: signedRequest() });
     const state = new URL(String(started.header.location)).searchParams.get('state')!;
-    const res = await request(app).get('/oauth/login/twitch/callback').query({ code: 'bad', state });
+    const res = await (await loopbackClient(app)).get('/oauth/login/twitch/callback').query({ code: 'bad', state });
     expect(res.status).toBe(302);
     const target = new URL(String(res.header.location));
     expect(target.searchParams.get('error')).toBe('login_failed');
@@ -186,19 +187,19 @@ describe('oauth-service operator sign-in', () => {
   it('does not accept the legacy integration state at the sign-in callback', async () => {
     const { generateState } = require('../services/twitch-oauth');
     const app = createApp({ botStore, broadcasterStore, config: loginConfig });
-    const res = await request(app).get('/oauth/login/twitch/callback').query({ code: 'c', state: generateState({ oauthStateSecret: 'state-secret' }) });
+    const res = await (await loopbackClient(app)).get('/oauth/login/twitch/callback').query({ code: 'c', state: generateState({ oauthStateSecret: 'state-secret' }) });
     expect(res.status).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('keeps the integration flow as it was: configured scopes on the generic start, "login" closed as an identity', async () => {
     const app = createApp({ botStore, broadcasterStore, config: loginConfig });
-    const start = await request(app).get('/oauth/twitch/bot/start').set('Accept', 'application/json').query({ mode: 'json' }).set('x-forwarded-proto', 'https').set('x-forwarded-host', 'example.com');
+    const start = await (await loopbackClient(app)).get('/oauth/twitch/bot/start').set('Accept', 'application/json').query({ mode: 'json' }).set('x-forwarded-proto', 'https').set('x-forwarded-host', 'example.com');
     expect(start.status).toBe(200);
     expect(new URL(start.body.url).searchParams.get('scope')).toBe('chat:read chat:edit');
-    const closed = await request(app).get('/oauth/twitch/login/start');
+    const closed = await (await loopbackClient(app)).get('/oauth/twitch/login/start');
     expect(closed.status).toBe(400);
     expect(closed.body).toEqual({ error: 'reserved_identity' });
-    expect((await request(app).get('/oauth/twitch/login/status')).status).toBe(400);
+    expect((await (await loopbackClient(app)).get('/oauth/twitch/login/status')).status).toBe(400);
   });
 });
