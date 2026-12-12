@@ -761,6 +761,21 @@ LLM_TOOL_COUNT_WARN=60
 
 ### Tool Orchestrator
 
+#### MCP_MAX_TOOLS_LIST
+
+**Description**: (tool-orchestrator) How many registry tools root `/mcp` advertises on `tools/list`. Root orders the servable tools admin (`tool.*`, `model.*`, `composition.*`), then domain (everything else), then platform (`bit`, `bit.*`), ascending by registry ID inside a group, and advertises the first `MCP_MAX_TOOLS_LIST` (Sprint 75; before, the order was admin, platform, domain and admin and platform tools were never dropped). tool-orchestrator's own tools are outside the cap. `/mcp/<namespace>` endpoints have no cap.
+
+**Format**: Whole number
+
+**Default**: `200` (`env/staging/global.yaml` sets `1000`)
+
+**Required**: ❌ No
+
+**Behavior**:
+- When the cap leaves tools out: log event `mcp_server.root_cap_applied` (warn) with `servable`, `advertised`, `omitted`, `omittedByGroup`, `cap`, at most once every 10 minutes.
+- A value that is not a number, or is negative, advertises no registry tool (only the own tools) and the same warning is logged. It is not replaced by the default.
+- See [tool-orchestrator: MCP endpoints](../guides/tool-orchestrator.md#mcp-endpoints-root-and-namespaces-sprint-73).
+
 #### MCP_NAMESPACE_TOOL_COUNT_WARN
 
 **Description**: (tool-orchestrator, Sprint 74) tool-orchestrator logs a warning when one `/mcp/<namespace>` endpoint serves more tools than this. Warning only: the endpoint serves every tool, in the same order. Namespace endpoints have no cap; root `/mcp` is capped by `MCP_MAX_TOOLS_LIST` (default 200) and is not covered by this setting.

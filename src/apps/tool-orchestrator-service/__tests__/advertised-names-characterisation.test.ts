@@ -4,7 +4,8 @@
  * Pins what `tools/list` returns today, read by a real MCP SDK client over HTTP, on root `/mcp` and on a
  * namespace endpoint, for one fixture. BL-008 and BL-009 move name construction into one shared module;
  * these tests must pass before and after, except for the expectations marked CHANGES-IN-BL-009, which
- * the architecture (technical-architecture.md section 5.1) changes on purpose.
+ * the architecture (technical-architecture.md section 5.1) changes on purpose, and the root order, which
+ * BL-027 changed (technical-architecture.md section 5.3; the two tests marked "Changed in BL-027").
  *
  * Also proves the registration order of the two `/mcp` routes: the base class answers `POST /mcp`
  * before the service's own handler in `setupNamespaceMcpRoutes()` (technical-architecture.md section 5.1,
@@ -104,17 +105,19 @@ describe('characterisation of advertised names (BL-007)', () => {
   });
 
   describe('root /mcp (getMcpServer)', () => {
-    it('advertises registry tools by namespace-prefixed names in cache order, then the own tools bare', async () => {
+    // Changed in BL-027 (TA 5.3): was "in cache order". Root now lists each group ascending by tool ID; every tool of
+    // this fixture is a domain tool, so the whole list is in ID order. The names themselves are unchanged.
+    it('advertises registry tools by namespace-prefixed names in id order, then the own tools bare', async () => {
       h = await start(FIXTURE);
       const names = await h.list('/mcp');
       expect(names.slice(0, 7)).toEqual([
-        'plain.tool',                                                                       // zero namespaces: canonical name only
-        'utility.counter.get',                                                              // one namespace
-        'domain.domain/creative.domain/image.creative/image.ai/generation.grockle',         // five namespaces joined by '.'
-        `a.g.e.${'c'.repeat(100)}`,                                                         // over 128 characters: abbreviated namespaces
-        `a.b.${'d'.repeat(116)}_gi3kq5`,                                                    // still over 128: abbreviated, cut to 120, '_' + hash of the tool id
-        `${'e'.repeat(120)}_1cgodf`,                                                        // no namespace: canonical name cut to 120, '_' + hash
-        'dup.same.name',                                                                    // two tools, one name: first only
+        'dup.same.name',                                                                    // dup-a: two tools, one name: first only
+        `a.g.e.${'c'.repeat(100)}`,                                                         // long-abbreviated: over 128 characters: abbreviated namespaces
+        `${'e'.repeat(120)}_1cgodf`,                                                        // long-bare: no namespace: canonical name cut to 120, '_' + hash
+        `a.b.${'d'.repeat(116)}_gi3kq5`,                                                    // long-truncated: still over 128: abbreviated, cut to 120, '_' + hash of the tool id
+        'domain.domain/creative.domain/image.creative/image.ai/generation.grockle',         // t-five: five namespaces joined by '.'
+        'utility.counter.get',                                                              // t-one: one namespace
+        'plain.tool',                                                                       // t-zero: zero namespaces: canonical name only
       ]);
       expect(names.slice(7)).toEqual(OWN_TOOLS);
       expect(names).toHaveLength(7 + OWN_TOOLS.length);
@@ -175,8 +178,8 @@ describe('characterisation of advertised names (BL-007)', () => {
     });
   });
 
-  describe('root order and cap (CHANGES-IN-BL-027: admin, domain, platform)', () => {
-    it('lists admin tools, then all platform tools, then domain tools that fit under MCP_MAX_TOOLS_LIST', async () => {
+  describe('root order and cap (changed in BL-027: admin, domain, platform)', () => {
+    it('lists admin tools, then domain tools, then platform tools, and cuts at MCP_MAX_TOOLS_LIST', async () => {
       process.env.MCP_MAX_TOOLS_LIST = '6';
       const cache = [
         mk('d1', 'dom.1', ['d']), mk('p1', 'bit.p1', ['plat']), mk('a1', 'tool.a', []), mk('d2', 'dom.2', ['d']),
@@ -185,8 +188,8 @@ describe('characterisation of advertised names (BL-007)', () => {
       ];
       h = await start(cache);
       const names = await h.list('/mcp');
-      // 2 admin + 3 platform leave room for 1 domain tool under a cap of 6; own tools are not counted.
-      expect(names.slice(0, 6)).toEqual(['tool.a', 'composition.b', 'plat.bit.p1', 'plat.bit.p2', 'plat.bit.p3', 'd.dom.1']);
+      // 2 admin + 4 domain fill a cap of 6, so no platform tool is advertised; own tools are not counted.
+      expect(names.slice(0, 6)).toEqual(['tool.a', 'composition.b', 'd.dom.1', 'd.dom.2', 'd.dom.3', 'd.dom.4']);
       expect(names.slice(6)).toEqual(OWN_TOOLS);
     });
   });

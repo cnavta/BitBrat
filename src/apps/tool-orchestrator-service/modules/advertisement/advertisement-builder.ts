@@ -80,26 +80,79 @@ export function advertisedName(
   return { name: `${base.substring(0, TRUNCATED_BASE_LENGTH)}_${toolNameHash(tool.id)}`, derivation: 'truncated' };
 }
 
-const isAdminTool = (t: ToolRegistryDocument): boolean =>
+const isAdminTool = (t: Pick<ToolRegistryDocument, 'canonicalName'>): boolean =>
   !!t.canonicalName && (t.canonicalName.startsWith('tool.') || t.canonicalName.startsWith('model.') || t.canonicalName.startsWith('composition.'));
-const isPlatformTool = (t: ToolRegistryDocument): boolean =>
+const isPlatformTool = (t: Pick<ToolRegistryDocument, 'canonicalName'>): boolean =>
   !!t.canonicalName && (t.canonicalName === 'bit' || t.canonicalName.startsWith('bit.'));
 
+/** The three groups root orders by. Decided by the canonical name alone. */
+export type ToolGroup = 'admin' | 'domain' | 'platform';
+
+/** Root's selection order (technical-architecture.md 5.3, decision H11). */
+export const ROOT_GROUP_ORDER: readonly ToolGroup[] = ['admin', 'domain', 'platform'];
+
 /**
- * Which tools an endpoint serves and in what order. Root: admin tools, then every platform (`bit.*`) tool,
- * then domain tools up to what is left under `cap`. A namespace endpoint serves what it is given, uncapped.
- * (Technical-architecture 5.3 changes the root order in a later backlog item; this is today's rule.)
+ * Admin tools are `tool.*`, `model.*` and `composition.*`; platform tools are `bit` and `bit.*` (a Bit's control
+ * plane, also reachable on that Bit's own namespace endpoint); everything else, including a tool without a
+ * canonical name, is a domain tool.
+ */
+export function toolGroup(tool: Pick<ToolRegistryDocument, 'canonicalName'>): ToolGroup {
+  if (isAdminTool(tool)) return 'admin';
+  return isPlatformTool(tool) ? 'platform' : 'domain';
+}
+
+const byId = (a: ToolRegistryDocument, b: ToolRegistryDocument): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/**
+ * Which tools an endpoint serves and in what order.
+ * - Root: admin tools, then domain tools, then platform tools; ascending by `id` inside a group (plain code-unit
+ *   comparison, so the order does not depend on the registry's cache order or on the locale). The first `cap` are
+ *   selected and the rest are `over-cap`. A cap that is not a number (`parseInt` of a bad `MCP_MAX_TOOLS_LIST`) or is
+ *   negative selects none: nothing is guessed on the operator's behalf, and `mcp_server.root_cap_applied` shows it.
+ * - Namespace: what it is given, in the given order, uncapped.
  */
 export function selectForScope(
   tools: ToolRegistryDocument[],
   scope: EndpointScope,
 ): { selected: ToolRegistryDocument[]; overCap: ToolRegistryDocument[] } {
   if (scope.kind === 'namespace') return { selected: [...tools], overCap: [] };
-  const admin = tools.filter(isAdminTool);
-  const platform = tools.filter((t) => !isAdminTool(t) && isPlatformTool(t));
-  const domain = tools.filter((t) => !isAdminTool(t) && !isPlatformTool(t));
-  const room = Math.max(0, scope.cap - admin.length - platform.length);
-  return { selected: [...admin, ...platform, ...domain.slice(0, room)], overCap: domain.slice(room) };
+  const grouped: Record<ToolGroup, ToolRegistryDocument[]> = { admin: [], domain: [], platform: [] };
+  for (const tool of tools) grouped[toolGroup(tool)].push(tool);
+  const ordered = ROOT_GROUP_ORDER.flatMap((group) => grouped[group].sort(byId));
+  const room = Number.isNaN(scope.cap) ? 0 : Math.max(0, Math.floor(scope.cap));
+  return { selected: ordered.slice(0, room), overCap: ordered.slice(room) };
+}
+
+export interface RootCapSummary {
+  /** Registry tools the endpoint could serve (already servable). */
+  servable: number;
+  /** Registry tools advertised (own tools are outside the cap and not counted). */
+  advertised: number;
+  /** Registry tools left out because of the cap. */
+  omitted: number;
+  omittedByGroup: Record<ToolGroup, number>;
+  cap: number;
+}
+
+/** What the cap did to a root plan, or `null` when it left nothing out. Feeds `mcp_server.root_cap_applied`. */
+export function summariseRootCap(registryTools: ToolRegistryDocument[], plan: AdvertisementPlan, cap: number): RootCapSummary | null {
+  const byToolId = new Map(registryTools.map((t) => [t.id, t] as const));
+  const omittedByGroup: Record<ToolGroup, number> = { admin: 0, domain: 0, platform: 0 };
+  let omitted = 0;
+  for (const o of plan.omitted) {
+    if (o.reason !== 'over-cap') continue;
+    omitted++;
+    const tool = byToolId.get(o.toolId);
+    omittedByGroup[tool ? toolGroup(tool) : 'domain']++; // a plan only names tools it was given
+  }
+  if (omitted === 0) return null;
+  return {
+    servable: registryTools.length,
+    advertised: plan.advertised.filter((a) => a.origin === 'registry').length,
+    omitted,
+    omittedByGroup,
+    cap,
+  };
 }
 
 /**

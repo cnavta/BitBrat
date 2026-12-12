@@ -87,6 +87,18 @@ describe('explain: outcomes', () => {
     expect(await explain('t1', 'ns:other', deps([r], { queryNamespacePrefix: async () => [r] }))).toMatchObject({ outcome: 'advertised' });
   });
 
+  // Sprint 75 (BL-027, TA 5.3): root orders admin, domain, platform, so the cap now cuts platform tools first.
+  it('over-cap: a platform tool is left out before a domain tool, and is still advertised on its own namespace endpoint', async () => {
+    const rows = [row('p1', 'bit.health', ['bit-x']), row('d1', 'one', ['n']), row('a1', 'tool.admin', [])];
+    const d = deps(rows, { rootCap: 2 });
+    expect(await explain('p1', 'root', d)).toEqual({
+      toolId: 'p1', endpoint: 'root', outcome: 'omitted', reason: 'over-cap', detail: { cap: 2, servable: 3 }, evaluatedAt: NOW.toISOString(),
+    });
+    expect(await explain('d1', 'root', d)).toMatchObject({ outcome: 'advertised', advertisedName: 'n.one' });
+    expect(await explain('a1', 'root', d)).toMatchObject({ outcome: 'advertised' });
+    expect(await explain('p1', 'ns:bit-x', d)).toMatchObject({ outcome: 'advertised', advertisedName: 'bit-x.bit.health' });
+  });
+
   it('over-cap: a domain tool beyond MCP_MAX_TOOLS_LIST on root, with cap and servable as detail', async () => {
     const rows = [row('d1', 'one', ['n']), row('d2', 'two', ['n']), row('a1', 'tool.admin', [])];
     const d = deps(rows, { rootCap: 2 });

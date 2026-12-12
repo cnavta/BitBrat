@@ -71,7 +71,7 @@ llm-bot gets its MCP tools through `McpClientProfile` (`src/common/profiles/mcp-
 
 | Mode | When | Connections | Tools |
 |------|------|-------------|-------|
-| Root (default) | `TOOL_ORCHESTRATOR_NAMESPACES` unset or blank | One server, `tool-orchestrator`, at `<base>/mcp` | All servable tools, capped by tool-orchestrator's `MCP_MAX_TOOLS_LIST` (default 200) |
+| Root (default) | `TOOL_ORCHESTRATOR_NAMESPACES` unset or blank | One server, `tool-orchestrator`, at `<base>/mcp` | Servable tools, capped by tool-orchestrator's `MCP_MAX_TOOLS_LIST` (default 200). Order (Sprint 75): admin tools, then domain tools, then platform (`bit.*`) tools, ascending by registry ID inside each group; the first `MCP_MAX_TOOLS_LIST` are served, so when the registry is larger than the cap it is the platform tools that are left out, not the domain tools. Before Sprint 75 it was admin, platform, domain |
 | Namespaces (Sprint 73) | `TOOL_ORCHESTRATOR_NAMESPACES` set | One server per namespace, `tool-orchestrator:<namespace>`, at `<base>/mcp/<namespace>`, connected in parallel | Union of the namespaces' tools; a namespace includes its sub-namespaces (`platform` includes `platform/admin`). **No tool cap** |
 
 **Namespace list rules** (`src/common/mcp/namespace-endpoints.ts`):

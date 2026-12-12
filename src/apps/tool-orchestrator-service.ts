@@ -9,7 +9,7 @@ import { createDocumentStore } from '../common/persistence/factory';
 import { ToolRegistryDocument } from './tool-orchestrator-service/modules/types';
 import { explainAdvertisement } from './tool-orchestrator-service/modules/advertisement/explain';
 import { buildRegistryMeta } from '../common/mcp/registry-meta';
-import { planAdvertisements, sanitizeOwnToolName, type AdvertisementPlan, type EndpointScope } from './tool-orchestrator-service/modules/advertisement/advertisement-builder';
+import { planAdvertisements, sanitizeOwnToolName, summariseRootCap, type AdvertisementPlan, type EndpointScope } from './tool-orchestrator-service/modules/advertisement/advertisement-builder';
 import { McpServer, ServerContext, createMcpHandler } from '@modelcontextprotocol/server';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { McpClientManager } from '../common/mcp/client-manager';
@@ -173,6 +173,9 @@ export class ToolOrchestratorServer extends Bit {
 
   // Sprint 74 (BL-012): limits the namespace tool-count warning to once per namespace per interval.
   private namespaceToolCountWarner?: IntervalWarner;
+  // Sprint 75 (BL-027): limits the root cap warning to once per interval. Threshold 1 because IntervalWarner is off at 0:
+  // it is asked with "omitted + 1", so any omission (omitted >= 1) is above the threshold.
+  private readonly rootCapWarner = new IntervalWarner(1);
   // Sprint 71 (BL-009): tool lifecycle events (tool.lifecycle.events.enabled, checked per publish); internal.tool.*.v2 since Sprint 72
   private toolEvents?: ToolEventPublisher;
   // Sprint 71 (BL-010/011): per-execution metrics (tool.execution.metrics.enabled, checked per execution)
@@ -1517,11 +1520,11 @@ Returns composition metadata (id, name, version, contentHash).`,
 
       // Sprint 66 FIX: Limit tools/list response to prevent SSE write buffer overflow
       // Problem: Returning all 504 tools causes EINVAL (write buffer exceeded) and service crash
-      // Solution: Limit to MCP_MAX_TOOLS_LIST (default: 200), prioritizing admin/platform tools
+      // Solution: Limit to MCP_MAX_TOOLS_LIST (default: 200); Sprint 75 (BL-027) orders admin, then domain, then platform tools
       const maxToolsLimit = parseInt(process.env.MCP_MAX_TOOLS_LIST || '200', 10);
 
       // Sprint 75 (BL-009, TA 5.1): the advertisement builder decides names, selection, order and omissions
-      // (admin, platform, then domain tools under the cap; own tools bare after the registry tools).
+      // (admin, then domain, then platform tools, first `cap` of them; own tools bare after the registry tools, outside the cap).
       const ownToolsByAdvertisedName = new Map<string, [string, any]>();
       for (const [ownName, ownTool] of baseThis.registeredTools.entries()) {
         const advertised = sanitizeOwnToolName(ownName);
@@ -1544,6 +1547,19 @@ Returns composition metadata (id, name, version, contentHash).`,
         ownTools: baseThis.registeredTools.size,
       });
       this.logAdvertisementPlan('root /mcp', plan, registryToolsById);
+
+      // Sprint 75 (BL-027, TA 5.3): root serves admin, then domain, then platform tools up to the cap. Saying so at
+      // warn level (once per interval; the list is built on every request) is what tells an operator that part of the
+      // registry is not on root. Per-Bit control-plane tools stay reachable on that Bit's /mcp/<namespace> endpoint.
+      const capSummary = summariseRootCap(allTools, plan, maxToolsLimit);
+      if (capSummary && this.rootCapWarner.shouldWarn('root', capSummary.omitted + 1)) {
+        logger.warn('mcp_server.root_cap_applied', {
+          ...capSummary,
+          setting: 'MCP_MAX_TOOLS_LIST',
+          repeatsAfterMs: this.rootCapWarner.intervalMs,
+          message: 'Root /mcp serves admin tools, then domain tools, then platform tools, up to the cap; the rest are not advertised here.',
+        });
+      }
 
       // Create MCP server
       const server = new McpServer(

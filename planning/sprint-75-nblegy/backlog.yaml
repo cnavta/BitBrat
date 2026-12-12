@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-12T01:59:36Z
+  updated_at: 2026-12-12T02:11:16Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1283,7 +1283,7 @@ items:
   - id: BL-027
     title: "Root selection order: admin, then domain, then platform"
     priority: P2
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: WP-O3
@@ -1299,8 +1299,9 @@ items:
       - "`documentation/guides/tool-orchestrator.md` and `documentation/services/llm-bot.md` describe the new order."
     verify:
       - "npx jest src/apps/tool-orchestrator-service"
-    evidence: []
-    updated_at: 2026-12-11T23:33:21Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-027-root-order.md"
+    updated_at: 2026-12-12T02:11:16Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1316,6 +1317,16 @@ items:
         from: todo
         to: todo
         reason: "Baseline finding (BL-001): staging root already serves 288 tools because MCP_MAX_TOOLS_LIST is raised there, so the cap is not binding on staging and the new order changes nothing there today. The order is shown by unit tests; the root_cap_applied log is not expected on staging."
+        turn_id: REQ-007
+      - at: 2026-12-12T02:01:02Z
+        from: todo
+        to: in-progress
+        reason: "Started: root order admin, domain, platform under the same cap."
+        turn_id: REQ-007
+      - at: 2026-12-12T02:11:16Z
+        from: in-progress
+        to: done
+        reason: "Done: root order admin, domain, platform; mcp_server.root_cap_applied; docs; 32 mutations caught, 15 loaded runs clean."
         turn_id: REQ-007
 
   - id: BL-028
