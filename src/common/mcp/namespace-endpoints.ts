@@ -19,6 +19,42 @@ export const NAMESPACE_SERVER_PREFIX = 'tool-orchestrator:';
  */
 export const NAMESPACE_PATTERN = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/;
 
+/**
+ * One segment of a namespace path (Sprint 75, technical-architecture.md 5.5): trim, lower-case, replace each run of
+ * characters outside `a-z0-9-` with one `-`, strip leading and trailing `-`. `null` when nothing is left.
+ * `Tavily Web Search` gives `tavily-web-search`. Characters outside ASCII are not transliterated: they become `-`.
+ * Migration 036 does the same in SQL and a test keeps the two equal.
+ */
+export function toNamespaceSegment(raw: string): string | null {
+  if (typeof raw !== 'string') return null;
+  const segment = raw.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+  return segment === '' ? null : segment;
+}
+
+/**
+ * A namespace path made valid: split on `/`, normalise every segment with {@link toNamespaceSegment}, drop the empty
+ * ones, join with `/`. `null` when nothing is left. The result always matches {@link NAMESPACE_PATTERN}.
+ */
+export function normalizeNamespacePath(raw: string): string | null {
+  if (typeof raw !== 'string') return null;
+  const segments: string[] = [];
+  for (const part of raw.split('/')) {
+    const segment = toNamespaceSegment(part);
+    if (segment !== null) segments.push(segment);
+  }
+  return segments.length === 0 ? null : segments.join('/');
+}
+
+/** A list of namespace paths made valid: each normalised, the unusable ones dropped, duplicates removed, first-seen order kept. */
+export function normalizeNamespaceList(raw: readonly string[]): string[] {
+  const result: string[] = [];
+  for (const entry of raw) {
+    const path = normalizeNamespacePath(entry);
+    if (path !== null && !result.includes(path)) result.push(path);
+  }
+  return result;
+}
+
 export interface RejectedNamespace {
   /** The entry as written (trimmed). */
   entry: string;

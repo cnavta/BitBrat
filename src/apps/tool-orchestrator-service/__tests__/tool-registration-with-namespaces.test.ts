@@ -115,129 +115,49 @@ describeIf(hasDatabase)('Tool Registration with Namespaces (Integration)', () =>
     });
   });
 
-  describe('Namespace validation', () => {
-    it('should reject uppercase letters in namespace paths', async () => {
-      const tool: ToolRegistryDocument = {
-        id: 'test-invalid-namespace',
-        canonicalName: 'test.tool',
-        description: 'Test',
-        source: 'internal',
-        sourceMetadata: {},
-        inputSchema: {},
-        rbac: {
-          userRoles: { required: [], denied: [] },
-          modelRoles: { required: [], denied: [] },
-          modelTiers: { allowed: [], denied: [] },
-        },
-        config: {
-          timeoutMs: 30000,
-          retryPolicy: { maxAttempts: 3, backoffMs: 1000 },
-        },
-        health: { status: 'healthy' },
-        status: 'active',
-        tags: [],
-        relatedTools: [],
-        namespaces: ['Platform/Admin'], // Invalid: uppercase
-        importedAt: new Date(),
-        lastUpdatedAt: new Date(),
-      };
-
-      await expect(registry.registerTool(tool)).rejects.toThrow(
-        'must contain only lowercase letters'
-      );
+  // Sprint 75 (BL-028, TA 5.5): these four cases were refused with an error (Sprint 67). registerTool now makes
+  // the namespace valid instead; the unit tests in modules/registry/tool-registry-namespaces.test.ts cover the same
+  // rules without a database, and the refusal that remains (nothing usable in the list).
+  describe('Namespace normalisation', () => {
+    const toolWithNamespaces = (namespaces: string[]): ToolRegistryDocument => ({
+      id: 'test-invalid-namespace',
+      canonicalName: 'test.tool',
+      description: 'Test',
+      source: 'internal',
+      sourceMetadata: {},
+      inputSchema: {},
+      rbac: {
+        userRoles: { required: [], denied: [] },
+        modelRoles: { required: [], denied: [] },
+        modelTiers: { allowed: [], denied: [] },
+      },
+      config: {
+        timeoutMs: 30000,
+        retryPolicy: { maxAttempts: 3, backoffMs: 1000 },
+      },
+      health: { status: 'healthy' },
+      status: 'active',
+      tags: [],
+      relatedTools: [],
+      namespaces,
+      importedAt: new Date(),
+      lastUpdatedAt: new Date(),
     });
 
-    it('should reject leading slashes in namespace paths', async () => {
-      const tool: ToolRegistryDocument = {
-        id: 'test-invalid-namespace',
-        canonicalName: 'test.tool',
-        description: 'Test',
-        source: 'internal',
-        sourceMetadata: {},
-        inputSchema: {},
-        rbac: {
-          userRoles: { required: [], denied: [] },
-          modelRoles: { required: [], denied: [] },
-          modelTiers: { allowed: [], denied: [] },
-        },
-        config: {
-          timeoutMs: 30000,
-          retryPolicy: { maxAttempts: 3, backoffMs: 1000 },
-        },
-        health: { status: 'healthy' },
-        status: 'active',
-        tags: [],
-        relatedTools: [],
-        namespaces: ['/platform/admin'], // Invalid: leading slash
-        importedAt: new Date(),
-        lastUpdatedAt: new Date(),
-      };
+    it.each([
+      ['uppercase letters', 'Platform/Admin'],
+      ['a leading slash', '/platform/admin'],
+      ['a trailing slash', 'platform/admin/'],
+      ['consecutive slashes', 'platform//admin'],
+    ])('should store a namespace path with %s as platform/admin', async (_what, input) => {
+      await registry.registerTool(toolWithNamespaces([input]));
 
-      await expect(registry.registerTool(tool)).rejects.toThrow(
-        'cannot start or end with a slash'
-      );
+      const retrieved = await store.get<ToolRegistryDocument>('platform_tool_registry', 'test-invalid-namespace');
+      expect(retrieved!.namespaces).toEqual(['platform/admin']);
     });
 
-    it('should reject trailing slashes in namespace paths', async () => {
-      const tool: ToolRegistryDocument = {
-        id: 'test-invalid-namespace',
-        canonicalName: 'test.tool',
-        description: 'Test',
-        source: 'internal',
-        sourceMetadata: {},
-        inputSchema: {},
-        rbac: {
-          userRoles: { required: [], denied: [] },
-          modelRoles: { required: [], denied: [] },
-          modelTiers: { allowed: [], denied: [] },
-        },
-        config: {
-          timeoutMs: 30000,
-          retryPolicy: { maxAttempts: 3, backoffMs: 1000 },
-        },
-        health: { status: 'healthy' },
-        status: 'active',
-        tags: [],
-        relatedTools: [],
-        namespaces: ['platform/admin/'], // Invalid: trailing slash
-        importedAt: new Date(),
-        lastUpdatedAt: new Date(),
-      };
-
-      await expect(registry.registerTool(tool)).rejects.toThrow(
-        'cannot start or end with a slash'
-      );
-    });
-
-    it('should reject consecutive slashes in namespace paths', async () => {
-      const tool: ToolRegistryDocument = {
-        id: 'test-invalid-namespace',
-        canonicalName: 'test.tool',
-        description: 'Test',
-        source: 'internal',
-        sourceMetadata: {},
-        inputSchema: {},
-        rbac: {
-          userRoles: { required: [], denied: [] },
-          modelRoles: { required: [], denied: [] },
-          modelTiers: { allowed: [], denied: [] },
-        },
-        config: {
-          timeoutMs: 30000,
-          retryPolicy: { maxAttempts: 3, backoffMs: 1000 },
-        },
-        health: { status: 'healthy' },
-        status: 'active',
-        tags: [],
-        relatedTools: [],
-        namespaces: ['platform//admin'], // Invalid: consecutive slashes
-        importedAt: new Date(),
-        lastUpdatedAt: new Date(),
-      };
-
-      await expect(registry.registerTool(tool)).rejects.toThrow(
-        'cannot contain consecutive slashes'
-      );
+    it('should refuse a list with no usable namespace', async () => {
+      await expect(registry.registerTool(toolWithNamespaces(['!!!']))).rejects.toThrow('no usable namespace');
     });
   });
 

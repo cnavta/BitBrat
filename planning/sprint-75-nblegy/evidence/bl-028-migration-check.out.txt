@@ -1,0 +1,61 @@
+PostgreSQL: PostgreSQL 15.19 on aarch64-unknown-linu
+
+== A. acceptance scenario ==
+before:        7 8e501832ff1d3cf5a40340c1aecffa10|2 e7f45cf1e64509b25c300dea466072fb|0|
+NOTICE:  registry rows still changing: 0, invalid namespace rows left: 0, rows left UNUSABLE (need a person): 0
+== Registry rows whose namespaces change (action: rewrite, or UNUSABLE = left unchanged) ==
+        id         |   namespaces_before   |   namespaces_after    | action  
+-------------------+-----------------------+-----------------------+---------
+ mcp:tavily-search | ["Tavily Web Search"] | ["tavily-web-search"] | rewrite
+(1 row)
+ok: dry run leaves the database as it was (7 8e501832ff1d3cf5a40340c1aecffa10|2 e7f45cf1e64509b25c300dea466072fb|0|)
+NOTICE:  registry rows still changing: 0, invalid namespace rows left: 0, rows left UNUSABLE (need a person): 0
+after run 1:   7 ac3bb96402ace6abb209c4efe9f79474|3 30db6b58c8d15db5d2867f6b91514bf2|2|
+ok: run 1 touched exactly one registry row (1)
+ok: that row is the Tavily row, now tavily-web-search (mcp:tavily-search ["tavily-web-search"])
+ok: its namespace row was created (Tavily-web-search)
+ok: the backup holds the original (["Tavily Web Search"])
+NOTICE:  relation "platform_tool_registry_backup_036" already exists, skipping
+NOTICE:  relation "platform_tool_namespaces_backup_036" already exists, skipping
+NOTICE:  registry rows still changing: 0, invalid namespace rows left: 0, rows left UNUSABLE (need a person): 0
+ok: run 2 changes nothing (7 ac3bb96402ace6abb209c4efe9f79474|3 30db6b58c8d15db5d2867f6b91514bf2|2|)
+
+== B. edge data ==
+NOTICE:  registry rows still changing: 0, invalid namespace rows left: 0, rows left UNUSABLE (need a person): 1
+== Registry rows whose namespaces change (action: rewrite, or UNUSABLE = left unchanged) ==
+     id      |                        namespaces_before                        |                    namespaces_after                     |          action           
+-------------+-----------------------------------------------------------------+---------------------------------------------------------+---------------------------
+ t-dup       | ["Tavily Web Search", "tavily-web-search"]                      | ["tavily-web-search"]                                   | rewrite
+ t-mixed     | ["!!!", "Ok Name"]                                              | ["ok-name"]                                             | rewrite
+ t-nested    | ["Domain/Creative Writing", "/platform//admin/", "B", "a", "b"] | ["domain/creative-writing", "platform/admin", "b", "a"] | rewrite
+ t-nonstring | [5, "Ok Name2"]                                                 | ["ok-name2"]                                            | rewrite
+ t-tavily-a  | ["Tavily Web Search"]                                           | ["tavily-web-search"]                                   | rewrite
+ t-tavily-b  | ["Tavily Web Search"]                                           | ["tavily-web-search"]                                   | rewrite
+ t-unusable  | ["!!!"]                                                         | []                                                      | UNUSABLE - left unchanged
+(7 rows)
+
+== Namespace rows that are not a valid namespace path (they would be deleted) ==
+        id         |       path        | tool_count 
+-------------------+-------------------+------------
+ /bad/             | /bad/             | 0
+ Tavily Web Search | Tavily Web Search | 2
+(2 rows)
+
+CREATE TABLE
+ok: dry run leaves the edge database as it was (8 f6fa4948fbfbcc1841c12886c2bf8590|3 f058fedd2aafdd8a14d7ec4c0963fb5e|0|)
+NOTICE:  registry rows still changing: 0, invalid namespace rows left: 0, rows left UNUSABLE (need a person): 1
+ok: rewritten rows (t-dup,t-mixed,t-nested,t-nonstring,t-tavily-a,t-tavily-b)
+ok: t-nested: normalised, de-duplicated, first-seen order (["domain/creative-writing", "platform/admin", "b", "a"])
+ok: t-unusable is left unchanged (["!!!"])
+ok: invalid namespace rows are gone, valid ones created (8 rows) (0|8)
+ok: tavily-web-search counts its three tools (3)
+ok: the deleted namespace rows are in the backup (/bad/,Tavily Web Search)
+NOTICE:  relation "platform_tool_registry_backup_036" already exists, skipping
+NOTICE:  relation "platform_tool_namespaces_backup_036" already exists, skipping
+NOTICE:  registry rows still changing: 0, invalid namespace rows left: 0, rows left UNUSABLE (need a person): 1
+ok: run 2 changes nothing (8 5a452d8f7be04e68932302f15055f683|8 1e929cb401bcce6bfd81728d39187c26|2|)
+
+== C. SQL helpers against the shared TypeScript case table ==
+ok: SQL equals TypeScript on every case (34 cases, 0 different)
+
+ALL CHECKS PASSED

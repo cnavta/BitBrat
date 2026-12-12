@@ -1,12 +1,17 @@
 /**
  * Sprint 73 (BL-002): namespace list parsing (D4) and endpoint URL building (D6).
  */
+import cases from './fixtures/namespace-normalization-cases.json';
 import {
   isNamespaceListSet,
+  NAMESPACE_PATTERN,
   namespaceEndpointUrl,
   namespaceServerName,
+  normalizeNamespaceList,
+  normalizeNamespacePath,
   orchestratorBase,
   parseNamespaceList,
+  toNamespaceSegment,
 } from '../namespace-endpoints';
 
 describe('isNamespaceListSet', () => {
@@ -138,5 +143,86 @@ describe('orchestratorBase / namespaceEndpointUrl', () => {
 describe('namespaceServerName', () => {
   it('prefixes the namespace', () => {
     expect(namespaceServerName('domain/creative')).toBe('tool-orchestrator:domain/creative');
+  });
+});
+
+describe('toNamespaceSegment (Sprint 75, BL-028)', () => {
+  it.each(cases.segments as Array<[string, string | null]>)('%j gives %j', (input, expected) => {
+    expect(toNamespaceSegment(input)).toBe(expected);
+  });
+
+  it('gives tavily-web-search for the name staging has', () => {
+    expect(toNamespaceSegment('Tavily Web Search')).toBe('tavily-web-search');
+  });
+
+  it('does not transliterate: letters outside a-z become a hyphen and are stripped at the ends', () => {
+    expect(toNamespaceSegment('ünï')).toBe('n');
+    expect(toNamespaceSegment('café')).toBe('caf');
+    expect(toNamespaceSegment('日本語')).toBeNull();
+  });
+
+  it('gives null for anything that is not a string', () => {
+    for (const value of [undefined, null, 5, {}, ['a']]) expect(toNamespaceSegment(value as unknown as string)).toBeNull();
+  });
+});
+
+describe('normalizeNamespacePath (Sprint 75, BL-028)', () => {
+  it.each(cases.paths as Array<[string, string | null]>)('%j gives %j', (input, expected) => {
+    expect(normalizeNamespacePath(input)).toBe(expected);
+  });
+
+  it('gives null for anything that is not a string', () => {
+    for (const value of [undefined, null, 5, {}, ['a']]) expect(normalizeNamespacePath(value as unknown as string)).toBeNull();
+  });
+
+  it('always gives a path the pattern accepts, and is idempotent (3000 generated inputs)', () => {
+    const alphabet = ['a', 'B', 'z', '0', '9', ' ', '-', '_', '/', '.', '!', '\t', 'é', 'Z', '--', '//'];
+    let seed = 12345;
+    const next = (n: number): number => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed % n;
+    };
+    let usable = 0;
+    for (let i = 0; i < 3000; i++) {
+      const length = next(12);
+      let input = '';
+      for (let j = 0; j < length; j++) input += alphabet[next(alphabet.length)];
+      const once = normalizeNamespacePath(input);
+      // Nothing is left exactly when the input has no ASCII letter or digit.
+      expect(once === null).toBe(!/[a-z0-9]/i.test(input));
+      if (once === null) continue;
+      usable++;
+      expect(NAMESPACE_PATTERN.test(once)).toBe(true);
+      expect(normalizeNamespacePath(once)).toBe(once);
+    }
+    expect(usable).toBeGreaterThan(1000);
+  });
+
+  it('leaves a path that is already valid alone', () => {
+    for (const valid of ['platform', 'platform/admin', 'ai/models', 'domain/creative', 'a-b/c-d', 'x1/y2/z3']) {
+      expect(normalizeNamespacePath(valid)).toBe(valid);
+    }
+  });
+});
+
+describe('normalizeNamespaceList (Sprint 75, BL-028)', () => {
+  it('normalises, drops the unusable, removes duplicates and keeps the first-seen order', () => {
+    expect(normalizeNamespaceList(['Tavily Web Search', 'tavily-web-search', '!!!', 'B', 'a', 'b', ''])).toEqual(['tavily-web-search', 'b', 'a']);
+  });
+
+  it('gives an empty list for an empty list or for entries that are all unusable', () => {
+    expect(normalizeNamespaceList([])).toEqual([]);
+    expect(normalizeNamespaceList(['', '///', '!!!'])).toEqual([]);
+  });
+
+  it('leaves valid namespaces unchanged and in order', () => {
+    const valid = ['platform/admin', 'platform', 'admin', 'ai/models'];
+    expect(normalizeNamespaceList(valid)).toEqual(valid);
+  });
+
+  it('does not change the list it is given', () => {
+    const input = ['B', 'b'];
+    normalizeNamespaceList(input);
+    expect(input).toEqual(['B', 'b']);
   });
 });

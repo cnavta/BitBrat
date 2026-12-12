@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-12T02:11:16Z
+  updated_at: 2026-12-12T02:29:10Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1332,7 +1332,7 @@ items:
   - id: BL-028
     title: "Namespace normalisation at every writer and migration 036"
     priority: P2
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: WP-O5
@@ -1349,8 +1349,11 @@ items:
     verify:
       - "npx jest src/common/mcp src/apps/tool-orchestrator-service/modules/registry"
       - "throwaway postgres container: psql -f migrations/036-normalize-tool-namespaces.sql, twice"
-    evidence: []
-    updated_at: 2026-12-11T23:33:21Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-028-namespaces.md"
+      - "planning/sprint-75-nblegy/evidence/bl-028-migration-check.sh"
+      - "planning/sprint-75-nblegy/evidence/bl-028-migration-check.out.txt"
+    updated_at: 2026-12-12T02:29:10Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1366,6 +1369,16 @@ items:
         from: todo
         to: todo
         reason: "Test database is a throwaway container, not the local stack (REQ-007)."
+        turn_id: REQ-007
+      - at: 2026-12-12T02:11:33Z
+        from: todo
+        to: in-progress
+        reason: "Started: namespace normalisation at every writer and migration 036."
+        turn_id: REQ-007
+      - at: 2026-12-12T02:29:10Z
+        from: in-progress
+        to: done
+        reason: "Done: namespace normalisation at every writer, migration 036 proven on a throwaway PostgreSQL; staging dry run left to BL-036."
         turn_id: REQ-007
 
   - id: BL-029
