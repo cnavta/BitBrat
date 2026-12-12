@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-12T00:01:38Z
+  updated_at: 2026-12-12T00:18:16Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -567,7 +567,7 @@ items:
   - id: BL-013
     title: "Token authentication, session cookie, dev auto-grant and permission middleware"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: WP-A2
@@ -584,8 +584,9 @@ items:
       - "Cookies are parsed and written with the `cookie` package (new root dependency, in package.json and the lockfile)."
     verify:
       - "npx jest src/services/admin-ui/auth src/common/auth src/services/api-gateway src/apps/api-gateway"
-    evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-013-authentication.md"
+    updated_at: 2026-12-12T00:18:16Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -597,6 +598,16 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-12T00:01:43Z
+        from: todo
+        to: in-progress
+        reason: "Started: admin-ui authentication and permissions."
+        turn_id: REQ-007
+      - at: 2026-12-12T00:18:16Z
+        from: in-progress
+        to: done
+        reason: "Shared AuthService, bearer and cookie sessions, dev grant, permission gate; verify 11 suites/114 tests; full jest 6295 passed; supertest loopback flake fixed."
+        turn_id: REQ-007
 
   - id: BL-014
     title: "tool-orchestrator client and endpoint observer with caching"

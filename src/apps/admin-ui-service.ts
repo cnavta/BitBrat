@@ -7,6 +7,11 @@
  */
 import type { Request, Response } from 'express';
 import { Bit } from '../common/base-server';
+import { AuthService } from '../common/auth/api-token-auth';
+import type { IDocumentStore } from '../common/persistence/interfaces';
+import { TokenAuthenticator, type TokenVerifier } from '../services/admin-ui/auth/api-token-auth';
+import { mountAuthRoutes } from '../services/admin-ui/auth/login-routes';
+import { createPrincipalResolver } from '../services/admin-ui/auth/principal';
 import { AdminUiConfigError, loadAdminUiSettings, redactedSettings, type AdminUiSettings, type SettingsWarning } from '../services/admin-ui/config';
 import { mountApi } from '../services/admin-ui/http/api-router';
 import { mountStatic } from '../services/admin-ui/http/static';
@@ -20,11 +25,17 @@ export interface AdminUiServerOptions {
   env?: Record<string, string | undefined>;
   /** Modules to mount; defaults to the tool workbench. */
   modules?: AdminModule[];
+  /** API-token verifier; defaults to the shared AuthService over the document store (created on first use). */
+  tokenVerifier?: TokenVerifier;
 }
+
+/** How long a validated token, and so a session's permissions, is remembered (technical-architecture.md 7.5). */
+const TOKEN_CACHE_TTL_MS = 60_000;
 
 export class AdminUiServer extends Bit {
   readonly settings: AdminUiSettings;
   private readonly modules: AdminModule[];
+  private verifier?: TokenVerifier;
 
   constructor(options: AdminUiServerOptions = {}) {
     // Settings are read and validated once, before anything is served. A missing key stops startup, named.
@@ -33,6 +44,7 @@ export class AdminUiServer extends Bit {
     super({ serviceName: SERVICE_NAME, mcpExposure: 'platform-only', registerRootRoute: false });
     this.settings = loaded.settings;
     this.modules = options.modules ?? [toolsModule];
+    this.verifier = options.tokenVerifier;
     this.reportSettings(loaded.warnings);
     this.mountHttp();
   }
@@ -41,13 +53,30 @@ export class AdminUiServer extends Bit {
     const logger = this.getLogger();
     for (const w of warnings) logger.warn(w.event, w.fields);
     logger.info('admin_ui.config_loaded', redactedSettings(this.settings));
+    if (this.settings.devAutoGrant) {
+      // Local development only (env/local/admin-ui.yaml). A request with no credentials acts as dev:local.
+      logger.warn('admin_ui.dev_auto_grant_enabled', { uid: 'dev:local', message: 'Requests without credentials get every module permission. Never enable this outside local development.' });
+    }
+  }
+
+  /** The token verifier: injected, or the shared AuthService over the document store (resources start asynchronously). */
+  private tokenVerifier(): TokenVerifier {
+    if (!this.verifier) {
+      const store = this.getResource<IDocumentStore>('documentStore');
+      if (!store) throw new Error('documentStore resource is not available');
+      this.verifier = new AuthService(store, this.getLogger(), (store as { pool?: unknown }).pool, { cacheTtlMs: TOKEN_CACHE_TTL_MS });
+    }
+    return this.verifier;
   }
 
   private mountHttp(): void {
     const app = this.getApp();
     const logger = this.getLogger();
+    const tokens = new TokenAuthenticator(() => this.tokenVerifier(), logger);
+    const resolvePrincipal = createPrincipalResolver({ settings: this.settings, modules: this.modules, tokens });
     // The base class has registered /healthz, /readyz, /livez, /_debug/* and /mcp. Everything below is after them.
-    mountApi(app, { settings: this.settings, logger, modules: this.modules });
+    mountAuthRoutes(app, { settings: this.settings, logger, tokens });
+    mountApi(app, { settings: this.settings, logger, modules: this.modules, resolvePrincipal });
     mountStatic(app, { staticDir: this.settings.staticDir, logger });
     // Anything else (a POST to an unknown path, for instance) is a plain 404.
     app.use((_req: Request, res: Response) => {
