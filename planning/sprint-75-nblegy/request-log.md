@@ -146,3 +146,16 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Corrections to my own earlier statements**: the execution plan said the staging grant goes to "the row that holds `mcp:import`"; no such row exists.
 
 **State**: in-progress. BL-001 done; next BL-002.
+
+## Request 8 (REQ-008)
+**Timestamp**: 2026-12-12T00:01:00Z
+**Prompt**: "If local is working for your use cases, please continue. We are just not sure about the configuration and database state"
+**Interpretation**: The human relaxes REQ-007: local may be used where it works for what I need; the human is unsure of local's configuration and database state. This is not a request to fix local, and not an approval to touch staging differently.
+
+**Answer from the evidence already recorded (`evidence/bl-001-baseline.md`)**: local does not work for the runtime checks this sprint needs. (1) `npm run local` fails at `docker compose build --pull` on Docker 29.10.1 (it tries to pull the local-only `bitbrat-base`); it deploys only with a session-only wrapper that drops `--pull`. (2) The local database has no `platform_tool_registry` table: migrations are not applied by the deploy. (3) The local tool-orchestrator cannot reach its Bits (`MCP_AUTH_TOKEN` unresolved), so it has nothing to list. Together: no registry, no tools to advertise, no authenticated upstream. So staging stays the runtime target for acceptance (REQ-007 unchanged).
+
+**Actions**: none on local. The work in progress (BL-012, admin-ui skeleton) is verified by unit and HTTP tests that need no database or upstream. `env/local/admin-ui.yaml` exists so config validation and tests resolve the Bit's settings.
+
+**Open offer to the human**: if local should become usable for this sprint, it needs the `--pull` behaviour of `brat bit deploy` fixed (or a documented wrapper), migrations applied to the local database, and `MCP_AUTH_TOKEN` resolved for the orchestrator. I have not started any of that.
+
+**State**: in-progress. BL-001 to BL-011 done; BL-012 implemented, waiting for the full Jest run before it is marked done.

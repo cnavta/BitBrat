@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-11T23:55:31Z
+  updated_at: 2026-12-12T00:01:38Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -510,7 +510,7 @@ items:
   - id: BL-012
     title: "admin-ui Bit skeleton: service entry, configuration, module system, session route, error envelope, static serving"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: WP-A1
@@ -529,8 +529,9 @@ items:
     verify:
       - "npx jest src/apps/admin-ui-service.test.ts src/services/admin-ui"
       - "npm run brat -- config validate"
-    evidence: []
-    updated_at: 2026-12-11T23:36:53Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-012-admin-ui-skeleton.md"
+    updated_at: 2026-12-12T00:01:38Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -551,6 +552,16 @@ items:
         from: todo
         to: todo
         reason: "Added the base-class registerRootRoute option: BL-002 found the base GET / is registered before any setup hook (D-20)."
+        turn_id: REQ-007
+      - at: 2026-12-11T23:55:46Z
+        from: todo
+        to: in-progress
+        reason: "Started: admin-ui Bit skeleton."
+        turn_id: REQ-007
+      - at: 2026-12-12T00:01:38Z
+        from: in-progress
+        to: done
+        reason: "Skeleton, settings, session route, envelope, static serving, registerRootRoute; full jest 6257 passed; config validate passes."
         turn_id: REQ-007
 
   - id: BL-013

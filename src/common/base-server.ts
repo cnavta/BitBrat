@@ -96,6 +96,12 @@ export interface BaseServerOptions {
    * When omitted, the MCP transport is not wired (preserves legacy BaseServer behavior).
    */
   mcpExposure?: McpExposure;
+  /**
+   * Sprint 75 (D-20): set to false when the Bit serves its own `GET /` (admin-ui serves its web application
+   * there). The base constructor registers `GET /` before `setup` runs, so a later handler cannot win.
+   * Default true: every other Bit keeps the `{ message: '<service> up', ... }` JSON.
+   */
+  registerRootRoute?: boolean;
 }
 
 /**
@@ -215,7 +221,7 @@ export class Bit {
     }
 
     this.readinessCheckFn = opts.readinessCheck;
-    this.registerHealth(opts.healthPaths, opts.readinessCheck);
+    this.registerHealth(opts.healthPaths, opts.readinessCheck, opts.registerRootRoute !== false);
 
     if (typeof opts.setup === 'function') {
       opts.setup(this.app, this.config, this.resources);
@@ -1108,7 +1114,7 @@ export class Bit {
     };
   }
 
-  private registerHealth(healthPaths?: string[], readinessCheck?: () => boolean | Promise<boolean>) {
+  private registerHealth(healthPaths?: string[], readinessCheck?: () => boolean | Promise<boolean>, registerRootRoute = true) {
     let health = '/healthz';
     let ready = '/readyz';
     let live = '/livez';
@@ -1138,10 +1144,12 @@ export class Bit {
       res.status(200).json(this.buildHealthBody());
     });
 
-    // Root route for quick sanity
-    this.app.get('/', (_req: Request, res: Response) => {
-      res.status(200).json({ message: `${this.serviceName} up`, ...this.buildHealthBody() });
-    });
+    // Root route for quick sanity (a Bit that serves its own `/` sets registerRootRoute: false)
+    if (registerRootRoute) {
+      this.app.get('/', (_req: Request, res: Response) => {
+        res.status(200).json({ message: `${this.serviceName} up`, ...this.buildHealthBody() });
+      });
+    }
 
     // Default debug endpoint for redacted configuration
     this.app.get('/_debug/config', (_req: Request, res: Response) => {

@@ -1204,6 +1204,31 @@ services:
       # the optional numeric settings BIT_HEARTBEAT_TIMEOUT_MS, HEARTBEAT_CHECK_INTERVAL_MS,
       # TOOL_METRICS_AGGREGATE_INTERVAL_MS and TOOL_METRICS_RETENTION_DAYS (code defaults in
       # src/common/tool-lifecycle-config.ts). Every Bit also reads the optional BIT_HEARTBEAT_INTERVAL_MS.
+  admin-ui:
+    category: platform
+    profile: gateway
+    kind: gateway
+    mcp:
+      exposure: platform-only          # bit.* control plane only; the read API is HTTP (Sprint 75, D-4)
+    active: true
+    description: 'Administrative web UI and read API. First module: tool workbench.'
+    entry: src/apps/admin-ui-service.ts
+    # Documentation only: nothing in deploy tooling routes on paths (the cloud load balancer map is separate).
+    paths:
+      - /api/*
+      - /auth/*
+      - /*
+    # Every key under env and secrets is REQUIRED at startup. Optional settings (ADMIN_UI_*, OPERATOR_LOGIN_SECRET,
+    # OAUTH_FLOW_PUBLIC_URL, ...) are delivered through env overlays and are intentionally not listed here.
+    env:
+      - TOOL_ORCHESTRATOR_URL
+      - LLM_BOT_URL
+      - DATABASE_URL
+      - ADMIN_UI_ENVIRONMENT
+      - ADMIN_UI_PUBLIC_URL
+    secrets:
+      - MCP_AUTH_TOKEN
+      - ADMIN_UI_SESSION_SECRET
 executionContexts:
   local:
     description: Local Docker development environment

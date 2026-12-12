@@ -1,0 +1,19 @@
+# ============================================================================
+# admin-ui Configuration (Sprint 75)
+# ============================================================================
+# Purpose: Administrative web UI and read API (first module: tool workbench).
+# Local only: ADMIN_UI_DEV_AUTO_GRANT lets a request with no credentials act as dev:local.
+# Never set it in a staging or production overlay.
+# Secrets (MCP_AUTH_TOKEN, ADMIN_UI_SESSION_SECRET) come from .secure.local.
+# ============================================================================
+
+SERVICE_PORT: 3000
+ADMIN_UI_HOST_PORT: 3010
+
+ADMIN_UI_ENVIRONMENT: local
+ADMIN_UI_PUBLIC_URL: "http://localhost:3010"
+# TOOL_ORCHESTRATOR_URL is defined once for the platform (env/local/llm-bot.yaml); overlays are pooled into one
+# .env.brat, so it is not redefined here. admin-ui accepts the same value (with or without the /mcp suffix).
+LLM_BOT_URL: "http://llm-bot:3000"
+
+ADMIN_UI_DEV_AUTO_GRANT: "true"

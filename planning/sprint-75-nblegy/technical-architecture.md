@@ -648,7 +648,7 @@ Then edit the generated entry in `architecture.yaml` to:
     mcp:
       exposure: platform-only          # bit.* control plane only; the read API is HTTP (D-4)
     active: true
-    description: Administrative web UI and read API. First module: tool workbench.
+    description: 'Administrative web UI and read API. First module: tool workbench.'   # quoted: a plain scalar cannot contain ": "
     entry: src/apps/admin-ui-service.ts
     paths:
       - /api/*
@@ -753,6 +753,7 @@ Error envelope: `{ "error": { "code": string, "message": string, "details"?: unk
 | `not_found` | 404 | unknown route under `/api` |
 | `catalog_unavailable` | 503 | registry read failed |
 | `upstream_unavailable` | 503 | tool-orchestrator unreachable for a required call |
+| `internal_error` | 500 | unexpected failure in admin-ui (added in BL-012: an unexpected exception needs an envelope, and no other code is true for it). The message is generic; details stay in the log. |
 
 A comparison never fails because one endpoint failed: that endpoint's observation has state `failed` and the response is 200 (UIS `compare-configurations.failure`).
 

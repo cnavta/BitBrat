@@ -319,6 +319,7 @@ export const API_ERROR_CODES = [
   'not_found',
   'catalog_unavailable',
   'upstream_unavailable',
+  'internal_error',
 ] as const;
 export const apiErrorSchema = z.object({
   error: z.object({ code: z.enum(API_ERROR_CODES), message: z.string(), details: z.unknown().optional() }),
