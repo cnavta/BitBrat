@@ -32,3 +32,6 @@
 Acceptance mapping: missing key named (config + service tests, one per key); session route 200 with `authenticated: false`, environment, login methods, module list, registered through `AdminModule`; unknown `/api` path 404 envelope and `no-store` on every `/api` response; `GET /` is `index.html` for admin-ui and the existing JSON for a plain Bit; static serving without a build (plain page, Bit starts, API works), with a fixture (headers of TA 6.6, `/tools/compare` falls back, hashed assets immutable, missing file with an extension is 404, no path traversal, reserved prefixes never answered with the application); `/healthz` and `/mcp` answer as for any Bit.
 
 Not deployed (first deploy is BL-042, on staging).
+
+## Defect found later (BL-020, 2026-12-12)
+The static serving described above sent `index.html` with `res.sendFile(<absolute path>)`. `send` refuses an absolute path that contains a dot-directory, so `GET /` and every client-side route were **404 when the Bit ran from such a path** (this sprint's worktree is under `.worktrees/`). The fixture tests above live under the OS temp directory and could not show it; running the real Bit against the real web build did. Fixed in BL-020 (`res.sendFile('index.html', { root })`) with a regression test (`evidence/bl-020-web-package.md`).

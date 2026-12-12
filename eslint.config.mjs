@@ -36,6 +36,7 @@ export default tseslint.config(
     },
   },
   {
-    ignores: ["dist/**", "node_modules/**", "deprecated/**", "coverage/**"],
+    // web/ is its own package with its own ESLint config (Sprint 75): `npm run lint:web`.
+    ignores: ["dist/**", "node_modules/**", "deprecated/**", "coverage/**", "web/**"],
   }
 );

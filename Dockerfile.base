@@ -41,6 +41,11 @@ COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build
 
+# Sprint 75: build the admin-ui web application (web/admin-ui). It is a separate package with its own lockfile;
+# it imports the shared contracts from src/types/tool-workbench.ts (copied above), so it is built after src/.
+COPY web ./web
+RUN npm --prefix web/admin-ui ci && npm --prefix web/admin-ui run build
+
 # ---------- runner ----------
 FROM ${NODE_IMAGE} AS runner
 WORKDIR /workspace
@@ -63,6 +68,9 @@ RUN npm ci --omit=dev
 
 # Copy compiled application from builder stage
 COPY --from=builder /workspace/dist ./dist
+
+# Sprint 75: the built admin-ui web application; the admin-ui Bit serves it (ADMIN_UI_STATIC_DIR defaults to web/admin-ui/dist)
+COPY --from=builder /workspace/web/admin-ui/dist ./web/admin-ui/dist
 
 # Copy architecture.yaml for runtime config lookups
 COPY architecture.yaml ./architecture.yaml

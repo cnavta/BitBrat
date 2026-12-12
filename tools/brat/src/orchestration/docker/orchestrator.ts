@@ -34,6 +34,32 @@ export interface DockerOrchestratorOptions {
   allServiceNames?: string[]; // Sprint 379: Service names for PortManager integration in bulk deployments
 }
 
+/**
+ * Sprint 75 (technical-architecture.md 10.2, D-21): `web/` (the admin-ui web application) is synced to a remote host
+ * as source only. Its dependencies and its built output are made by the remote image build, so they are left out of
+ * the transfer. The patterns are written for rsync's `--relative` mode and end-match the path, so the root `dist/`
+ * (compiled TypeScript, which must travel) is not affected.
+ */
+export const WEB_SYNC_EXCLUDES: readonly string[] = ['web/**/node_modules', 'web/**/dist'];
+const WEB_SKIPPED_DIRS: ReadonlySet<string> = new Set(['node_modules', 'dist']);
+
+/** Files below `dir` (as paths relative to it) without the directories named in `skip`, in a stable order. */
+export function listFilesWithout(dir: string, skip: ReadonlySet<string>): string[] {
+  const out: string[] = [];
+  const walk = (rel: string): void => {
+    for (const entry of fs.readdirSync(path.join(dir, rel), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const next = rel === '' ? entry.name : path.join(rel, entry.name);
+      if (entry.isDirectory()) {
+        if (!skip.has(entry.name)) walk(next);
+      } else if (entry.isFile()) {
+        out.push(next);
+      }
+    }
+  };
+  walk('');
+  return out;
+}
+
 export class DockerOrchestrator {
   private readonly envResolver: EnvironmentResolver;
   private readonly composeFactory: ComposeFactory;
@@ -574,6 +600,9 @@ export class DockerOrchestrator {
       'firestore.rules',
       'firestore.indexes.json',
       'dummy-creds.json',
+      // Sprint 75: the admin-ui web application is synced as source; remove the previous copy so a deleted or
+      // renamed file does not stay in the build context
+      'web',
       // Sprint 374: Remove old .secure.{ENV} file/directory for fresh sync
       securePattern,
     ];
@@ -654,6 +683,8 @@ export class DockerOrchestrator {
       'config',
       // Tools directory (contains brat CLI source)
       'tools',
+      // Sprint 75: admin-ui web application (source only: see WEB_SYNC_EXCLUDES)
+      'web',
       // Sprint 374: Secure files directory (if exists as directory)
       ...(fs.existsSync(path.join(this.options.repoRoot, secureDir)) &&
           fs.statSync(path.join(this.options.repoRoot, secureDir)).isDirectory() ? [secureDir] : []),
@@ -677,6 +708,9 @@ export class DockerOrchestrator {
       // The generated env file is not written in a dry run, so it is not on disk to be found above.
       const wouldSync = filesToSync.includes('.env.brat') ? filesToSync : [...filesToSync, '.env.brat'];
       console.log(`[dry-run] Would sync ${wouldSync.length} path(s) to ${sshTarget}:${remoteDir}: ${wouldSync.join(', ')}`);
+      if (wouldSync.includes('web')) {
+        console.log(`[dry-run] Would leave out of the sync: ${WEB_SYNC_EXCLUDES.join(', ')}`);
+      }
       await this.syncAdcCredentials(target);
       return;
     }
@@ -684,7 +718,8 @@ export class DockerOrchestrator {
     if (filesToSync.length === 0) return;
 
     // Try rsync first as it is much more efficient for directories
-    const rsyncResult = await execCmd('rsync', ['-azR', ...filesToSync, `${sshTarget}:${remoteDir}`], { 
+    const rsyncExcludes = filesToSync.includes('web') ? WEB_SYNC_EXCLUDES.map((pattern) => `--exclude=${pattern}`) : [];
+    const rsyncResult = await execCmd('rsync', ['-azR', ...rsyncExcludes, ...filesToSync, `${sshTarget}:${remoteDir}`], { 
       cwd: this.options.repoRoot 
     });
 
@@ -698,6 +733,16 @@ export class DockerOrchestrator {
 
         // Ensure parent directory exists on remote
         await execCmd('ssh', [sshTarget, `mkdir -p ${remoteParent}`]);
+
+        if (file === 'web') {
+          // Sprint 75: scp has no excludes, so copy the source files one by one (no dependencies, no built output).
+          for (const rel of listFilesWithout(localPath, WEB_SKIPPED_DIRS)) {
+            const remoteFile = path.join(remotePath, rel);
+            await execCmd('ssh', [sshTarget, `mkdir -p ${path.dirname(remoteFile)}`]);
+            await execCmd('scp', [path.join(localPath, rel), `${sshTarget}:${remoteFile}`]);
+          }
+          continue;
+        }
 
         if (fs.statSync(localPath).isDirectory()) {
           // For directories, sync content. scp -r localDir remoteParent/ puts localDir inside remoteParent/

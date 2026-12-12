@@ -1,0 +1,68 @@
+/* Plain CSS with custom properties; light and dark follow the system (technical-architecture.md 8.1, 8.4).
+   Text colours were chosen for at least 4.5:1 on their background in both themes (src/test/styles.test.ts checks it). */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --surface: #f3f5f8;
+  --text: #1a1d21;
+  --muted: #4a5260;
+  --border: #b4bcc8;
+  --link: #0b4fc2;
+  --accent: #0b4fc2;
+  --accent-text: #ffffff;
+  --danger: #a31515;
+  --focus: #0b4fc2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12151a;
+    --surface: #1c2027;
+    --text: #e8eaed;
+    --muted: #aab2bf;
+    --border: #4a5260;
+    --link: #8ab4f8;
+    --accent: #8ab4f8;
+    --accent-text: #0b1a33;
+    --danger: #ff9b9b;
+    --focus: #8ab4f8;
+  }
+}
+
+* { box-sizing: border-box; }
+html { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; line-height: 1.5; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+a { color: var(--link); }
+h1 { font-size: 1.4rem; margin: 0 0 0.5rem; }
+h2 { font-size: 1.1rem; margin: 1rem 0 0.5rem; }
+.muted { color: var(--muted); }
+.error { color: var(--danger); }
+
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+button, .button {
+  font: inherit; cursor: pointer; padding: 0.4rem 0.9rem; border-radius: 6px; border: 1px solid var(--accent);
+  background: var(--accent); color: var(--accent-text); text-decoration: none; display: inline-block;
+}
+button:disabled { opacity: 0.6; cursor: not-allowed; }
+input { font: inherit; padding: 0.4rem 0.6rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); width: 100%; }
+label { display: block; margin: 0.5rem 0 0.25rem; }
+form button { margin-top: 0.75rem; }
+
+.centered { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1.25rem; width: min(28rem, 100%); }
+.login-methods { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: 0.5rem; }
+
+.shell { min-height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+.shell-header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; padding: 0.6rem 1rem; background: var(--surface); border-bottom: 1px solid var(--border); }
+.shell-header p { margin: 0; }
+.brand { font-weight: 700; }
+.env-badge { border: 1px solid var(--border); border-radius: 999px; padding: 0.1rem 0.7rem; }
+.module-nav { list-style: none; display: flex; gap: 1rem; margin: 0; padding: 0; }
+.who { margin-left: auto !important; }
+main#main { padding: 1rem; }
+main#main:focus { outline: none; }
+
+.skip-link { position: absolute; left: -999px; top: 0; background: var(--bg); color: var(--link); padding: 0.5rem 1rem; z-index: 10; }
+.skip-link:focus { left: 0; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

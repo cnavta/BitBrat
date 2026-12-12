@@ -14,3 +14,7 @@ dist
 planning
 .idea
 *.iml
+# Sprint 75: the entries above (node_modules, dist) match only the root of the build context.
+# Keep a local web/admin-ui/node_modules and its dist out of the context; the image builds them itself.
+**/node_modules
+web/**/dist

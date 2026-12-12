@@ -35,6 +35,16 @@ describe('admin-ui', () => {
     fs.writeFileSync(path.join(dir, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
     return dir;
   };
+  /** The same fixture below a dot-named directory, as in a checkout under `.worktrees/` (see static.ts). */
+  const fixtureDirUnderDotDirectory = (): string => {
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), '.admin-ui-hidden-'));
+    dirs.push(parent);
+    const dir = path.join(parent, 'dist');
+    fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><html><body><div id="root">fixture app</div></body></html>');
+    fs.writeFileSync(path.join(dir, 'assets', 'app-abc123.js'), 'console.log("app");');
+    return dir;
+  };
   const emptyDir = (): string => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'admin-ui-nostatic-'));
     dirs.push(dir);
@@ -174,6 +184,18 @@ describe('admin-ui', () => {
       expect(res.headers['x-content-type-options']).toBe('nosniff');
       expect(res.headers['referrer-policy']).toBe('same-origin');
       expect(res.headers['cache-control']).toBe('no-cache');
+    });
+
+    it('serves the application when the build directory path contains a dot-directory (a checkout under .worktrees/)', async () => {
+      const dir = fixtureDirUnderDotDirectory();
+      expect(dir).toContain(`${path.sep}.admin-ui-hidden-`);
+      const app = make({ ADMIN_UI_STATIC_DIR: dir }).getApp();
+      for (const url of ['/', '/tools/compare?a=root', '/login']) {
+        const res = await (await client(app)).get(url).set('Accept', 'text/html');
+        expect([url, res.status]).toEqual([url, 200]);
+        expect(res.text).toContain('fixture app');
+      }
+      expect((await (await client(app)).get('/assets/app-abc123.js')).status).toBe(200);
     });
 
     it('GET /tools/compare (a client-side route) falls back to index.html', async () => {

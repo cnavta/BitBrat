@@ -60,7 +60,9 @@ export function mountStatic(app: Express, opts: { staticDir: string; logger: Log
     // A request for a file (it has an extension) that express.static did not find is a 404, not the application.
     if (built && hasFileExtension(req.path)) return next();
     if (!built) return sendHtml(res, () => void res.status(200).type('html').send(NOT_BUILT_PAGE));
-    return sendHtml(res, () => res.sendFile(indexPath));
+    // `root`, not the absolute path: `send` refuses (404) an absolute path that has a dot-directory in it, for example
+    // a checkout under `.worktrees/` or a mount below `/srv/.app/`. With `root` only the part below it is checked.
+    return sendHtml(res, () => res.sendFile('index.html', { root: opts.staticDir }));
   });
 
   return { built };

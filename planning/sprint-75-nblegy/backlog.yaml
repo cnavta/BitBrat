@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-12T01:28:52Z
+  updated_at: 2026-12-12T01:49:58Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -989,7 +989,7 @@ items:
   - id: BL-020
     title: "Web package, application shell, sign-in page and build integration"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: WP-W1
@@ -1010,8 +1010,9 @@ items:
       - "docker build -f Dockerfile.base . && docker run --rm <image> ls web/admin-ui/dist"
       - "npx jest tools/brat/src/orchestration/docker"
       - "npm run brat -- bit deploy admin-ui --context staging --dry-run (lists web; no transfer)"
-    evidence: []
-    updated_at: 2026-12-11T23:36:54Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-020-web-package.md"
+    updated_at: 2026-12-12T01:49:58Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1027,6 +1028,11 @@ items:
         from: todo
         to: todo
         reason: "Added the staging sync-list and .dockerignore changes: BL-002 found web/ would not reach the staging build context (D-21)."
+        turn_id: REQ-007
+      - at: 2026-12-12T01:49:58Z
+        from: todo
+        to: done
+        reason: "Web package, shell, sign-in page and build integration done: 81 web tests, 15 new Jest tests, image builds and contains web/admin-ui/dist, real Chrome renders the app from the real Bit with an empty console, staging dry-run lists web and changes nothing, 14/14 and 19/23 (+3 redundant guards caught together, 1 weak test fixed) mutations, 15 loaded runs clean, full jest 562 suites / 6501 tests, lint at baseline. Found and fixed a 404 in BL-012's static serving under dot-directory paths and a CSP console message from Zod's eval probe."
         turn_id: REQ-007
 
   - id: BL-021
