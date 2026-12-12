@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-12T01:23:22Z
+  updated_at: 2026-12-12T01:28:52Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -833,7 +833,7 @@ items:
   - id: BL-034
     title: "Staging preparation: read-only checks and the settings list for the human"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: partnership
     work_package: WP-V1
@@ -850,8 +850,9 @@ items:
     verify:
       - "ssh root@staging.bitbrat.lan docker ps --format (read-only)"
       - "gcloud auth print-access-token >/dev/null; echo $?"
-    evidence: []
-    updated_at: 2026-12-11T23:51:20Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-034-staging-preparation.md"
+    updated_at: 2026-12-12T01:28:52Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -872,6 +873,11 @@ items:
         from: todo
         to: todo
         reason: "Added from BL-009: list live advertised names per endpoint (root, /mcp/utility, /mcp/domain), report any longer than 128 characters or with a character outside A-Za-z0-9_.-/ (the new builder would shorten or omit them)."
+        turn_id: REQ-007
+      - at: 2026-12-12T01:28:52Z
+        from: todo
+        to: done
+        reason: "Staging preparation done, read-only: admin-ui port 3020 proposed (3001-3019 used), admin-ui is the only service to add (20 active, 19 running), deploys do not apply migrations/*.sql, secure files and staging overlays copied and verified, gcloud 0, settings list written for the human (BL-035). BL-001 container count corrected (26, not 25)."
         turn_id: REQ-007
 
   - id: BL-035

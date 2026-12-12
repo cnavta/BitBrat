@@ -26,7 +26,7 @@ Consequence for `validate_deliverable.sh` (BL-003): ESLint runs on the files the
 
 Host `staging.bitbrat.lan`. Method: `docker ps`, `docker inspect` (variable names only), a node probe copied into and run inside the tool-orchestrator container using the container's own `MCP_AUTH_TOKEN` (never printed; probe file removed afterwards), `psql` through a script file in the postgres container (count and permission queries only).
 
-- Containers: 25 running, all `healthy` except `context-pack` (unhealthy), `nats-box`, `ollama`, `promtail` (no health check); all up 2 days. One exited container: `bitbrat-staging-bitbrat-base-1` (exit 0, the build-only base).
+- Containers: 26 running (**corrected in BL-034**: this file first said 25; recounted from `docker ps -a`: 22 healthy, 1 unhealthy, 3 with no health check; all were up 2 days both times), all `healthy` except `context-pack` (unhealthy), `nats-box`, `ollama`, `promtail` (no health check); all up 2 days. One exited container: `bitbrat-staging-bitbrat-base-1` (exit 0, the build-only base).
 - `platform_tool_registry`: 259 rows, 259 `active`.
 - `tools/list` observed through the MCP SDK client:
 
