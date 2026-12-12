@@ -7,14 +7,13 @@
  */
 import type { Router } from 'express';
 import { z } from 'zod';
-import { parseEndpointRef, type ConfigRef, type EndpointRef } from '../../../../../common/tool-discovery/references';
-import { catalogResponseSchema, inquirySchema, type CatalogResponse } from '../../../../../types/tool-workbench';
+import type { ConfigRef } from '../../../../../common/tool-discovery/references';
+import { catalogResponseSchema, inquirySchema, type CatalogResponse, type ResolvedConfiguration } from '../../../../../types/tool-workbench';
 import type { AdminUiSettings } from '../../../config';
 import { ApiError } from '../../../http/errors';
 import { buildFacets, DEFAULT_LIMIT, MAX_LIMIT, normalizeNamespaceFilter, queryCatalog } from '../catalog';
-import { ConfigurationRefError } from '../configurations';
 import type { ToolsServices } from '../services';
-import { assertEnvironment, callerOf, parseConfigParam, parseQuery, route, sendJson } from './common';
+import { assertEnvironment, callerOf, distinctEndpoints, parseConfigParam, parseQuery, route, sendJson } from './common';
 
 const querySchema = inquirySchema
   .pick({ env: true, q: true, ns: true, source: true, status: true, a: true, b: true, refresh: true })
@@ -75,22 +74,12 @@ async function observedNames(
   refresh: boolean,
 ): Promise<NonNullable<CatalogResponse['observedNames']>> {
   const needle = q.toLowerCase();
-  const endpoints = new Map<string, EndpointRef>();
+  const resolved: ResolvedConfiguration[] = [];
   for (const ref of configRefs) {
-    if (ref === undefined) continue;
-    let resolved;
-    try {
-      resolved = await services.configurations.resolve(ref);
-    } catch (err) {
-      if (err instanceof ConfigurationRefError) throw new ApiError('invalid_request', err.message);
-      throw err;
-    }
-    for (const e of resolved.endpoints) {
-      const parsed = parseEndpointRef(e);
-      if (parsed.ok) endpoints.set(e, parsed.value);
-    }
+    if (ref !== undefined) resolved.push(await services.configurations.resolve(ref));
   }
-  const observations = await services.observer.observeMany([...endpoints.values()], { registryIds, refresh });
+  const endpoints = distinctEndpoints(resolved);
+  const observations = await services.observer.observeMany(endpoints, { registryIds, refresh });
   const out: NonNullable<CatalogResponse['observedNames']> = [];
   for (const o of observations) {
     for (const ad of o.advertisements) {
