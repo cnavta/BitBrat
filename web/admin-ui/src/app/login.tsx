@@ -10,6 +10,23 @@ const PROVIDER_LABEL = { twitch: 'Twitch', discord: 'Discord' } as const;
 const tokenAnswer = z.object({ authenticated: z.boolean(), uid: z.string() });
 
 /**
+ * What `/login?error=<code>` says. The code comes from the address bar after a redirect from `/auth/callback`, so it is
+ * untrusted: only these fixed texts are ever shown, and any other value reads as `invalid_login`.
+ */
+const INVALID_LOGIN_MESSAGE = 'That sign-in could not be completed. Start again from this page.';
+const SIGN_IN_ERRORS: Record<string, string> = {
+  access_denied: 'The sign-in was cancelled at the provider.',
+  login_failed: 'The provider could not sign you in. Try again.',
+  invalid_login: INVALID_LOGIN_MESSAGE,
+};
+
+function signInErrorMessage(code: string | null): string | null {
+  if (!code) return null;
+  const known = Object.prototype.hasOwnProperty.call(SIGN_IN_ERRORS, code) ? SIGN_IN_ERRORS[code] : undefined;
+  return known ?? INVALID_LOGIN_MESSAGE;
+}
+
+/**
  * `/login`: the sign-in methods the session route reports (technical-architecture.md 7.2, 8.2). OAuth providers are
  * links (a full-page navigation: the provider answers with redirects); the token form posts to `/auth/token`.
  * The token lives only in the input while it is typed: it is not kept in state after the post, in storage or in the URL.
@@ -19,6 +36,7 @@ export function LoginPage() {
   const queryClient = useQueryClient();
   const [params] = useSearchParams();
   const returnTo = safeReturnTo(params.get('return_to'), '/');
+  const redirectedError = signInErrorMessage(params.get('error'));
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -93,9 +111,9 @@ export function LoginPage() {
             </button>
           </form>
         )}
-        {failure && (
+        {(failure ?? redirectedError) && (
           <p role="alert" className="error">
-            {failure}
+            {failure ?? redirectedError}
           </p>
         )}
       </section>

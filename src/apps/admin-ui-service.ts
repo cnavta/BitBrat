@@ -8,9 +8,12 @@
 import type { Request, Response } from 'express';
 import { Bit } from '../common/base-server';
 import { AuthService } from '../common/auth/api-token-auth';
+import { DocumentStoreUserRepo } from '../services/auth/user-repo';
 import type { IDocumentStore } from '../common/persistence/interfaces';
 import { TokenAuthenticator, type TokenVerifier } from '../services/admin-ui/auth/api-token-auth';
+import { JtiStore } from '../services/admin-ui/auth/jti-store';
 import { mountAuthRoutes } from '../services/admin-ui/auth/login-routes';
+import { PermissionResolver, type UserLookup } from '../services/admin-ui/auth/permission-resolver';
 import { createPrincipalResolver } from '../services/admin-ui/auth/principal';
 import { AdminUiConfigError, loadAdminUiSettings, redactedSettings, type AdminUiSettings, type SettingsWarning } from '../services/admin-ui/config';
 import { mountApi } from '../services/admin-ui/http/api-router';
@@ -27,6 +30,8 @@ export interface AdminUiServerOptions {
   modules?: AdminModule[];
   /** API-token verifier; defaults to the shared AuthService over the document store (created on first use). */
   tokenVerifier?: TokenVerifier;
+  /** Reads `auth_users` rows to resolve a signed-in human's roles; defaults to the document store (created on first use). */
+  users?: UserLookup;
 }
 
 /** How long a validated token, and so a session's permissions, is remembered (technical-architecture.md 7.5). */
@@ -36,6 +41,7 @@ export class AdminUiServer extends Bit {
   readonly settings: AdminUiSettings;
   private readonly modules: AdminModule[];
   private verifier?: TokenVerifier;
+  private users?: UserLookup;
 
   constructor(options: AdminUiServerOptions = {}) {
     // Settings are read and validated once, before anything is served. A missing key stops startup, named.
@@ -45,6 +51,7 @@ export class AdminUiServer extends Bit {
     this.settings = loaded.settings;
     this.modules = options.modules ?? [toolsModule];
     this.verifier = options.tokenVerifier;
+    this.users = options.users;
     this.reportSettings(loaded.warnings);
     this.mountHttp();
   }
@@ -69,13 +76,24 @@ export class AdminUiServer extends Bit {
     return this.verifier;
   }
 
+  /** `auth_users` over the document store; read only (`getById`). Created on first use, like the token verifier. */
+  private userLookup(): UserLookup {
+    if (!this.users) {
+      const store = this.getResource<IDocumentStore>('documentStore');
+      if (!store) throw new Error('documentStore resource is not available');
+      this.users = new DocumentStoreUserRepo(store);
+    }
+    return this.users;
+  }
+
   private mountHttp(): void {
     const app = this.getApp();
     const logger = this.getLogger();
     const tokens = new TokenAuthenticator(() => this.tokenVerifier(), logger);
-    const resolvePrincipal = createPrincipalResolver({ settings: this.settings, modules: this.modules, tokens });
+    const permissions = new PermissionResolver({ settings: this.settings, modules: this.modules, users: () => this.userLookup(), logger });
+    const resolvePrincipal = createPrincipalResolver({ settings: this.settings, modules: this.modules, tokens, permissions });
     // The base class has registered /healthz, /readyz, /livez, /_debug/* and /mcp. Everything below is after them.
-    mountAuthRoutes(app, { settings: this.settings, logger, tokens });
+    mountAuthRoutes(app, { settings: this.settings, logger, tokens, jtis: new JtiStore() });
     mountApi(app, { settings: this.settings, logger, modules: this.modules, resolvePrincipal });
     mountStatic(app, { staticDir: this.settings.staticDir, logger });
     // Anything else (a POST to an unknown path, for instance) is a plain 404.

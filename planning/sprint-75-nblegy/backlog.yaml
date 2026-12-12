@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-12T04:02:31Z
+  updated_at: 2026-12-12T04:27:25Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1481,7 +1481,7 @@ items:
   - id: BL-031
     title: "admin-ui OAuth sign-in and permissions for signed-in humans"
     priority: P2
-    status: in-progress
+    status: done
     approval: approved
     owner: llm
     work_package: WP-L2
@@ -1498,8 +1498,9 @@ items:
     verify:
       - "npx jest src/services/admin-ui/auth"
       - "npm run test:web"
-    evidence: []
-    updated_at: 2026-12-12T04:00:08Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-031-admin-ui-oauth-sign-in.md"
+    updated_at: 2026-12-12T04:27:25Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1515,6 +1516,11 @@ items:
         from: todo
         to: in-progress
         reason: "Started: admin-ui OAuth sign-in and permissions for signed-in humans"
+        turn_id: REQ-008
+      - at: 2026-12-12T04:27:25Z
+        from: in-progress
+        to: done
+        reason: "admin-ui OAuth sign-in done: login start and callback routes (nonce cookie, signed request, single-use bounded jti store, nonce checked before the jti is spent), session cookie oauth:<provider>, PermissionResolver (operators, read-only auth_users roles through ADMIN_UI_ROLE_PERMISSIONS, banned none, 60 s cache, fail closed), provider list on /api/v1/session, login error texts and no-access page with the platform ID. 140 new server tests and 14 new web tests; full jest exit 0 (6993 passed); mutation checks 99 + 22 mutants all caught after survivors were closed; not deployed, not yet seen with a real provider (BL-039)."
         turn_id: REQ-008
 
   - id: BL-032

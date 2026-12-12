@@ -70,5 +70,6 @@ export function readSession(req: Request, secret: string): SessionPayload | null
   if (typeof payload.uid !== 'string' || payload.uid.length === 0) return null;
   if (typeof payload.method !== 'string' || !METHODS.includes(payload.method)) return null;
   if (payload.method === 'api-token' && (typeof payload.tokenId !== 'string' || payload.tokenId.length === 0)) return null;
+  if (payload.method.startsWith('oauth:') && !payload.uid.startsWith(`${payload.method.slice('oauth:'.length)}:`)) return null;
   return payload as SessionPayload;
 }

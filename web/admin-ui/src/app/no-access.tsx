@@ -9,7 +9,15 @@ export function NoAccess({ session, what }: { session: Session; what: string }) 
       <p>
         You are signed in as <strong>{principalLabel(session)}</strong>, but this account does not have access to {what}.
       </p>
-      <p className="muted">Ask an administrator of the {session.environment} environment to grant it.</p>
+      {session.principal && (
+        <p>
+          Platform ID: <code>{session.principal.uid}</code>
+        </p>
+      )}
+      <p className="muted">
+        To get access, ask an administrator of the {session.environment} environment to add this ID to the operators or to give the account the
+        admin role.
+      </p>
     </section>
   );
 }

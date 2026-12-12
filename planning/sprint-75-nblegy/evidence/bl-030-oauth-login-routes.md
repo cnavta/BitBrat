@@ -1,6 +1,6 @@
 # BL-030 — oauth-flow operator sign-in routes and provider user identity
 
-**Date**: 2026-12-12 · **Request**: REQ-008 (the latest request; BL-030 is part of the approved backlog, REQ-006) · **Result**: done in code and tests; **not deployed**, not yet seen on a real provider (BL-042 deploys, BL-037 signs in on staging)
+**Date**: 2026-12-12 · **Request**: REQ-008 (the latest request; BL-030 is part of the approved backlog, REQ-006) · **Result**: done in code and tests; **not deployed**, not yet seen on a real provider (BL-042 and BL-037 deploy, BL-039 signs in on staging)
 
 ## What was added
 | Where | Change |
@@ -66,8 +66,10 @@
 | `npx jest src/services/oauth src/apps/oauth-service` **without `--forceExit`** | does not return: the `createApp` suites leave handles open (`oauth-service.test.ts` does the same at the commit before this item, checked in a throwaway worktree). CI sets `forceExit`; locally pass `--forceExit` |
 
 ## Observations for the human (nothing changed for these)
-1. **Twitch with an empty `scope=`.** Sign-in asks Twitch for no scopes (H2). I have not seen a real Twitch accept an authorize request with an empty `scope`; the first live check is BL-037. If Twitch refuses, the change is one value in `DEFAULT_LOGIN_SCOPES` and needs a decision on which scope to ask for (for example `openid` with the OIDC claims, or `user:read:email`, which shows an email consent).
+1. **Twitch with an empty `scope=`.** Sign-in asks Twitch for no scopes (H2). I have not seen a real Twitch accept an authorize request with an empty `scope`; the first live check is BL-039. If Twitch refuses, the change is one value in `DEFAULT_LOGIN_SCOPES` and needs a decision on which scope to ask for (for example `openid` with the OIDC claims, or `user:read:email`, which shows an email consent).
 2. **To turn sign-in on at staging** (BL-035/BL-042): oauth-flow needs `OPERATOR_LOGIN_SECRET` (the same value admin-ui has), `OPERATOR_LOGIN_REDIRECT_BASE` and `OPERATOR_LOGIN_CLIENTS`, delivered by overlay as TA 10.3 lists; the two provider consoles need the redirect URIs of BL-033. Until the secret is set the routes answer 503, so deploying this change alone adds no sign-in.
 3. **`oauth-flow` is `min: 0` on cloud.** Sign-in keeps no server state (request, state and assertion are signed), so scale-to-zero is fine; the single-use `jti` memory lives in admin-ui (`min: 1`).
 4. **Browser binding and single use** are in admin-ui (see the contract above). A stolen assertion URL is useless without the nonce cookie and for more than 60 s.
 5. **TA §13 rows to add in BL-032**: decisions 1–4 and 6–8 above.
+
+**Correction (2026-12-12, while closing BL-031)**: this file first named BL-037 as the step where a real sign-in is tried. BL-037 deploys the remaining changes; the real Twitch/Discord sign-in, and so the first live check of the empty `scope=`, is BL-039. The two mentions above now say BL-039.

@@ -3,9 +3,11 @@
  *
  *  POST /auth/token   { token }  turns an API token into a session cookie
  *  POST /auth/logout             clears the cookie
+ *  GET  /auth/login/:provider    starts an OAuth sign-in through oauth-flow     (oauth-login.ts)
+ *  GET  /auth/callback           finishes it and sets the session cookie        (oauth-login.ts)
  *
- * Both require `Content-Type: application/json`; with SameSite=Lax this stops cross-site form posts. The OAuth
- * sign-in routes are added by BL-031. Nothing here logs a token, a cookie or an assertion.
+ * The two POSTs require `Content-Type: application/json`; with SameSite=Lax this stops cross-site form posts. The two
+ * GETs are the browser's redirect chain. Nothing here logs a token, a cookie or an assertion.
  */
 import type { Express, NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
@@ -13,15 +15,17 @@ import type { Logger } from '../../../common/logging';
 import type { AdminUiSettings } from '../config';
 import { ApiError, apiErrorHandler, sendError } from '../http/errors';
 import type { TokenAuthenticator } from './api-token-auth';
+import type { JtiStore } from './jti-store';
+import { mountOAuthLoginRoutes } from './oauth-login';
 import { clearedSessionCookie, sessionCookie } from './session';
 
 const tokenBody = z.object({ token: z.string().min(1).max(512) });
 
 export function mountAuthRoutes(
   app: Express,
-  deps: { settings: AdminUiSettings; logger: Logger; tokens: TokenAuthenticator },
+  deps: { settings: AdminUiSettings; logger: Logger; tokens: TokenAuthenticator; jtis: JtiStore },
 ): void {
-  const { settings, logger, tokens } = deps;
+  const { settings, logger, tokens, jtis } = deps;
 
   app.use('/auth', (_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -58,6 +62,8 @@ export function mountAuthRoutes(
     res.setHeader('Set-Cookie', clearedSessionCookie(req));
     res.status(200).json({ authenticated: false });
   });
+
+  mountOAuthLoginRoutes(app, { settings, logger, jtis });
 
   // Unknown /auth paths and errors (bad JSON, validation) use the same envelope as /api.
   app.use('/auth', (_req: Request, res: Response) => sendError(res, 'not_found', 'No such route'));

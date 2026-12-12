@@ -52,6 +52,30 @@ describe('the shell', () => {
     expect(screen.queryByText(/catalog and comparison views/)).toBeNull();
   });
 
+  it('shows a signed-in person without access their platform ID and how access is granted', async () => {
+    withSession(
+      sessionFixture({
+        principal: { uid: 'twitch:55501', displayName: 'Newcomer', method: 'oauth:twitch' },
+        permissions: [],
+        modules: [{ id: 'tools', title: 'Tool workbench', basePath: '/tools', permitted: false }],
+      }),
+    );
+    renderAt(<App />, '/tools');
+    const heading = await screen.findByRole('heading', { name: 'No access' });
+    const card = heading.closest('section') as HTMLElement;
+    expect(within(card).getByText('Newcomer')).toBeInTheDocument(); // the name
+    expect(within(card).getByText('twitch:55501').tagName).toBe('CODE'); // and, separately, the ID an administrator needs
+    expect(card).toHaveTextContent('Platform ID: twitch:55501');
+    expect(card).toHaveTextContent('ask an administrator of the staging environment to add this ID to the operators or to give the account the admin role');
+  });
+
+  it('shows the same page at "/" when no module is permitted at all, with the ID', async () => {
+    withSession(sessionFixture({ principal: { uid: 'discord:777', method: 'oauth:discord' }, permissions: [], modules: [{ id: 'tools', title: 'Tool workbench', basePath: '/tools', permitted: false }] }));
+    renderAt(<App />, '/');
+    const heading = await screen.findByRole('heading', { name: 'No access' });
+    expect(heading.closest('section')).toHaveTextContent('Platform ID: discord:777');
+  });
+
   it('says "No access" for one module when another one is permitted', async () => {
     withSession(sessionFixture({ modules: [{ id: 'tools', title: 'Tool workbench', basePath: '/tools', permitted: false }, { id: 'ops', title: 'Operations', basePath: '/ops', permitted: true }] }));
     renderAt(<App />, '/tools');

@@ -60,7 +60,7 @@ describe('admin-ui settings: required keys', () => {
 
 describe('admin-ui settings: values and defaults', () => {
   it('reads the required values and strips trailing slashes from URLs the browser sees', () => {
-    const { settings, warnings } = loadAdminUiSettings({ ...VALID, OAUTH_FLOW_PUBLIC_URL: 'http://staging.bitbrat.lan:3001//' });
+    const { settings, warnings } = loadAdminUiSettings({ ...VALID, OAUTH_FLOW_PUBLIC_URL: 'http://staging.bitbrat.lan:3001//', OPERATOR_LOGIN_SECRET: 'login-secret-fake' });
     expect(settings).toMatchObject({
       toolOrchestratorUrl: VALID.TOOL_ORCHESTRATOR_URL,
       llmBotUrl: VALID.LLM_BOT_URL,
@@ -98,6 +98,7 @@ describe('admin-ui settings: values and defaults', () => {
       ADMIN_UI_SESSION_TTL_HOURS: '2',
       ADMIN_UI_OBSERVATION_TTL_MS: '0',
       OPERATOR_LOGIN_SECRET: 'login-secret-fake',
+      OAUTH_FLOW_PUBLIC_URL: 'http://staging.bitbrat.lan:3001',
       ADMIN_UI_STATIC_DIR: '/srv/web',
     });
     expect(settings).toMatchObject({

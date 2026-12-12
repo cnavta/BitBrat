@@ -119,6 +119,19 @@ export function loadAdminUiSettings(env: EnvSource = process.env): { settings: A
     warnings.push({ event: 'admin_ui.config.unknown_login_providers', fields: { setting: 'ADMIN_UI_LOGIN_PROVIDERS', ignored: unknownProviders } });
   }
 
+  // OAuth sign-in needs both halves; one alone leaves it off, which is easy to miss.
+  const operatorLoginSecret = read(env, 'OPERATOR_LOGIN_SECRET');
+  if ((operatorLoginSecret === undefined) !== (oauthFlowPublicUrl === undefined)) {
+    warnings.push({
+      event: 'admin_ui.config.oauth_sign_in_incomplete',
+      fields: { missing: operatorLoginSecret === undefined ? 'OPERATOR_LOGIN_SECRET' : 'OAUTH_FLOW_PUBLIC_URL', effect: 'OAuth sign-in is off' },
+    });
+  }
+  // The session secret stays private to admin-ui; the login secret is shared with oauth-flow.
+  if (operatorLoginSecret !== undefined && operatorLoginSecret === read(env, 'ADMIN_UI_SESSION_SECRET')) {
+    warnings.push({ event: 'admin_ui.config.login_secret_reused', fields: { settings: ['OPERATOR_LOGIN_SECRET', 'ADMIN_UI_SESSION_SECRET'], advice: 'use two different secrets' } });
+  }
+
   let rolePermissions = DEFAULT_ROLE_PERMISSIONS;
   const rawRoles = read(env, 'ADMIN_UI_ROLE_PERMISSIONS');
   if (rawRoles !== undefined) {
@@ -135,7 +148,7 @@ export function loadAdminUiSettings(env: EnvSource = process.env): { settings: A
     publicUrl: publicUrl.replace(/\/+$/, ''),
     mcpAuthToken: get('MCP_AUTH_TOKEN'),
     sessionSecret: get('ADMIN_UI_SESSION_SECRET'),
-    operatorLoginSecret: read(env, 'OPERATOR_LOGIN_SECRET'),
+    operatorLoginSecret,
     oauthFlowPublicUrl: oauthFlowPublicUrl?.replace(/\/+$/, ''),
     loginProviders,
     operators: list(read(env, 'ADMIN_UI_OPERATORS')),

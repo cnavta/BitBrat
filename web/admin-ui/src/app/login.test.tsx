@@ -147,3 +147,58 @@ describe('the login page', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });
 });
+
+describe('the login page after a sign-in that did not finish (BL-031)', () => {
+  it.each([
+    ['access_denied', 'The sign-in was cancelled at the provider.'],
+    ['login_failed', 'The provider could not sign you in. Try again.'],
+    ['invalid_login', 'That sign-in could not be completed. Start again from this page.'],
+  ])('shows a fixed message for ?error=%s, and keeps the sign-in methods', async (code, message) => {
+    tokenServer({ accept: true, methods: ['twitch', 'discord', 'token'] });
+    renderAt(<App />, `/login?error=${code}`);
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.getByRole('link', { name: 'Sign in with Twitch' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Token')).toBeInTheDocument();
+  });
+
+  it.each(['<script>alert(1)</script>', 'constructor', '__proto__', 'toString', 'unknown', ''])('shows the generic message, never the text, for ?error=%s', async (code) => {
+    tokenServer({ accept: true, methods: ['twitch', 'token'] });
+    renderAt(<App />, `/login?error=${encodeURIComponent(code)}`);
+    if (code === '') {
+      await screen.findByRole('link', { name: 'Sign in with Twitch' });
+      expect(screen.queryByRole('alert')).toBeNull();
+      return;
+    }
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('That sign-in could not be completed. Start again from this page.');
+    expect(alert.textContent).not.toContain(code);
+    expect(document.body.innerHTML).not.toContain('<script>');
+  });
+
+  it('shows no message without an error, and a rejected token replaces the redirect message', async () => {
+    tokenServer({ accept: false, methods: ['token'] });
+    renderAt(<App />, '/login?error=access_denied');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The sign-in was cancelled at the provider.');
+    await userEvent.type(screen.getByLabelText('Token'), TOKEN);
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in with token' }));
+    expect(await screen.findByText('The token is not valid')).toBeInTheDocument();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('puts the provider buttons above the token form', async () => {
+    tokenServer({ accept: true, methods: ['twitch', 'discord', 'token'] });
+    renderAt(<App />, '/login');
+    const twitch = await screen.findByRole('link', { name: 'Sign in with Twitch' });
+    const discord = screen.getByRole('link', { name: 'Sign in with Discord' });
+    const tokenField = screen.getByLabelText('Token');
+    expect(twitch.compareDocumentPosition(discord) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(discord.compareDocumentPosition(tokenField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('the provider links do not carry the error code on to the next sign-in', async () => {
+    tokenServer({ accept: true, methods: ['twitch'] });
+    renderAt(<App />, `/login?error=login_failed&return_to=${encodeURIComponent('/tools/catalog')}`);
+    const link = await screen.findByRole('link', { name: 'Sign in with Twitch' });
+    expect(link).toHaveAttribute('href', `/auth/login/twitch?return_to=${encodeURIComponent('/tools/catalog')}`);
+  });
+});
