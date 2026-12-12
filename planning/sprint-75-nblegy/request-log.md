@@ -158,4 +158,4 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 
 **Open offer to the human**: if local should become usable for this sprint, it needs the `--pull` behaviour of `brat bit deploy` fixed (or a documented wrapper), migrations applied to the local database, and `MCP_AUTH_TOKEN` resolved for the orchestrator. I have not started any of that.
 
-**State**: in-progress. BL-001 to BL-017 done (BL-012 admin-ui skeleton, BL-013 authentication, BL-014 orchestrator client and observer, BL-015 configurations and catalog routes, BL-016 comparison route, BL-017 inspection route); next BL-018. No reply to the open local-environment offer yet.
+**State**: in-progress. BL-001 to BL-018 done (BL-012 admin-ui skeleton, BL-013 authentication, BL-014 orchestrator client and observer, BL-015 configurations and catalog routes, BL-016 comparison route, BL-017 inspection route, BL-018 explanation route); next BL-034 (staging preparation, read-only). No reply to the open local-environment offer yet.

@@ -294,6 +294,11 @@ export const explanationSchema = z.object({
 });
 export type Explanation = z.infer<typeof explanationSchema>;
 
+/** What `GET /api/v1/tools/explanation` answers when the read itself failed: no reason is ever invented (section 6.4). */
+export const explanationUnknownSchema = z.object({ outcome: z.literal('unknown'), message: z.string() });
+export type ExplanationUnknown = z.infer<typeof explanationUnknownSchema>;
+export const explanationResponseSchema = z.union([explanationSchema, explanationUnknownSchema]);
+
 // ---------------------------------------------------------------------------------------------
 // Inquiry parameters (section 4.8): one set for the browser URL, the HTTP API and the agent tools
 // ---------------------------------------------------------------------------------------------
