@@ -255,6 +255,25 @@ describe('planAdvertisements', () => {
     expect(plan.advertised.map((x) => x.origin)).toEqual(['registry', 'registry', 'own']);
   });
 
+  it('own tools with a row: one that is skipped is reported as omitted (duplicate-name); one without a row is not', () => {
+    const plan = planAdvertisements({
+      scope: { kind: 'root', cap: 10 },
+      registryTools: [tool('reg-bit-info', 'bit.info')],
+      ownTools: [
+        { name: 'bit.info', toolId: 'internal:tool-orchestrator/bit.info' }, // a registry tool took the name
+        { name: 'bit.drain' },                                              // advertised
+        { name: 'a:b', toolId: 'internal:tool-orchestrator/a:b' },          // first of two that sanitise to a_b
+        { name: 'a/b', toolId: 'internal:tool-orchestrator/a/b' },          // second: duplicate
+        { name: 'bit.info' },                                               // skipped, but has no row: nothing to report
+      ],
+    });
+    expect(plan.advertised.map((x) => x.name)).toEqual(['bit.info', 'bit.drain', 'a_b']);
+    expect(plan.omitted).toEqual([
+      { toolId: 'internal:tool-orchestrator/bit.info', reason: 'duplicate-name' },
+      { toolId: 'internal:tool-orchestrator/a/b', reason: 'duplicate-name' },
+    ]);
+  });
+
   it('own tools: two own tools that sanitise to one name give one', () => {
     const plan = planAdvertisements({ scope: { kind: 'root', cap: 10 }, registryTools: [], ownTools: [{ name: 'a:b' }, { name: 'a/b' }] });
     expect(plan.advertised.map((x) => x.name)).toEqual(['a_b']);

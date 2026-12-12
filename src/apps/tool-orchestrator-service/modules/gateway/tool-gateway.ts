@@ -47,7 +47,7 @@ type SendProgressUpdateArgs = z.infer<typeof SendProgressUpdateSchema>;
 /**
  * Internal Tool Handler Function Type
  */
-type InternalToolHandler = (
+export type InternalToolHandler = (
   args: unknown,
   context: ToolExecutionContext
 ) => Promise<ToolResult>;
@@ -199,6 +199,18 @@ export class ToolGateway implements IToolGateway {
       tools: Array.from(this.internalTools.keys()),
       count: this.internalTools.size
     });
+  }
+
+  /**
+   * Register the function that runs an internal tool's registry row (`source: 'internal'`).
+   * Sprint 75 (BL-029): tool-orchestrator registers each own tool under its row ID
+   * (`internal:tool-orchestrator/<name>`), so a call through a namespace endpoint or the REST endpoint executes.
+   * A second registration for the same ID replaces the first. The handler runs after the same RBAC and status
+   * checks as every other tool.
+   */
+  registerInternalTool(id: string, handler: InternalToolHandler): void {
+    this.internalTools.set(id, handler);
+    this.logger?.debug('tool_gateway.internal_tool.registered', { toolId: id });
   }
 
   /**
@@ -736,15 +748,21 @@ export class ToolGateway implements IToolGateway {
     // Timeout enforcement
     // Sprint 66: Use optional chaining on config (defensive fix)
     const timeout = tool.config?.timeoutMs || this.config.defaultTimeoutMs;
+    let timer: NodeJS.Timeout | undefined;
     const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error(`Tool execution timeout: ${timeout}ms`)), timeout);
+      timer = setTimeout(() => reject(new Error(`Tool execution timeout: ${timeout}ms`)), timeout);
     });
 
     // Execute with timeout
     const executionPromise = this.executeInternalUnsafe(tool, args, context);
 
-    const result = await Promise.race([executionPromise, timeoutPromise]);
-    return result;
+    try {
+      return await Promise.race([executionPromise, timeoutPromise]);
+    } finally {
+      // Sprint 75 (BL-029): the timer used to outlive every call that finished in time (30 s each by default).
+      // Own tools now run through here, so it would keep a process, or a test run, alive after each call.
+      if (timer) clearTimeout(timer);
+    }
   }
 
   /**

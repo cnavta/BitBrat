@@ -54,9 +54,10 @@ import {
 import { IntervalWarner, MCP_NAMESPACE_TOOL_COUNT_WARN } from '../common/tool-count-warning';
 import { HeartbeatMonitor } from './tool-orchestrator-service/modules/lifecycle/heartbeat-monitor';
 import type { IDocumentStore } from '../common/persistence/interfaces';
-import { BitLifecycleCoordinator, type ToolTransitionBatch } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
+import { BitLifecycleCoordinator, TOOL_REGISTRY_COLLECTION, type ToolTransitionBatch } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
 import { isToolUnavailableError } from './tool-orchestrator-service/modules/gateway/tool-unavailable-error';
 import { isServableTool } from './tool-orchestrator-service/modules/lifecycle/tool-status-policy';
+import { OWN_TOOL_NAMESPACE, ownToolGatewayHandler, ownToolRowId, rootPlanInputs, syncOwnToolRows, isOwnToolRow } from './tool-orchestrator-service/modules/registry/own-tool-rows';
 import { RegistryWatcher } from '../common/mcp/registry-watcher';
 import {
   createMcpServerStore,
@@ -421,6 +422,10 @@ export class ToolOrchestratorServer extends Bit {
       // Register MCP tools
       this.registerMcpTools();
       this.getLogger().info('tool_orchestrator.mcp_tools_registered');
+
+      // Sprint 75 (BL-029, TA 5.4): every own tool gets a registry row (and a gateway handler under that row's ID).
+      // After the tools are registered and before the first cache load, so the first tools/list already sees them.
+      await this.syncOwnToolRowsAtStartup();
 
       // Sprint 62: Task 1.4 - Load tools from PostgreSQL BEFORE starting MCP server
       // CRITICAL: This must happen before MCP server initialization so aggregated tools
@@ -1335,6 +1340,82 @@ Returns composition metadata (id, name, version, contentHash).`,
   }
 
   /**
+   * Version of this service, as `bit.info` reports it (architecture.yaml project.version).
+   */
+  private ownServiceVersion(): string {
+    try {
+      const arch = (this.constructor as any).loadArchitectureYaml?.();
+      return String(arch?.project?.version || '0.0.0');
+    } catch {
+      return '0.0.0';
+    }
+  }
+
+  /**
+   * Sprint 75 (BL-029, TA 5.4): give every own tool a registry row, `internal:tool-orchestrator/<name>`.
+   *
+   * - Rows are written through the document store, never `ToolRegistry.registerTool` (its duplicate check is by
+   *   canonical name, and other Bits' rows already use `bit.info`). Rows of tools that no longer exist are deleted.
+   * - Each own tool's handler is also registered in the gateway under its row ID, so `tools/call` through
+   *   `/mcp/tool-orchestrator` or the REST endpoint executes it.
+   * - `internal.tool.registered.v2` goes out for newly created rows only, as discovery does.
+   * Fail-open: when anything here fails root still serves the own tools bare, only without a row to name.
+   */
+  private async syncOwnToolRowsAtStartup(): Promise<void> {
+    const logger = this.getLogger();
+    if (!this.toolRegistry || !this.documentStore) return;
+    const registry = this.toolRegistry;
+    const documentStore = this.documentStore;
+    const registered: Array<[string, { description: string; schema: any; handler: (args: any, extra?: any) => Promise<any> }]> =
+      Array.from(((this as any).registeredTools as Map<string, any>).entries());
+
+    try {
+      const result = await syncOwnToolRows({
+        tools: registered.map(([name, tool]) => [name, { description: tool.description, schema: tool.schema }] as const),
+        serviceVersion: this.ownServiceVersion(),
+        store: {
+          listOwn: async () => (await registry.queryTools({ source: ['internal'] })).filter((row) => isOwnToolRow(row)),
+          put: (row) => documentStore.set(TOOL_REGISTRY_COLLECTION, row.id, row),
+          merge: (id, updates) => registry.updateTool(id, updates),
+          remove: (id) => registry.deleteTool(id, { reason: 'own tool is no longer registered', trigger: 'discovery', removedBy: this.serviceName }),
+        },
+      });
+
+      for (const [name, tool] of registered) {
+        if (result.withRow.includes(name)) {
+          this.toolGateway?.registerInternalTool(ownToolRowId(name), ownToolGatewayHandler(tool) as any);
+        }
+      }
+      for (const row of result.created) void this.toolEvents?.publishRegistered(row, { trigger: 'discovery' });
+
+      if (result.created.length > 0) {
+        try {
+          await registry.refreshNamespaceMetadata(OWN_TOOL_NAMESPACE);
+        } catch (err) {
+          logger.warn('tool_orchestrator.own_tool_rows.namespace_metadata_failed', { error: err instanceof Error ? err.message : String(err) });
+        }
+      }
+
+      const summary = {
+        ownTools: registered.length,
+        created: result.created.length,
+        updated: result.updated.length,
+        updatedFields: result.updated.map((u) => `${u.id}: ${u.fields.join(',')}`),
+        unchanged: result.unchanged.length,
+        deleted: result.deleted,
+        skipped: result.skipped,
+      };
+      if (result.skipped.length > 0) logger.warn('tool_orchestrator.own_tool_rows.synced_with_skips', summary);
+      else logger.info('tool_orchestrator.own_tool_rows.synced', summary);
+    } catch (err) {
+      logger.warn('tool_orchestrator.own_tool_rows.sync_failed', {
+        error: err instanceof Error ? err.message : String(err),
+        message: 'Own tools are still served bare on root, without a registry row.',
+      });
+    }
+  }
+
+  /**
    * Load all compositions from PostgreSQL and register them as MCP tools.
    * Sprint 65 Task 1.3: Composition loading on startup
    */
@@ -1516,7 +1597,12 @@ Returns composition metadata (id, name, version, contentHash).`,
 
       // Load servable tools (see servableTools) from the PostgreSQL registry cache (not just admin tools)
       // CRITICAL: This must include tools from all registered MCP servers and Bits
-      const allTools = this.servableTools(this.getAllToolsFromRegistry());
+      // Sprint 75 (BL-029): the rows of the service's own tools are not registry tools here: root serves those bare,
+      // below, and the plan names their row in `_meta` (rootPlanInputs, also used by the explanation).
+      const ownToolNames: string[] = Array.from(baseThis.registeredTools.keys() as Iterable<string>);
+      const { registryTools: allTools, ownTools: plannedOwnTools } = rootPlanInputs(
+        this.getAllToolsFromRegistry(), ownToolNames, isServableTool,
+      );
 
       // Sprint 66 FIX: Limit tools/list response to prevent SSE write buffer overflow
       // Problem: Returning all 504 tools causes EINVAL (write buffer exceeded) and service crash
@@ -1533,7 +1619,7 @@ Returns composition metadata (id, name, version, contentHash).`,
       const plan = planAdvertisements({
         scope: { kind: 'root', cap: maxToolsLimit },
         registryTools: allTools,
-        ownTools: Array.from(baseThis.registeredTools.keys() as Iterable<string>).map((name) => ({ name })),
+        ownTools: plannedOwnTools,
       });
       const registryToolsById = new Map(allTools.map((t) => [t.id, t] as const));
       const registryAdvertised = plan.advertised.filter((a) => a.origin === 'registry').length;
@@ -1691,6 +1777,8 @@ Returns composition metadata (id, name, version, contentHash).`,
           server.registerTool(sanitizedName, {
             description: tool.description,
             inputSchema: tool.schema, // These are Zod schemas - safe to pass
+            // Sprint 75 (BL-029, TA 5.2): an own tool that has a registry row names it; one without a row carries no key.
+            ...(entry.toolId !== undefined && { _meta: buildRegistryMeta(entry.toolId, entry.derivation) }),
           }, async (args: any, ctx: any) => {
             // Sprint 71 (BL-020): with an inputSchema the SDK calls (validatedArgs, ctx). This read the
             // arguments from the first parameter as if it were the context, so every own tool ran with {}.
@@ -2935,6 +3023,7 @@ Returns composition metadata (id, name, version, contentHash).`,
           getTool: (id) => registry.getTool(id),
           isServable: isServableTool,
           rootRows: () => this.getAllToolsFromRegistry(),
+          ownToolNames: () => Array.from((this as any).registeredTools.keys() as Iterable<string>),
           queryNamespacePrefix: (paths) => registry.queryToolsByNamespacePrefix(paths),
           rootCap: parseInt(process.env.MCP_MAX_TOOLS_LIST || '200', 10),
           now: () => new Date(),

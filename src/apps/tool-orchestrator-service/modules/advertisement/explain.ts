@@ -9,6 +9,7 @@ import type { Explanation } from '../../../../types/tool-workbench';
 import { parseEndpointRef, formatEndpointRef } from '../../../../common/tool-discovery/references';
 import type { ToolRegistryDocument } from '../types';
 import { planAdvertisements } from './advertisement-builder';
+import { isOwnToolRow, rootPlanInputs } from '../registry/own-tool-rows';
 
 export interface ExplainDeps {
   /** The registry row for an ID, or null. */
@@ -17,6 +18,8 @@ export interface ExplainDeps {
   isServable: (tool: ToolRegistryDocument) => boolean;
   /** Rows root serves from (the in-memory cache), before the servable filter. */
   rootRows: () => ToolRegistryDocument[];
+  /** Names of tool-orchestrator's own tools, as root registers them (Sprint 75, BL-029). */
+  ownToolNames: () => string[];
   /** The registry's namespace-prefix query, the one `/mcp/<namespace>` uses. */
   queryNamespacePrefix: (paths: string[]) => Promise<ToolRegistryDocument[]>;
   /** `MCP_MAX_TOOLS_LIST` as the root path reads it. */
@@ -47,15 +50,20 @@ export async function explainAdvertisement(
   const row = await deps.getTool(input.toolId);
   if (!row) return omitted('not-found');
 
-  // 2. tools/list serves only servable tools.
-  if (!deps.isServable(row)) return omitted('status-not-servable', { status: row.status });
+  // 2. tools/list serves only servable tools. Root serves an own tool by its bare name whatever its row's status
+  //    says (it always has), so for an own-tool row that is not a reason on root.
+  const ownRowOnRoot = endpoint.value.kind === 'root' && isOwnToolRow(row);
+  if (!ownRowOnRoot && !deps.isServable(row)) return omitted('status-not-servable', { status: row.status });
 
   // 3. Candidate list for the endpoint, exactly as the serving path builds it.
   let servable: ToolRegistryDocument[];
+  let ownTools: Array<{ name: string; toolId?: string }> = [];
   if (endpoint.value.kind === 'root') {
-    servable = deps.rootRows().filter(deps.isServable);
+    const cached = deps.rootRows();
     // Root serves from the in-memory cache; a row the cache does not hold is not served by root.
-    if (!servable.some((t) => t.id === row.id)) return omitted('not-found');
+    if (!cached.some((t) => t.id === row.id)) return omitted('not-found');
+    // The same inputs `getMcpServer()` plans from: registry tools without the own-tool rows, and the own tools.
+    ({ registryTools: servable, ownTools } = rootPlanInputs(cached, deps.ownToolNames(), deps.isServable));
   } else {
     servable = (await deps.queryNamespacePrefix([endpoint.value.path])).filter(deps.isServable);
     if (!servable.some((t) => t.id === row.id)) return omitted('not-in-namespace', { namespaces: row.namespaces ?? [] });
@@ -65,7 +73,7 @@ export async function explainAdvertisement(
   const plan = planAdvertisements({
     scope: endpoint.value.kind === 'root' ? { kind: 'root', cap: deps.rootCap } : { kind: 'namespace', paths: [endpoint.value.path] },
     registryTools: servable,
-    ownTools: [],
+    ownTools,
   });
   const advertised = plan.advertised.find((a) => a.toolId === row.id);
   if (advertised) {

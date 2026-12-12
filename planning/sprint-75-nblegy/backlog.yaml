@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-12T02:29:10Z
+  updated_at: 2026-12-12T03:15:21Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1384,7 +1384,7 @@ items:
   - id: BL-029
     title: "Registry rows for tool-orchestrator's own tools"
     priority: P2
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: WP-O4
@@ -1403,8 +1403,9 @@ items:
       - "All tool-orchestrator suites pass."
     verify:
       - "npx jest src/apps/tool-orchestrator-service"
-    evidence: []
-    updated_at: 2026-12-11T23:36:54Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-029-own-tool-rows.md"
+    updated_at: 2026-12-12T03:15:21Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1420,6 +1421,11 @@ items:
         from: todo
         to: todo
         reason: "Named the schema helper after BL-002 found the base class does not convert schemas itself."
+        turn_id: REQ-007
+      - at: 2026-12-12T03:15:21Z
+        from: todo
+        to: done
+        reason: "Done: own-tool rows synced at startup, gateway handlers under the row IDs, root unchanged plus _meta, explanation updated; verified by unit and real-client tests, not deployed."
         turn_id: REQ-007
 
   - id: BL-030

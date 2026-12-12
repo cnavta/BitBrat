@@ -1199,6 +1199,15 @@ export class ToolRegistry implements IToolRegistry {
   }
 
   /**
+   * Refresh the `platform_tool_namespaces` row of a namespace (tool count, display name, parent).
+   * Sprint 75 (BL-029): for rows written outside `registerTool` (the own-tool rows), so the namespace they
+   * live in has the metadata row every registered namespace has. Throws when the store fails.
+   */
+  async refreshNamespaceMetadata(namespacePath: string): Promise<void> {
+    await this.updateNamespaceToolCount(namespacePath);
+  }
+
+  /**
    * Update namespace metadata with current tool count
    * Sprint 67: Tool Namespacing Foundation
    *

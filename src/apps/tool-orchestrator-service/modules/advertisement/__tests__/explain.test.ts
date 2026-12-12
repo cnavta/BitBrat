@@ -13,6 +13,7 @@ function deps(rows: ToolRegistryDocument[], over: Partial<ExplainDeps> = {}): Ex
     getTool: async (id) => rows.find((r) => r.id === id) ?? null,
     isServable: isServableTool,
     rootRows: () => rows,
+    ownToolNames: () => [],
     queryNamespacePrefix: async (paths) => rows.filter((r) => (r.namespaces ?? []).some((ns) => paths.some((p) => underPrefix(ns, p)))),
     rootCap: 200,
     now: () => NOW,
@@ -155,5 +156,61 @@ describe('explain: input handling', () => {
     };
     await explainAdvertisement({ toolId: 't1', endpoint: 'ns:n' }, spy);
     expect(calls).toEqual(['getTool', 'queryNamespacePrefix']);
+  });
+});
+
+// Sprint 75 (BL-029): rows of the service's own tools. Root serves those bare, a namespace endpoint serves them as any row.
+describe('explain: own-tool rows (BL-029)', () => {
+  const ownRow = (name: string, extra: Record<string, unknown> = {}): ToolRegistryDocument =>
+    ({
+      id: `internal:tool-orchestrator/${name}`, canonicalName: name, namespaces: ['tool-orchestrator'], status: 'active', source: 'internal',
+      sourceMetadata: { bit: { name: 'tool-orchestrator', version: '1.0.0' } }, ...extra,
+    }) as unknown as ToolRegistryDocument;
+  const OWN = ['tool.list', 'bit.info'];
+
+  it('root: an own-tool row is advertised under its bare name, derivation bare', async () => {
+    const d = deps([ownRow('tool.list'), ownRow('bit.info'), row('t1', 'counter.get', ['utility'])], { ownToolNames: () => OWN });
+    expect(await explain('internal:tool-orchestrator/tool.list', 'root', d)).toEqual({
+      toolId: 'internal:tool-orchestrator/tool.list', endpoint: 'root', outcome: 'advertised', advertisedName: 'tool.list', derivation: 'bare', evaluatedAt: NOW.toISOString(),
+    });
+  });
+
+  it('namespace endpoint: the same row is advertised as tool-orchestrator.<name>, namespaced', async () => {
+    const d = deps([ownRow('tool.list'), ownRow('bit.info')], { ownToolNames: () => OWN });
+    expect(await explain('internal:tool-orchestrator/bit.info', 'ns:tool-orchestrator', d)).toMatchObject({
+      outcome: 'advertised', advertisedName: 'tool-orchestrator.bit.info', derivation: 'namespaced',
+    });
+  });
+
+  it('root: an own-tool row does not count toward the cap and is not planned as a registry tool', async () => {
+    // cap 1: one registry tool fits; the own tools are outside the cap
+    const d = deps([ownRow('tool.list'), row('a', 'x', ['n']), row('b', 'y', ['n'])], { ownToolNames: () => ['tool.list'], rootCap: 1 });
+    expect(await explain('internal:tool-orchestrator/tool.list', 'root', d)).toMatchObject({ outcome: 'advertised', advertisedName: 'tool.list' });
+    expect(await explain('a', 'root', d)).toMatchObject({ outcome: 'advertised' });
+    expect(await explain('b', 'root', d)).toMatchObject({ outcome: 'omitted', reason: 'over-cap', detail: { cap: 1, servable: 2 } });
+  });
+
+  it('root: a registry tool that took the bare name wins, and the own-tool row is duplicate-name', async () => {
+    const d = deps([ownRow('tool.list'), row('mcp:other', 'tool.list', [])], { ownToolNames: () => ['tool.list'] });
+    expect(await explain('internal:tool-orchestrator/tool.list', 'root', d)).toMatchObject({ outcome: 'omitted', reason: 'duplicate-name' });
+    expect(await explain('mcp:other', 'root', d)).toMatchObject({ outcome: 'advertised', advertisedName: 'tool.list' });
+  });
+
+  it('root: an own tool is served whatever its row\'s status says, so a disabled row is still advertised', async () => {
+    const d = deps([ownRow('tool.list', { status: 'disabled' })], { ownToolNames: () => ['tool.list'] });
+    expect(await explain('internal:tool-orchestrator/tool.list', 'root', d)).toMatchObject({ outcome: 'advertised', advertisedName: 'tool.list' });
+  });
+
+  it('namespace endpoint: a disabled own-tool row is status-not-servable, as any row', async () => {
+    const d = deps([ownRow('tool.list', { status: 'disabled' })], { ownToolNames: () => ['tool.list'] });
+    expect(await explain('internal:tool-orchestrator/tool.list', 'ns:tool-orchestrator', d)).toMatchObject({
+      outcome: 'omitted', reason: 'status-not-servable', detail: { status: 'disabled' },
+    });
+  });
+
+  it('root: an own-tool row the cache does not hold is not-found', async () => {
+    const r = ownRow('tool.list');
+    const d = deps([r], { rootRows: () => [], ownToolNames: () => ['tool.list'] });
+    expect(await explain(r.id, 'root', d)).toMatchObject({ outcome: 'omitted', reason: 'not-found' });
   });
 });

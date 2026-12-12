@@ -322,6 +322,82 @@ describe('ToolGateway - Internal Tool Execution', () => {
     });
   });
 
+  describe('registerInternalTool (Sprint 75, BL-029)', () => {
+    const ROW_ID = 'internal:tool-orchestrator/tool.list';
+    const rowTool = () => createInternalTool({ id: ROW_ID, canonicalName: 'tool.list' });
+    const reply = (text: string) => ({ content: [{ type: 'text' as const, text }] });
+
+    it('runs the handler registered under a row ID, with the arguments and the context', async () => {
+      mockToolRegistry.getTool.mockResolvedValue(rowTool());
+      mockModelRegistry.getModel.mockResolvedValue(createModel());
+      const handler = jest.fn(async () => reply('listed'));
+      toolGateway.registerInternalTool(ROW_ID, handler);
+      const context = createContext();
+
+      const result = await toolGateway.execute(ROW_ID, { source: ['internal'] }, context);
+
+      expect(handler).toHaveBeenCalledWith({ source: ['internal'] }, context);
+      expect(result.content[0].text).toBe('listed');
+    });
+
+    it('a second registration for the same ID replaces the first', async () => {
+      mockToolRegistry.getTool.mockResolvedValue(rowTool());
+      mockModelRegistry.getModel.mockResolvedValue(createModel());
+      const first = jest.fn(async () => reply('first'));
+      const second = jest.fn(async () => reply('second'));
+      toolGateway.registerInternalTool(ROW_ID, first);
+      toolGateway.registerInternalTool(ROW_ID, second);
+
+      const result = await toolGateway.execute(ROW_ID, {}, createContext());
+
+      expect(first).not.toHaveBeenCalled();
+      expect(result.content[0].text).toBe('second');
+    });
+
+    it('does not replace the built-in handler of another ID', async () => {
+      toolGateway.registerInternalTool(ROW_ID, async () => reply('x'));
+      mockToolRegistry.getTool.mockResolvedValue(createInternalTool());
+      mockModelRegistry.getModel.mockResolvedValue(createModel());
+      mockToolRegistry.getTool.mockResolvedValue(createInternalTool());
+      const result = await toolGateway.execute('agent.sendProgressUpdate', { message: 'hi' }, createContext());
+      expect(result.content[0].text).not.toBe('x');
+    });
+
+    it('a row whose handler was never registered fails with "handler not found"', async () => {
+      mockToolRegistry.getTool.mockResolvedValue(rowTool());
+      mockModelRegistry.getModel.mockResolvedValue(createModel());
+      await expect(toolGateway.execute(ROW_ID, {}, createContext())).rejects.toThrow(`Internal tool handler not found: ${ROW_ID}`);
+    });
+
+    it('the handler runs after RBAC: a role the row requires, and the caller lacks, stops the call', async () => {
+      mockToolRegistry.getTool.mockResolvedValue(createInternalTool({
+        id: ROW_ID, canonicalName: 'tool.list',
+        rbac: { userRoles: { required: ['admin'], denied: [] }, modelRoles: { required: [], denied: [] }, modelTiers: { allowed: [], denied: [] } },
+      }));
+      mockModelRegistry.getModel.mockResolvedValue(createModel());
+      const handler = jest.fn(async () => reply('ran'));
+      toolGateway.registerInternalTool(ROW_ID, handler);
+
+      await expect(toolGateway.execute(ROW_ID, {}, createContext({ userRoles: ['user'] }))).rejects.toThrow(/Access denied/);
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('a call that finishes in time leaves no timeout timer behind', async () => {
+      jest.useFakeTimers();
+      try {
+        mockToolRegistry.getTool.mockResolvedValue(rowTool());
+        mockModelRegistry.getModel.mockResolvedValue(createModel());
+        toolGateway.registerInternalTool(ROW_ID, async () => reply('done'));
+        const before = jest.getTimerCount();
+        const result = await toolGateway.execute(ROW_ID, {}, createContext());
+        expect(result.content[0].text).toBe('done');
+        expect(jest.getTimerCount()).toBe(before);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+  });
+
   describe('Internal Tool Timeout', () => {
     it('should enforce timeout for internal tool execution', async () => {
       const tool = createInternalTool({

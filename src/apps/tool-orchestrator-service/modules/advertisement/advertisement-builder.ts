@@ -193,7 +193,11 @@ export function planAdvertisements(input: {
     for (const own of input.ownTools) {
       const name = sanitizeOwnToolName(own.name);
       // A registry tool that took the name, or whose ID is the name, wins (the rule the service has always applied).
-      if (taken.has(name) || registryIds.has(name)) continue;
+      // An own tool that has a row is reported as omitted, so the explanation can say why it is not on root.
+      if (taken.has(name) || registryIds.has(name)) {
+        if (own.toolId !== undefined) omitted.push({ toolId: own.toolId, reason: 'duplicate-name' });
+        continue;
+      }
       taken.add(name);
       advertised.push({ name, ...(own.toolId !== undefined && { toolId: own.toolId }), derivation: 'bare', origin: 'own' });
     }
