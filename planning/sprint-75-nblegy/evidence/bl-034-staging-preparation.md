@@ -87,3 +87,5 @@ Secrets, in the worktree's `.secure.staging/.env` (never read or printed by the 
 | `gcloud auth print-access-token >/dev/null; echo $?` | 0 |
 | `cmp` of both secure files, `diff -rq` of `env/staging` | identical |
 | `git status` after the copies | clean (nothing from the copies is visible to git) |
+
+**Correction (2026-12-12, REQ-009)**: the pinned port `3020` above is wrong after the human's `--all` deploy of that day. The automatically assigned block is now 3001 to 3026 (event-router holds 3020) and admin-ui was given 3027, which is free on the host. Use `ADMIN_UI_HOST_PORT: 3027`, `ADMIN_UI_PUBLIC_URL: "http://staging.bitbrat.lan:3027"` and `OPERATOR_LOGIN_CLIENTS: "admin-ui=http://staging.bitbrat.lan:3027/auth/callback"`. The snapshot in section 1 (ports 3001 to 3019) was true when taken; it did not hold after the deploy, so re-read the ports before pinning.

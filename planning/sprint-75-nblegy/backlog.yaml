@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-12T04:27:25Z
+  updated_at: 2026-12-12T15:43:15Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -852,7 +852,7 @@ items:
       - "gcloud auth print-access-token >/dev/null; echo $?"
     evidence:
       - "planning/sprint-75-nblegy/evidence/bl-034-staging-preparation.md"
-    updated_at: 2026-12-12T01:28:52Z
+    updated_at: 2026-12-12T15:43:15Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -879,6 +879,11 @@ items:
         to: done
         reason: "Staging preparation done, read-only: admin-ui port 3020 proposed (3001-3019 used), admin-ui is the only service to add (20 active, 19 running), deploys do not apply migrations/*.sql, secure files and staging overlays copied and verified, gcloud 0, settings list written for the human (BL-035). BL-001 container count corrected (26, not 25)."
         turn_id: REQ-007
+      - at: 2026-12-12T15:43:15Z
+        from: done
+        to: done
+        reason: "Correction: the pinned admin-ui port 3020 in evidence/bl-034-staging-preparation.md was right only for the staging snapshot taken then (ports 3001 to 3019). After the human's --all deploy of 2026-12-12 the auto-assigned block is 3001 to 3026 and 3020 is event-router's; the deploy gave admin-ui 3027. The pin must be a free port: 3027 (checked free on the host, read only). PUBLIC_URL and OPERATOR_LOGIN_CLIENTS use the same port."
+        turn_id: REQ-009
 
   - id: BL-035
     title: "Human setup: staging secrets and overlay keys"
@@ -898,7 +903,7 @@ items:
     verify:
       - "grep of key names only in the staging overlay and secure file"
     evidence: []
-    updated_at: 2026-12-11T23:33:42Z
+    updated_at: 2026-12-12T15:43:15Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -915,6 +920,11 @@ items:
         to: todo
         reason: "Moved before the first staging deploy (REQ-007); the OAuth secret is needed only when OAuth sign-in is deployed."
         turn_id: REQ-007
+      - at: 2026-12-12T15:43:15Z
+        from: todo
+        to: todo
+        reason: "Still not done, and now shown to matter: the human's staging deploy of the head (hashes of 7 files match) left admin-ui exited with code 1, 'missing required settings: LLM_BOT_URL, ADMIN_UI_ENVIRONMENT, ADMIN_UI_PUBLIC_URL, ADMIN_UI_SESSION_SECRET'; the synced .env.brat on staging has only ADMIN_UI_HOST_PORT. Use port 3027, not 3020 (see BL-034 note)."
+        turn_id: REQ-009
 
   - id: BL-042
     title: "First staging deploy: tool-orchestrator identity changes, admin-ui read API, and the agent-token grant"
@@ -939,13 +949,18 @@ items:
       - "curl http://staging.bitbrat.lan:$ADMIN_UI_HOST_PORT/healthz"
       - "SELECT left(id,8), permissions FROM api_tokens (before and after)"
     evidence: []
-    updated_at: 2026-12-11T23:33:42Z
+    updated_at: 2026-12-12T15:43:15Z
     history:
       - at: 2026-12-11T23:33:42Z
         from: null
         to: todo
         reason: "Created for staging-only validation (REQ-007): the read API and the web application are walked on staging, so the first deploy and the token grant happen before BL-019, not at the end."
         turn_id: REQ-007
+      - at: 2026-12-12T15:43:15Z
+        from: todo
+        to: todo
+        reason: "Human deployed the head to staging (all services recreated, 25 of 26 healthy; admin-ui exited for missing settings, context-pack unhealthy as before). Read-only checks: 30 internal:tool-orchestrator rows exist (BL-029 works on staging); 2 rows still have an invalid namespace (mcp:tavily-search, mcp:tavily-extract), migration 036 not applied; all four api_tokens rows still have empty permissions. Remaining: BL-035 settings, admin-ui redeploy, the tool:inspect grant, the checks listed here."
+        turn_id: REQ-009
 
   - id: BL-019
     title: "Walk AC-1 to AC-10 and AC-14 through the API on staging"
