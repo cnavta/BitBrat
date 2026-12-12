@@ -1,4 +1,4 @@
-import type { OAuthProvider } from '../types';
+import type { OAuthProvider, ProviderUserIdentity, TokenPayload } from '../types';
 import type { IConfig } from '../../../types';
 
 function interpolateEnv(str: string): string {
@@ -44,7 +44,8 @@ export class DiscordAdapter implements OAuthProvider {
     if (!this.cfg.discordClientId) throw new Error('Missing DISCORD_CLIENT_ID');
     const redirectUri = params.redirectUri || this.computeRedirectUri(identity);
     // Include 'identify' scope if not present
-    const rawScopes = params.scopes && params.scopes.length ? params.scopes : (this.cfg.discordOauthScopes && this.cfg.discordOauthScopes.length ? this.cfg.discordOauthScopes : ['bot', 'applications.commands']);
+    // Copied: adding 'identify' below must not change the caller's (or the config's) array.
+    const rawScopes = [...(params.scopes && params.scopes.length ? params.scopes : (this.cfg.discordOauthScopes && this.cfg.discordOauthScopes.length ? this.cfg.discordOauthScopes : ['bot', 'applications.commands']))];
     if (!rawScopes.includes('identify')) rawScopes.push('identify');
     const scopes = rawScopes.join(' ');
     const permissions = this.cfg.discordOauthPermissions || 379968; // Default: view channels, send messages, read history, embed links, attach files, add reactions, use external emojis
@@ -106,6 +107,20 @@ export class DiscordAdapter implements OAuthProvider {
         permissions: json.guild?.permissions || json.permissions,
       },
     };
+  }
+
+  /** The signed-in user's own account (`id`, `username`), read with the user's access token (scope `identify`). */
+  async getUserIdentity(token: TokenPayload): Promise<ProviderUserIdentity> {
+    if (!token?.accessToken) throw new Error('discord_identity_no_token');
+    const resp = await fetch('https://discord.com/api/v10/users/@me', {
+      headers: { Authorization: `Bearer ${token.accessToken}` },
+    });
+    if (!resp.ok) throw new Error(`discord_identity_failed:${resp.status}`);
+    const body = (await resp.json()) as Record<string, unknown>;
+    const id = body?.id;
+    if (typeof id !== 'string' || id.length === 0) throw new Error('discord_identity_missing_id');
+    const username = body.username;
+    return { id, username: typeof username === 'string' && username.length > 0 ? username : undefined };
   }
 }
 

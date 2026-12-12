@@ -42,6 +42,12 @@ export interface IConfig {
 
   /** Secret used to sign OAuth state HMAC */
   oauthStateSecret?: string; // secret for state HMAC
+  /** Operator sign-in (Sprint 75): HMAC key shared with admin-ui; sign-in answers 503 when unset */
+  operatorLoginSecret?: string;
+  /** Public base URL of oauth-flow; the provider redirect URI is `<base>/oauth/login/<provider>/callback` */
+  operatorLoginRedirectBase?: string;
+  /** Comma-separated `name=url` pairs: the clients that may start a sign-in and the URL they are handed back to */
+  operatorLoginClients?: string;
 
   /** Enable Firestore usage for token storage and other persistence */
   firestoreEnabled?: boolean;

@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-12T03:15:21Z
+  updated_at: 2026-12-12T03:59:46Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1431,7 +1431,7 @@ items:
   - id: BL-030
     title: "oauth-flow sign-in routes and provider user identity"
     priority: P2
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: WP-L1
@@ -1448,8 +1448,9 @@ items:
       - "The existing oauth-flow suites pass unchanged."
     verify:
       - "npx jest src/services/oauth src/apps/oauth-service"
-    evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-030-oauth-login-routes.md"
+    updated_at: 2026-12-12T03:59:46Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1461,6 +1462,16 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-12T03:17:56Z
+        from: todo
+        to: in-progress
+        reason: "Started: oauth-flow operator sign-in routes and provider user identity"
+        turn_id: REQ-008
+      - at: 2026-12-12T03:59:46Z
+        from: in-progress
+        to: done
+        reason: "Sign-in routes, provider user identity, scope and reserved-login changes in code and tests (165 new tests; mutation checks caught all behaviour mutants; full jest, lint baseline and build clean). Not deployed and not seen on a real provider."
+        turn_id: REQ-008
 
   - id: BL-031
     title: "admin-ui OAuth sign-in and permissions for signed-in humans"

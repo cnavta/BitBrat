@@ -47,6 +47,10 @@ const ConfigSchema = z.object({
   twitchChannels: z.array(z.string()).default([]),
   commandWhitelist: z.array(z.string()).optional(),
   oauthStateSecret: z.string().optional(),
+  // Operator sign-in (Sprint 75): all optional; sign-in answers 503 until the secret is set
+  operatorLoginSecret: z.string().optional(),
+  operatorLoginRedirectBase: z.string().optional(),
+  operatorLoginClients: z.string().optional(),
 
   firestoreEnabled: z.boolean().optional(),
   tokenDocPath: z.string().optional(),
@@ -113,6 +117,9 @@ export function buildConfig(env: NodeJS.ProcessEnv = process.env, overrides: Par
     twitchChannels: parseList(env.TWITCH_CHANNELS),
     commandWhitelist: parseList(env.COMMAND_WHITELIST),
     oauthStateSecret: env.OAUTH_STATE_SECRET,
+    operatorLoginSecret: env.OPERATOR_LOGIN_SECRET || undefined,
+    operatorLoginRedirectBase: env.OPERATOR_LOGIN_REDIRECT_BASE || undefined,
+    operatorLoginClients: env.OPERATOR_LOGIN_CLIENTS || undefined,
 
     firestoreEnabled: parseBool(env.FIRESTORE_ENABLED, true),
     tokenDocPath: env.TOKEN_DOC_PATH || 'oauth/twitch/bot',
@@ -188,6 +195,7 @@ export function safeConfig(cfg: IConfig = getConfig()): Record<string, unknown> 
   const {
     twitchClientSecret,
     oauthStateSecret,
+    operatorLoginSecret,
     twitchBotAccessToken,
     discordBotToken,
     discordClientSecret,
@@ -202,6 +210,7 @@ export function safeConfig(cfg: IConfig = getConfig()): Record<string, unknown> 
     ...rest,
     twitchClientSecret: twitchClientSecret ? '***REDACTED***' : undefined,
     oauthStateSecret: oauthStateSecret ? '***REDACTED***' : undefined,
+    operatorLoginSecret: operatorLoginSecret ? '***REDACTED***' : undefined,
     twitchBotAccessToken: twitchBotAccessToken ? '***REDACTED***' : undefined,
     discordBotToken: discordBotToken ? '***REDACTED***' : undefined,
     discordClientSecret: discordClientSecret ? '***REDACTED***' : undefined,

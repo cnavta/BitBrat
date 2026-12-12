@@ -5,7 +5,7 @@ import { assertRequiredSecrets, buildConfig } from '../common/config';
 import { Bit } from '../common/base-server';
 import type { Logger } from '../common/logging';
 import { api } from '../common/tracing';
-import { mountOAuthRoutes, ProviderRegistry, TwitchAdapter, DiscordAdapter } from '../services/oauth';
+import { mountOAuthRoutes, mountOperatorLoginRoutes, ProviderRegistry, TwitchAdapter, DiscordAdapter } from '../services/oauth';
 import { createAuthTokenStore } from '../services/oauth/auth-token-store';
 
 // Avoid direct env usage in app code; use a stable service name and central Config for port
@@ -47,14 +47,24 @@ class OauthServer extends Bit {
       const botStore: ITokenStore = this.options?.botStore || createTokenStore(cfg.tokenDocPath || 'oauth/twitch/bot', documentStore);
       const broadcasterStore: ITokenStore = this.options?.broadcasterStore || createTokenStore(cfg.broadcasterTokenDocPath || 'oauth/twitch/broadcaster', documentStore);
 
-      // 1) Preserve legacy Twitch routes for backward compatibility
-      mountTwitchOAuthRoutes(app, cfg, botStore, '/oauth/twitch/bot');
-      mountTwitchOAuthRoutes(app, cfg, broadcasterStore, '/oauth/twitch/broadcaster');
-
-      // 2) Mount new generic provider routes via ProviderRegistry (Twitch adapter registered)
+      // Providers are registered first: operator sign-in (Sprint 75) uses them and is mounted before everything else.
       const registry = new ProviderRegistry();
       registry.register(new TwitchAdapter(cfg));
       registry.register(new DiscordAdapter(cfg));
+
+      // 1) Operator sign-in at /oauth/login/<provider>/..., before the legacy and generic routes so nothing else can
+      //    claim the path. It answers 503 until OPERATOR_LOGIN_SECRET is set, and it never touches a token store.
+      mountOperatorLoginRoutes(app, registry, {
+        secret: cfg.operatorLoginSecret,
+        redirectBase: cfg.operatorLoginRedirectBase,
+        clients: cfg.operatorLoginClients,
+      });
+
+      // 2) Preserve legacy Twitch routes for backward compatibility
+      mountTwitchOAuthRoutes(app, cfg, botStore, '/oauth/twitch/bot');
+      mountTwitchOAuthRoutes(app, cfg, broadcasterStore, '/oauth/twitch/broadcaster');
+
+      // 3) Mount new generic provider routes via ProviderRegistry (Twitch and Discord adapters registered)
       const v2Store = createAuthTokenStore(documentStore, {
         legacyFallback: {
           twitch: {

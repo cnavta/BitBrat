@@ -1,4 +1,4 @@
-import { OAuthProvider, TokenPayload } from '../types';
+import { OAuthProvider, ProviderUserIdentity, TokenPayload } from '../types';
 import type { IConfig } from '../../../types';
 import { exchangeCodeForToken as twitchExchange } from '../../twitch-oauth';
 
@@ -63,7 +63,8 @@ export class TwitchAdapter implements OAuthProvider {
     const { identity, state } = params;
     if (!this.cfg.twitchClientId) throw new Error('Missing TWITCH_CLIENT_ID');
     const redirectUri = params.redirectUri || this.computeRedirectUri(identity);
-    const scopes = (params.scopes && params.scopes.length ? params.scopes : defaultTwitchScopes(this.cfg)).join(' ');
+    // A provided array is used as given, including an empty one (operator sign-in asks for no scopes).
+    const scopes = (Array.isArray(params.scopes) ? params.scopes : defaultTwitchScopes(this.cfg)).join(' ');
     const qs = new URLSearchParams({
       client_id: this.cfg.twitchClientId,
       redirect_uri: redirectUri,
@@ -90,6 +91,20 @@ export class TwitchAdapter implements OAuthProvider {
       providerUserId: t.userId || undefined,
     };
     return payload;
+  }
+
+  /** Twitch's validate endpoint reports the user the token belongs to (`user_id`, `login`). */
+  async getUserIdentity(token: TokenPayload): Promise<ProviderUserIdentity> {
+    if (!token?.accessToken) throw new Error('twitch_identity_no_token');
+    const resp = await fetch('https://id.twitch.tv/oauth2/validate', {
+      headers: { Authorization: `OAuth ${token.accessToken}` },
+    });
+    if (!resp.ok) throw new Error(`twitch_identity_failed:${resp.status}`);
+    const body = (await resp.json()) as Record<string, unknown>;
+    const id = body?.user_id;
+    if (typeof id !== 'string' || id.length === 0) throw new Error('twitch_identity_missing_user_id');
+    const login = body.login;
+    return { id, username: typeof login === 'string' && login.length > 0 ? login : undefined };
   }
 
   async refreshAccessToken(token: TokenPayload): Promise<TokenPayload> {

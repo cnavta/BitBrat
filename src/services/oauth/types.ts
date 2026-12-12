@@ -18,6 +18,12 @@ export type ValidationResult = {
   providerUserId?: string;
 };
 
+/** Who a user access token belongs to, as the provider reports it (Sprint 75, operator sign-in). */
+export type ProviderUserIdentity = {
+  id: string;
+  username?: string;
+};
+
 export interface OAuthProvider {
   readonly key: string; // "twitch" | "discord" | …
   readonly displayName: string;
@@ -32,4 +38,6 @@ export interface OAuthProvider {
   refreshAccessToken?(token: TokenPayload): Promise<TokenPayload>;
   validateToken?(token: TokenPayload): Promise<ValidationResult>;
   revokeToken?(token: TokenPayload): Promise<void>;
+  /** The user the token belongs to. Used by operator sign-in, which reads it and discards the token. */
+  getUserIdentity?(token: TokenPayload): Promise<ProviderUserIdentity>;
 }
