@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-12T15:43:15Z
+  updated_at: 2026-12-12T15:52:24Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -903,7 +903,7 @@ items:
     verify:
       - "grep of key names only in the staging overlay and secure file"
     evidence: []
-    updated_at: 2026-12-12T15:43:15Z
+    updated_at: 2026-12-12T15:52:24Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -925,6 +925,11 @@ items:
         to: todo
         reason: "Still not done, and now shown to matter: the human's staging deploy of the head (hashes of 7 files match) left admin-ui exited with code 1, 'missing required settings: LLM_BOT_URL, ADMIN_UI_ENVIRONMENT, ADMIN_UI_PUBLIC_URL, ADMIN_UI_SESSION_SECRET'; the synced .env.brat on staging has only ADMIN_UI_HOST_PORT. Use port 3027, not 3020 (see BL-034 note)."
         turn_id: REQ-009
+      - at: 2026-12-12T15:52:24Z
+        from: todo
+        to: todo
+        reason: "Non-secret half done: env/staging/admin-ui.yaml created in the worktree (ADMIN_UI_ENVIRONMENT, ADMIN_UI_PUBLIC_URL with the current port 3027, LLM_BOT_URL, ADMIN_UI_OPERATORS; no host-port pin, the PortManager assigns it; OAuth sign-in keys written as comments). It loads without warnings through loadAdminUiSettings with fake secrets. The human adds ADMIN_UI_SESSION_SECRET (and later OPERATOR_LOGIN_SECRET) to .secure.staging/.env. For the manual-redirect sign-in decision: OPERATOR_LOGIN_REDIRECT_BASE is http://localhost:3001."
+        turn_id: REQ-010
 
   - id: BL-042
     title: "First staging deploy: tool-orchestrator identity changes, admin-ui read API, and the agent-token grant"
@@ -949,7 +954,7 @@ items:
       - "curl http://staging.bitbrat.lan:$ADMIN_UI_HOST_PORT/healthz"
       - "SELECT left(id,8), permissions FROM api_tokens (before and after)"
     evidence: []
-    updated_at: 2026-12-12T15:43:15Z
+    updated_at: 2026-12-12T15:52:24Z
     history:
       - at: 2026-12-11T23:33:42Z
         from: null
@@ -961,6 +966,11 @@ items:
         to: todo
         reason: "Human deployed the head to staging (all services recreated, 25 of 26 healthy; admin-ui exited for missing settings, context-pack unhealthy as before). Read-only checks: 30 internal:tool-orchestrator rows exist (BL-029 works on staging); 2 rows still have an invalid namespace (mcp:tavily-search, mcp:tavily-extract), migration 036 not applied; all four api_tokens rows still have empty permissions. Remaining: BL-035 settings, admin-ui redeploy, the tool:inspect grant, the checks listed here."
         turn_id: REQ-009
+      - at: 2026-12-12T15:52:24Z
+        from: todo
+        to: todo
+        reason: "The human will fix the tool:inspect grant themselves; migration 036 is applied (BL-036). Remaining: secrets (human), admin-ui redeploy, the checks in the acceptance list."
+        turn_id: REQ-010
 
   - id: BL-019
     title: "Walk AC-1 to AC-10 and AC-14 through the API on staging"
@@ -1610,7 +1620,7 @@ items:
   - id: BL-036
     title: "Apply migration 036 on staging (approved, conditional)"
     priority: P2
-    status: todo
+    status: done
     approval: approved
     owner: partnership
     work_package: WP-O5
@@ -1626,8 +1636,9 @@ items:
     verify:
       - "psql (staging): BEGIN; \\i migrations/036-normalize-tool-namespaces.sql; ROLLBACK;"
       - "SELECT count of rows with an invalid namespace = 0"
-    evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-036-migration.md"
+    updated_at: 2026-12-12T15:52:24Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1639,6 +1650,11 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-12T15:52:24Z
+        from: todo
+        to: done
+        reason: "Migration 036 applied on staging after a dry run that showed exactly mcp:tavily-search and mcp:tavily-extract (Tavily Web Search to tavily-web-search), 0 namespace rows deleted, 0 unusable, 1 namespace row created; afterwards 0 invalid namespaces, 289 rows unchanged, backup tables kept; the normalising tool-orchestrator code was on staging first."
+        turn_id: REQ-010
 
   - id: BL-037
     title: "Deploy the remaining changes to staging and check the serving paths"
