@@ -21,6 +21,83 @@ export class ApiRequestError extends Error {
   }
 }
 
+/** The server says the caller is not signed in (or the session ended). */
+export class UnauthenticatedError extends ApiRequestError {
+  declare readonly code: 'unauthenticated';
+  constructor(status: number, message: string, details?: unknown) {
+    super(status, 'unauthenticated', message, details);
+    this.name = 'UnauthenticatedError';
+  }
+}
+
+/** Signed in, but without the permission the module needs. */
+export class ForbiddenError extends ApiRequestError {
+  declare readonly code: 'forbidden';
+  constructor(status: number, message: string, details?: unknown) {
+    super(status, 'forbidden', message, details);
+    this.name = 'ForbiddenError';
+  }
+}
+
+/** The link names another environment than the one this server serves. */
+export class EnvironmentMismatchError extends ApiRequestError {
+  declare readonly code: 'environment_mismatch';
+  /** The environment this server serves, when the server said so. */
+  readonly serverEnvironment: string | undefined;
+  constructor(status: number, message: string, details?: unknown) {
+    super(status, 'environment_mismatch', message, details);
+    this.name = 'EnvironmentMismatchError';
+    this.serverEnvironment = stringField(details, 'environment');
+  }
+}
+
+/** The tool registry could not be read, so the catalogue is unavailable. */
+export class CatalogUnavailableError extends ApiRequestError {
+  declare readonly code: 'catalog_unavailable';
+  /** The registry's own failure code, when the server passed it on. */
+  readonly registryCode: string | undefined;
+  constructor(status: number, message: string, details?: unknown) {
+    super(status, 'catalog_unavailable', message, details);
+    this.name = 'CatalogUnavailableError';
+    this.registryCode = stringField(details, 'code');
+  }
+}
+
+/** A service the read depends on (registry, tool-orchestrator, llm-bot) did not answer. */
+export class UpstreamUnavailableError extends ApiRequestError {
+  declare readonly code: 'upstream_unavailable';
+  readonly registryCode: string | undefined;
+  constructor(status: number, message: string, details?: unknown) {
+    super(status, 'upstream_unavailable', message, details);
+    this.name = 'UpstreamUnavailableError';
+    this.registryCode = stringField(details, 'code');
+  }
+}
+
+function stringField(details: unknown, key: string): string | undefined {
+  if (typeof details !== 'object' || details === null) return undefined;
+  const value = (details as Record<string, unknown>)[key];
+  return typeof value === 'string' ? value : undefined;
+}
+
+/** The error for one envelope: a specific class for the codes the application reacts to, the general one otherwise. */
+export function envelopeError(status: number, code: ApiError['error']['code'], message: string, details?: unknown): ApiRequestError {
+  switch (code) {
+    case 'unauthenticated':
+      return new UnauthenticatedError(status, message, details);
+    case 'forbidden':
+      return new ForbiddenError(status, message, details);
+    case 'environment_mismatch':
+      return new EnvironmentMismatchError(status, message, details);
+    case 'catalog_unavailable':
+      return new CatalogUnavailableError(status, message, details);
+    case 'upstream_unavailable':
+      return new UpstreamUnavailableError(status, message, details);
+    default:
+      return new ApiRequestError(status, code, message, details);
+  }
+}
+
 /** What a Zod schema offers: enough to check an answer without importing Zod types here. */
 export interface Parser<T> {
   safeParse(input: unknown): { success: true; data: T } | { success: false };
@@ -63,7 +140,7 @@ async function request<T>(method: 'GET' | 'POST', path: string, parser: Parser<T
     const envelope = apiErrorSchema.safeParse(json);
     if (envelope.success) {
       const { code, message, details } = envelope.data.error;
-      throw new ApiRequestError(res.status, code, message, details);
+      throw envelopeError(res.status, code, message, details);
     }
     throw new ApiRequestError(res.status, 'invalid_response', `The server answered ${res.status}.`);
   }

@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-12T01:49:58Z
+  updated_at: 2026-12-12T01:59:36Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1038,7 +1038,7 @@ items:
   - id: BL-021
     title: "Inquiry URL state and API client in the web application"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: WP-W1
@@ -1054,8 +1054,9 @@ items:
       - "No type of TA §4 is redeclared in the web package (they are imported through the `@contracts` alias)."
     verify:
       - "npm run test:web"
-    evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-021-inquiry-state.md"
+    updated_at: 2026-12-12T01:59:36Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1067,6 +1068,16 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-12T01:52:37Z
+        from: todo
+        to: in-progress
+        reason: "Started: inquiry URL state, typed API errors, storage and redeclaration scans."
+        turn_id: REQ-007
+      - at: 2026-12-12T01:59:36Z
+        from: in-progress
+        to: done
+        reason: "Done: inquiry codec, typed errors, storage and contract scans, deep-link round trip; 146 web tests, 50 mutations caught, 15 loaded runs clean."
+        turn_id: REQ-007
 
   - id: BL-022
     title: "Catalog view"
