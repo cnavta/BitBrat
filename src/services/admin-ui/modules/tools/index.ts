@@ -1,17 +1,26 @@
 /**
  * The 'tools' module: the tool workbench (Sprint 75, technical-architecture.md 6.4).
- * Routes are added by BL-015 (configurations, catalog), BL-016 (comparison), BL-017 (inspection) and
- * BL-018 (explanation); this item registers the module so the session route lists it.
+ * Routes: configurations and catalog (BL-015); comparison (BL-016), inspection (BL-017) and explanation (BL-018) follow.
  */
 import { TOOL_INSPECT_PERMISSION } from '../../../../types/tool-workbench';
 import type { AdminModule } from '../module';
+import { registerCatalogRoute } from './routes/catalog';
+import { registerConfigurationsRoute } from './routes/configurations';
+import { createToolsServices, type ToolsServices } from './services';
 
-export const toolsModule: AdminModule = {
-  id: 'tools',
-  title: 'Tool workbench',
-  basePath: '/tools',
-  permission: TOOL_INSPECT_PERMISSION,
-  registerRoutes() {
-    // Routes arrive in BL-015 to BL-018.
-  },
-};
+/** Builds the module. Tests pass `overrides` to replace the orchestrator client, observer, registry or resolver. */
+export function createToolsModule(overrides: Partial<ToolsServices> = {}): AdminModule {
+  return {
+    id: 'tools',
+    title: 'Tool workbench',
+    basePath: '/tools',
+    permission: TOOL_INSPECT_PERMISSION,
+    registerRoutes(router, deps) {
+      const services = createToolsServices(deps, overrides);
+      registerConfigurationsRoute(router, deps.settings, services);
+      registerCatalogRoute(router, deps.settings, services);
+    },
+  };
+}
+
+export const toolsModule: AdminModule = createToolsModule();

@@ -201,6 +201,16 @@ export const catalogResponseSchema = z.object({
 });
 export type CatalogResponse = z.infer<typeof catalogResponseSchema>;
 
+/** Response of `GET /api/v1/tools/configurations` (section 6.4). */
+export const configurationsResponseSchema = z.object({
+  presets: z.array(resolvedConfigurationSchema),
+  /** Every namespace in the registry and each of its ancestors, with the rows that endpoint would carry. */
+  namespaces: z.array(z.object({ path: z.string(), toolCount: z.number().int().nonnegative() })),
+  /** Whether the registry read behind `namespaces` worked; the presets do not depend on it. */
+  registry: z.object({ available: z.boolean(), snapshotAt: isoTime.optional() }),
+});
+export type ConfigurationsResponse = z.infer<typeof configurationsResponseSchema>;
+
 export const compositionStepViewSchema = z.object({
   id: z.string(),
   kind: z.enum(['call', 'value']),

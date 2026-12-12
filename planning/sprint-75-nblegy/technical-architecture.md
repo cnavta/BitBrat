@@ -728,7 +728,7 @@ All `/api/v1/tools/*` routes are `GET`, need permission `tool:inspect`, validate
 | Route | Query | Response |
 |---|---|---|
 | `/api/v1/session` | none | `{ authenticated, principal?, permissions, environment, loginMethods, modules }`. Always 200. |
-| `/api/v1/tools/configurations` | `env?` | `{ presets: ResolvedConfiguration[] /* root, consumer:llm-bot */, namespaces: { path, toolCount }[] }` |
+| `/api/v1/tools/configurations` | `env? refresh?` | `{ presets: ResolvedConfiguration[] /* root, consumer:llm-bot */, namespaces: { path, toolCount }[], registry: { available, snapshotAt? } }`. `namespaces` lists every valid namespace of the registry and each ancestor, with the rows that endpoint would carry (the namespace or anything beneath it); it is empty and `registry.available` is false when the registry read failed (the presets do not depend on it). *(Amended in BL-015: `registry` and `refresh` added.)* |
 | `/api/v1/tools/catalog` | `q? ns? source? status? a? b? limit? offset? env? refresh?` | `{ records, total, facets: { namespaces, sources, statuses }, observedNames, registry: { snapshotAt } }` |
 | `/api/v1/tools/comparison` | `a b env? refresh?` | `Comparison` |
 | `/api/v1/tools/inspection` | `sel a? b? env? refresh?` | `Inspection` |
@@ -736,10 +736,10 @@ All `/api/v1/tools/*` routes are `GET`, need permission `tool:inspect`, validate
 
 Catalog details:
 
-- `records`: `{ id, canonicalName, description?, source, status, namespaces }` from the `tool.list` snapshot, filtered and paged in `catalog.ts`. Default `limit` 100, maximum 500.
+- `records`: `{ id, canonicalName, description?, source, status, namespaces }` from the `tool.list` snapshot, filtered and paged in `catalog.ts`, ordered by ID. Default `limit` 100; a larger value is capped at 500 (zero, negative and non-numeric values are `400`). *(Amended in BL-015: cap, not refusal; ordering stated.)*
 - `q` matches `id` and `canonicalName`. `ns` matches a namespace or any sub-namespace by `/`-segment prefix.
 - `observedNames`: present when `a` or `b` is given and `q` is set. Advertisements from those configurations' observations whose `name` contains `q`: `{ name, endpoint, capturedAt, identity }`. This is how an operator follows an observed name to its source.
-- `facets.namespaces` is derived from the snapshot's rows (distinct namespaces with counts). No new orchestrator read is needed.
+- `facets.namespaces` is derived from the snapshot's rows (distinct namespaces with counts). No new orchestrator read is needed. All three facets describe the whole snapshot, not the current filter, so choosing one option does not hide the others; `total` describes the filter. *(Amended in BL-015.)*
 - A failed `tool.list` is `503 catalog_unavailable`. A successful read with no match is `200` with `records: []`. **MUST** stay distinguishable (UIS `discover.failure`).
 
 Error envelope: `{ "error": { "code": string, "message": string, "details"?: unknown } }`.

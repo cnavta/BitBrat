@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-12T00:32:20Z
+  updated_at: 2026-12-12T00:56:06Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -656,7 +656,7 @@ items:
   - id: BL-015
     title: "Configuration resolution and the configurations and catalog routes"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: WP-A3
@@ -674,8 +674,9 @@ items:
       - "An `env` value other than the server's answers 409 `environment_mismatch` with `details.environment`."
     verify:
       - "npx jest src/services/admin-ui/modules/tools/__tests__/configurations.test.ts src/services/admin-ui/modules/tools/__tests__/catalog.test.ts"
-    evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-015-configurations-catalog.md"
+    updated_at: 2026-12-12T00:56:06Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -687,6 +688,16 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-12T00:32:28Z
+        from: todo
+        to: in-progress
+        reason: "Started: configuration resolution, configurations route, catalog route."
+        turn_id: REQ-007
+      - at: 2026-12-12T00:56:06Z
+        from: in-progress
+        to: done
+        reason: "Configurations and catalog routes done: 36 tests in the verify command (17 + 19), 53 new overall, 19/20 mutations caught (1 dead code removed), full jest 558 suites / 6391 tests passed, lint at baseline. Also fixed the loopback test helper (BL-013 claim corrected)."
+        turn_id: REQ-007
 
   - id: BL-016
     title: "Comparison route"
