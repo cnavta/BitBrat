@@ -6,8 +6,7 @@ import type { z } from 'zod';
 import type { AdminUiSettings } from '../../../config';
 import type { Principal } from '../../../auth/principal';
 import { ApiError } from '../../../http/errors';
-import { parseConfigRef, parseEndpointRef, type ConfigRef, type EndpointRef } from '../../../../../common/tool-discovery/references';
-import type { ResolvedConfiguration } from '../../../../../types/tool-workbench';
+import { parseConfigRef, type ConfigRef } from '../../../../../common/tool-discovery/references';
 
 /** Wraps an async route so a rejection reaches the error handler. */
 export function route(fn: (req: Request, res: Response) => Promise<void>): RequestHandler {
@@ -53,16 +52,4 @@ export function sendJson(res: Response, schema: z.ZodType, body: unknown): void 
   const checked = schema.safeParse(body);
   if (!checked.success) throw new Error(`response does not match its schema: ${checked.error.issues[0]?.path.join('.')}`);
   res.status(200).json(checked.data);
-}
-
-/** The distinct endpoints of several configurations, in first-seen order: each is observed once per request. */
-export function distinctEndpoints(configurations: readonly ResolvedConfiguration[]): EndpointRef[] {
-  const seen = new Map<string, EndpointRef>();
-  for (const configuration of configurations) {
-    for (const endpoint of configuration.endpoints) {
-      const parsed = parseEndpointRef(endpoint);
-      if (parsed.ok && !seen.has(endpoint)) seen.set(endpoint, parsed.value);
-    }
-  }
-  return [...seen.values()];
 }

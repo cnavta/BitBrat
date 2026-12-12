@@ -12,7 +12,8 @@ import { compareObservations } from '../../../../../common/tool-discovery/compar
 import { configRefSchema, comparisonSchema, inquirySchema, type EndpointObservation, type ResolvedConfiguration } from '../../../../../types/tool-workbench';
 import type { AdminUiSettings } from '../../../config';
 import type { ToolsServices } from '../services';
-import { assertEnvironment, callerOf, distinctEndpoints, parseConfigParam, parseQuery, route, sendJson } from './common';
+import { distinctEndpoints } from '../endpoints';
+import { assertEnvironment, callerOf, parseConfigParam, parseQuery, route, sendJson } from './common';
 
 // `diff` belongs to the inquiry (the browser URL and the agent tools share it) but filters rows in the client only:
 // the response always carries every row so the summary and the identity of each row stay stable.

@@ -403,10 +403,10 @@ interface Inspection {
     importedAt?: string; lastUpdatedAt?: string;
   };
   fields: Record<string, 'present' | 'not-recorded' | 'unavailable'>;  // keys: description, inputSchema, outputSchema, accessRequirements, provenance, composition
-  advertisements: { endpoint: string; name: string; capturedAt: string; observationState: string }[];
+  advertisements: { endpoint: string; name: string; description?: string; capturedAt: string; observationState: string }[];  // description added in BL-017: for an unresolved advertisement it is all the advertisement carries
   observations: Omit<EndpointObservation, 'advertisements'>[];
   composition?: {
-    name: string; version?: number; strategy?: string;
+    name: string; version?: number; strategy?: string;   // strategy = the registry row's sourceMetadata.composition.strategy (BL-017)
     relationship: 'declared';
     steps: CompositionStepView[];
     returns?: unknown;

@@ -247,7 +247,9 @@ export const inspectionSchema = z.object({
     })
     .optional(),
   fields: z.record(z.string(), fieldStateSchema),
-  advertisements: z.array(z.object({ endpoint: endpointRefSchema, name: z.string(), capturedAt: isoTime, observationState: z.string() })),
+  advertisements: z.array(
+    z.object({ endpoint: endpointRefSchema, name: z.string(), description: z.string().optional(), capturedAt: isoTime, observationState: z.string() }),
+  ),
   observations: z.array(observationSummarySchema),
   composition: z
     .object({

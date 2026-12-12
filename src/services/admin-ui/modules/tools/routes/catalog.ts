@@ -13,7 +13,8 @@ import type { AdminUiSettings } from '../../../config';
 import { ApiError } from '../../../http/errors';
 import { buildFacets, DEFAULT_LIMIT, MAX_LIMIT, normalizeNamespaceFilter, queryCatalog } from '../catalog';
 import type { ToolsServices } from '../services';
-import { assertEnvironment, callerOf, distinctEndpoints, parseConfigParam, parseQuery, route, sendJson } from './common';
+import { distinctEndpoints } from '../endpoints';
+import { assertEnvironment, callerOf, parseConfigParam, parseQuery, route, sendJson } from './common';
 
 const querySchema = inquirySchema
   .pick({ env: true, q: true, ns: true, source: true, status: true, a: true, b: true, refresh: true })

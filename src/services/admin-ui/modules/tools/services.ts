@@ -6,6 +6,7 @@ import { EndpointObserver } from './observer';
 import { OrchestratorClient } from './orchestrator-client';
 import { RegistrySnapshotService } from './registry-snapshot';
 import { ConfigurationResolver } from './configurations';
+import { InspectionService } from './inspection';
 import type { AdminModuleDeps } from '../module';
 
 export interface ToolsServices {
@@ -13,6 +14,7 @@ export interface ToolsServices {
   observer: EndpointObserver;
   registry: RegistrySnapshotService;
   configurations: ConfigurationResolver;
+  inspection: InspectionService;
 }
 
 export function createToolsServices(deps: AdminModuleDeps, overrides: Partial<ToolsServices> = {}): ToolsServices {
@@ -20,10 +22,14 @@ export function createToolsServices(deps: AdminModuleDeps, overrides: Partial<To
   const client =
     overrides.client ??
     new OrchestratorClient({ baseUrl: settings.toolOrchestratorUrl, mcpToken: settings.mcpAuthToken, timeoutMs: settings.observeTimeoutMs });
+  const observer = overrides.observer ?? new EndpointObserver({ transport: client, ttlMs: settings.observationTtlMs, logger });
+  const registry = overrides.registry ?? new RegistrySnapshotService({ client, ttlMs: settings.registryTtlMs, logger });
+  const configurations = overrides.configurations ?? new ConfigurationResolver({ llmBotUrl: settings.llmBotUrl, logger });
   return {
     client,
-    observer: overrides.observer ?? new EndpointObserver({ transport: client, ttlMs: settings.observationTtlMs, logger }),
-    registry: overrides.registry ?? new RegistrySnapshotService({ client, ttlMs: settings.registryTtlMs, logger }),
-    configurations: overrides.configurations ?? new ConfigurationResolver({ llmBotUrl: settings.llmBotUrl, logger }),
+    observer,
+    registry,
+    configurations,
+    inspection: overrides.inspection ?? new InspectionService({ client, observer, registry, configurations }),
   };
 }

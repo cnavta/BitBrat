@@ -37,6 +37,14 @@ export class OrchestratorError extends Error {
   }
 }
 
+/**
+ * The text of an `isError` tool result, for classification only (for example "Tool not found: x"). It is never
+ * returned to a browser: the error's own message is fixed text.
+ */
+export function toolErrorText(err: unknown): string | undefined {
+  return err instanceof OrchestratorError && err.code === 'tool_error' && typeof err.cause === 'string' ? err.cause : undefined;
+}
+
 /** A tool as listed by `tools/list`; only what the workbench reads. */
 export interface ListedTool {
   name: string;
