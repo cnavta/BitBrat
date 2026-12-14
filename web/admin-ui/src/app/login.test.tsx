@@ -113,7 +113,7 @@ describe('the login page', () => {
     renderAt(<App />, `/login?return_to=${encodeURIComponent('/tools/catalog?q=a')}`);
     await userEvent.type(await screen.findByLabelText('Token'), TOKEN);
     await userEvent.click(screen.getByRole('button', { name: 'Sign in with token' }));
-    expect(await screen.findByRole('heading', { name: 'Tool workbench' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Tool (catalog|workbench)/ })).toBeInTheDocument();
     expect(screen.getByTestId('location').textContent).toBe('/tools/catalog?q=a');
     expect(callsTo('GET /api/v1/session').length).toBeGreaterThanOrEqual(2);
   });
@@ -122,7 +122,7 @@ describe('the login page', () => {
     installFetch({ 'GET /api/v1/session': { body: sessionFixture() } });
     // A deeper address than the one "/" leads to, so only a real return redirect can end up here.
     renderAt(<App />, `/login?return_to=${encodeURIComponent('/tools/compare?a=root&b=ns:utility')}`);
-    expect(await screen.findByRole('heading', { name: 'Tool workbench' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Tool (catalog|workbench)/ })).toBeInTheDocument();
     expect(screen.getByTestId('location').textContent).toBe('/tools/compare?a=root&b=ns:utility');
   });
 

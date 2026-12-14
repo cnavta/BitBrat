@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-14T16:46:44Z
+  updated_at: 2026-12-14T16:52:19Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1147,7 +1147,7 @@ items:
   - id: BL-022
     title: "Catalog view"
     priority: P1
-    status: todo
+    status: in_progress
     approval: approved
     owner: llm
     work_package: WP-W2
@@ -1164,8 +1164,9 @@ items:
     verify:
       - "npm run test:web"
       - "browser walk against staging admin-ui"
-    evidence: []
-    updated_at: 2026-12-11T23:33:21Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-022-catalog.md"
+    updated_at: 2026-12-14T16:52:19Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1182,6 +1183,11 @@ items:
         to: todo
         reason: "Browser or tool walk moved from the local stack to staging (REQ-007)."
         turn_id: REQ-007
+      - at: 2026-12-14T16:52:19Z
+        from: todo
+        to: in_progress
+        reason: "Catalog view and 16 tests done (176 web tests, lint, build clean); real-browser walk against staging needs a deploy carrying this web build"
+        turn_id: REQ-021
 
   - id: BL-023
     title: "Comparison view and configuration picker"
