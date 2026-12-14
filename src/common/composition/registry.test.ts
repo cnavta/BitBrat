@@ -595,4 +595,72 @@ describe('CompositionRegistry', () => {
       expect(record.updatedAt.toISOString()).toBe(updatedAt);
     });
   });
+  // ==========================================================================
+  // Rows read from PostgreSQL carry `definition` and no `compiled` (Sprint 75, BL-019)
+  // ==========================================================================
+
+  describe('Rows without a compiled form', () => {
+    const rowOf = (name: string, version: number, definition: CompositionDefinition) => ({
+      id: `${name}:${version}`,
+      name,
+      version,
+      content_hash: `hash-${name}-${version}`,
+      definition,
+      created_at: '2024-01-01T10:00:00.000Z',
+      updated_at: '2024-01-01T12:00:00.000Z',
+    });
+
+    test('get() without a version compiles the stored definition, with the row id and version', async () => {
+      // The definition's own metadata says version 2; the row says 1. The row wins.
+      const definition = createDefinition('stored_composition', [{ id: 'step1', call: 'test.echo' }]);
+      definition.metadata.version = 2;
+      await store.put('compositions', 'stored_composition:1', rowOf('stored_composition', 1, definition));
+
+      const compiled = await registry.get('stored_composition');
+
+      expect(compiled).not.toBeNull();
+      expect(compiled!.id).toBe('stored_composition:1');
+      expect(compiled!.metadata.name).toBe('stored_composition');
+      expect(compiled!.metadata.version).toBe(1);
+      expect(compiled!.spec.steps.map((s) => s.id)).toEqual(['step1']);
+    });
+
+    test('get() with a version and getById() compile the stored definition too', async () => {
+      const definition = createDefinition('stored_composition', [{ id: 'step1', call: 'test.echo' }]);
+      await store.put('compositions', 'stored_composition:3', rowOf('stored_composition', 3, definition));
+
+      const byVersion = await registry.get('stored_composition', 3);
+      const byId = await registry.getById('stored_composition:3');
+
+      expect(byVersion!.metadata.version).toBe(3);
+      expect(byId!.id).toBe('stored_composition:3');
+      expect(byId!.metadata.version).toBe(3);
+    });
+
+    test('the latest of several stored rows is the one returned', async () => {
+      const first = createDefinition('stored_composition', [{ id: 'one', call: 'test.echo' }]);
+      const second = createDefinition('stored_composition', [{ id: 'two', call: 'test.echo' }]);
+      await store.put('compositions', 'stored_composition:1', rowOf('stored_composition', 1, first));
+      await store.put('compositions', 'stored_composition:2', rowOf('stored_composition', 2, second));
+
+      const compiled = await registry.get('stored_composition');
+
+      expect(compiled!.metadata.version).toBe(2);
+      expect(compiled!.spec.steps.map((s) => s.id)).toEqual(['two']);
+    });
+
+    test('a row with neither a compiled form nor a definition is an error, not undefined', async () => {
+      await store.put('compositions', 'broken:1', { id: 'broken:1', name: 'broken', version: 1 });
+
+      await expect(registry.get('broken')).rejects.toThrow(/neither a compiled form nor a definition/);
+    });
+
+    test('a registered composition still returns the compiled form it was stored with', async () => {
+      const registered = await registry.register(createDefinition('fresh', [{ id: 'step1', call: 'test.echo' }]));
+
+      const compiled = await registry.get('fresh');
+
+      expect(compiled).toBe((await store.get('compositions', registered.id) as any).compiled);
+    });
+  });
 });

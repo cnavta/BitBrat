@@ -249,7 +249,7 @@ export class CompositionRegistry {
       });
 
       // Return existing composition (deduplicated)
-      return existing.compiled;
+      return this.compiledOf(existing);
     }
 
     // Determine version number
@@ -355,7 +355,7 @@ export class CompositionRegistry {
         contentHash: record.contentHash,
       });
 
-      return record.compiled;
+      return this.compiledOf(record);
     } else {
       // Get latest version
       this.logger.trace('registry_querying_latest_version', {
@@ -385,8 +385,30 @@ export class CompositionRegistry {
         totalVersions: versions.length,
       });
 
-      return latest.compiled;
+      return this.compiledOf(latest);
     }
+  }
+
+  /**
+   * The compiled composition of a stored record.
+   *
+   * Rows read from PostgreSQL carry the raw `definition` and no `compiled` (the table has no such column;
+   * only `list()` used to compile on load), so `get()` answered `undefined` for every stored composition.
+   * Compile the definition when `compiled` is missing, and take the row's own id and version.
+   */
+  private compiledOf(record: CompositionRecord): CompiledComposition {
+    if (record.compiled) return record.compiled;
+    const row = record as unknown as { definition?: CompositionDefinition };
+    if (!row.definition || typeof row.definition !== 'object') {
+      throw new RegistryError(
+        CompositionErrorCode.VALIDATION_ERROR,
+        `Composition record ${record.id} has neither a compiled form nor a definition`,
+      );
+    }
+    const compiled = this.compiler.compile(row.definition);
+    compiled.id = record.id;
+    compiled.metadata.version = record.version;
+    return compiled;
   }
 
   /**
@@ -417,7 +439,7 @@ export class CompositionRegistry {
       contentHash: record.contentHash,
     });
 
-    return record.compiled;
+    return this.compiledOf(record);
   }
 
   /**
