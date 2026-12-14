@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-14T14:44:36Z
+  updated_at: 2026-12-14T14:47:18Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -954,7 +954,7 @@ items:
       - "curl http://staging.bitbrat.lan:$ADMIN_UI_HOST_PORT/healthz"
       - "SELECT left(id,8), permissions FROM api_tokens (before and after)"
     evidence: []
-    updated_at: 2026-12-14T14:44:36Z
+    updated_at: 2026-12-14T14:47:18Z
     history:
       - at: 2026-12-11T23:33:42Z
         from: null
@@ -981,6 +981,11 @@ items:
         to: todo
         reason: "Grant confirmed; counter probe via dev MCP succeeded with arguments; script run, _meta baseline and API walk still open"
         turn_id: REQ-012
+      - at: 2026-12-14T14:47:18Z
+        from: todo
+        to: todo
+        reason: "tool-args-check PASS; dev MCP token is not an api_tokens row so admin-ui sign-in 401; BL-019 needs a staging api token with tool:inspect"
+        turn_id: REQ-013
 
   - id: BL-019
     title: "Walk AC-1 to AC-10 and AC-14 through the API on staging"

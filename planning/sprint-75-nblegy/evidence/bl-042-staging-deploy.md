@@ -18,3 +18,9 @@ Follow-up: `ADMIN_UI_PUBLIC_URL` in the overlay should read 3028.
 - llm-bot for that chat: 42 tools offered, 42 with schema, 0 without. No pre-deploy figure to compare.
 - Registry: 289 rows (unchanged from after migration 036); 30 `internal:tool-orchestrator/*` rows. Per-namespace `_meta` baseline comparison (root 288/utility 25/domain 1) not done.
 - Still open: llm-bot `/_debug/mcp` comparison, `_meta` baseline, authenticated admin-ui API walk (needs a bearer token; not available to me in the worktree).
+
+## Update 2026-12-14 (REQ-013): `.mcp.json` added
+
+- `tool-args-check.js --context staging --verify-logs`: **PASS**, exit 0. Reply in 7.8 s; correlationId 2132935c-b3d6-4aef-975c-252c60402fcc; logged `mcp:counter.get` `toolArgsKeys ["key","name","scopeType","scopeValue"]`. This closes the "script not run" item above.
+- admin-ui `POST /auth/token` with the `.mcp.json` token: **401**. admin-ui log: `auth.token_not_found` (hash prefix 1feee4fd). That hash matches none of the four `api_tokens` rows (prefixes 633353, 383613, 2a9f07, a6f2a0), so the dev MCP token is not an `api_tokens` row on staging (chat probes do not need one). Token and cookie were not printed; the temporary body file and cookie jar were deleted.
+- Authenticated API walk (BL-019) therefore still needs a real staging `api_tokens` token that holds `tool:inspect`. Creating one is a staging write and was not done.
