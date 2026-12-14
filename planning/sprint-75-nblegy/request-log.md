@@ -348,6 +348,6 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Prompt**: "Looks good, please continue"
 **Interpretation**: Proceed as proposed: finish the read-only BL-042 checks, close BL-042 and BL-019, then documentation (BL-032).
 
-**Actions**: Probed tools/list inside tool-orchestrator (read-only; probe removed), read llm-bot `/_debug/mcp`, checked the registry for admin-ui rows (R7); closed BL-042 and BL-019 with deviations; BL-035 in progress.
+**Actions**: Probed tools/list inside tool-orchestrator (read-only; probe removed), read llm-bot `/_debug/mcp`, checked the registry for admin-ui rows (R7); closed BL-042 and BL-019 with deviations; BL-035 in progress. Then BL-032: wrote `documentation/services/admin-ui.md` and `documentation/guides/tool-workbench.md`, updated tool-orchestrator, llm-bot, api-gateway, dev MCP reference, environment-variables, secrets-catalog, CLAUDE.md and the oauth-flow comments in `architecture.yaml`; TA §13 D-22 to D-31; settings and link check (`evidence/bl-032-docs.md`).
 
-**State**: in-progress.
+**State**: in-progress. BL-032 done. Remaining: BL-025 (browser check on next deploy), BL-035, BL-033 (human), BL-037 to BL-041.

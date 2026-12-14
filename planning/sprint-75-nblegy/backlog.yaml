@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-14T19:03:03Z
+  updated_at: 2026-12-14T19:10:56Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1656,7 +1656,7 @@ items:
   - id: BL-032
     title: "Documentation, settings reference and architecture record"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: WP-D1
@@ -1673,8 +1673,9 @@ items:
     verify:
       - "link check over the changed documentation files"
       - "grep of setting names against environment-variables.md"
-    evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-032-docs.md"
+    updated_at: 2026-12-14T19:10:56Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1686,6 +1687,11 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-14T19:10:56Z
+        from: todo
+        to: done
+        reason: "TA §10.4 files written/updated; D-22..D-31 recorded; 20/20 settings in the references; links added all resolve (8 pre-existing broken links listed)"
+        turn_id: REQ-028
 
   - id: BL-033
     title: "Human setup: register the sign-in redirect URIs with Twitch and Discord"

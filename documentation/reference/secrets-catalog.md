@@ -28,7 +28,7 @@ BitBrat uses various secrets for external service integrations, API authenticati
 
 | Secret | Category | Required By | Production Required |
 |--------|----------|-------------|---------------------|
-| `MCP_AUTH_TOKEN` | Platform | 10 services | ✅ Yes |
+| `MCP_AUTH_TOKEN` | Platform | 11 services | ✅ Yes |
 | `OPENAI_API_KEY` | LLM | 3 services | ✅ Yes |
 | `TWITCH_CLIENT_ID` | Chat Platform | 3 services | ⚠️ Optional |
 | `TWITCH_CLIENT_SECRET` | Chat Platform | 3 services | ⚠️ Optional |
@@ -42,6 +42,8 @@ BitBrat uses various secrets for external service integrations, API authenticati
 | `TWILIO_API_SECRET` | Chat Platform | 1 service | ⚠️ Optional |
 | `TWILIO_CHAT_SERVICE_SID` | Chat Platform | 1 service | ⚠️ Optional |
 | `OBS_WEBSOCKET_PASSWORD` | Integration | 1 service | ❌ Optional |
+| `ADMIN_UI_SESSION_SECRET` | admin-ui | 1 service | ✅ Yes (if admin-ui deployed) |
+| `OPERATOR_LOGIN_SECRET` | Operator sign-in | 2 services | ⚠️ Optional |
 
 ---
 
@@ -64,6 +66,7 @@ BitBrat uses various secrets for external service integrations, API authenticati
 - `image-gen-mcp`
 - `stream-analyst-service`
 - `story-engine-mcp`
+- `admin-ui` (Sprint 75)
 
 **Purpose**: Secures the MCP (Model Context Protocol) control plane. Services use this token to authenticate requests to the tool-gateway, which proxies and secures all MCP tool invocations.
 
@@ -391,6 +394,38 @@ openssl rand -base64 32
 2. `oauth-flow` generates state = HMAC(OAUTH_STATE_SECRET, nonce)
 3. After OAuth callback, state is validated
 4. Invalid state = reject request (CSRF attack)
+
+---
+
+## admin-ui and Operator Sign-in Secrets (Sprint 75)
+
+### ADMIN_UI_SESSION_SECRET
+
+**Description**: Signs admin-ui's `bb_admin_session` cookie (HMAC-SHA256).
+
+**Used By**: `admin-ui` only
+
+**Required**: ✅ **Yes** (admin-ui does not start without it)
+
+**Generation**: `openssl rand -base64 32`
+
+**Notes**: Changing it signs everyone out. Never reuse `OPERATOR_LOGIN_SECRET` (admin-ui logs `admin_ui.config.login_secret_reused`).
+
+### OPERATOR_LOGIN_SECRET
+
+**Description**: Shared by admin-ui and oauth-flow. Signs the sign-in request admin-ui sends to oauth-flow, oauth-flow's provider `state`, and the 60-second assertion oauth-flow sends back.
+
+**Used By**: `admin-ui`, `oauth-flow` (same value on both)
+
+**Required**: ⚠️ **Optional**: unset = OAuth sign-in off (the API-token form still works); oauth-flow answers 503 on `/oauth/login/*`
+
+**Generation**: `openssl rand -base64 32`
+
+**Notes**: OAuth sign-in also needs `OAUTH_FLOW_PUBLIC_URL` (admin-ui) and `OPERATOR_LOGIN_REDIRECT_BASE`, `OPERATOR_LOGIN_CLIENTS` (oauth-flow) ([environment variables](./environment-variables.md#oauth-flow-operator-sign-in-sprint-75)).
+
+### MCP_AUTH_TOKEN (admin-ui)
+
+admin-ui also needs [`MCP_AUTH_TOKEN`](#mcp_auth_token) to read tool-orchestrator's endpoints (required at startup).
 
 ---
 

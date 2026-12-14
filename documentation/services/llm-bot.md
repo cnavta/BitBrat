@@ -105,7 +105,7 @@ TOOL_ORCHESTRATOR_NAMESPACES: platform,domain/creative
 
 **Warning for large tool lists (Sprint 74)**: when a request offers the model more than [`LLM_TOOL_COUNT_WARN`](../reference/environment-variables.md#llm_tool_count_warn) tools (default 100; `0` = off), llm-bot logs `llm_bot.tool_count_above_threshold` (warn) with `toolCount` and `threshold`, once for each distinct tool list. No tool is dropped or reordered. tool-orchestrator has the matching warning per namespace endpoint ([`MCP_NAMESPACE_TOOL_COUNT_WARN`](../reference/environment-variables.md#mcp_namespace_tool_count_warn)).
 
-**Diagnostics**: `GET /_debug/mcp` lists every server (`tool-orchestrator:<namespace>`) with status and tools; the `get_bot_status` tool reports the same.
+**Diagnostics**: `GET /_debug/mcp` lists every server (`tool-orchestrator:<namespace>`) with status and tools; the `get_bot_status` tool reports the same. admin-ui reads this endpoint for the tool workbench's `consumer:llm-bot` configuration ("llm-bot as deployed", Sprint 75; [Tool Workbench](../guides/tool-workbench.md#reference-grammar)), so a change to its response shape needs the same change in `src/services/admin-ui/modules/tools/configurations.ts`.
 
 **Requires**: tool-orchestrator with working namespace endpoints (Sprint 73 BL-012). They check `MCP_AUTH_TOKEN` like root `/mcp`; llm-bot sends `Authorization: Bearer $MCP_AUTH_TOKEN` on every connection.
 

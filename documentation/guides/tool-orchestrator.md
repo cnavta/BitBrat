@@ -512,6 +512,40 @@ tool-orchestrator serves registry tools to MCP clients (Streamable HTTP, statele
 - **When the cap leaves tools out** root logs `mcp_server.root_cap_applied` (warn) with `servable`, `advertised`, `omitted`, `omittedByGroup` (`admin`, `domain`, `platform`), `cap`, `setting` and `repeatsAfterMs`, at most once every 10 minutes (the list is built on every request). `omitted` counts the tools the cap left out; a duplicate or invalid name is a different omission and is not counted. A `MCP_MAX_TOOLS_LIST` that is not a number, or is negative, selects no registry tool at all (only the own tools are served), and the same warning shows `cap` as not a number. `tool.advertisement.explain` and the tool workbench show the same decision (`over-cap`).
 - Test: `src/apps/tool-orchestrator-service/__tests__/mcp-namespace-endpoints.test.ts` (real SDK client over HTTP).
 
+### Advertised Names, `_meta` and the Explanation Read (Sprint 75)
+
+One builder (`src/apps/tool-orchestrator-service/modules/advertisement/advertisement-builder.ts`) decides what root and every namespace endpoint advertise; the serving paths and the explanation read both use it, so they cannot disagree.
+
+**Name rules** (registry tools, in the endpoint's order; the first tool to take a name keeps it):
+
+| Step | Name | `derivation` |
+|---|---|---|
+| 1 | `<namespaces joined by .>.<canonicalName>`, or `<canonicalName>` with no namespace, if ≤ 128 characters | `namespaced` |
+| 2 | Over 128 and with namespaces: each namespace cut to its first character (`c.i.<canonicalName>`) | `abbreviated` |
+| 3 | Still over 128, or no namespace: the name cut to 120 characters + `_` + a hash of the tool ID | `truncated` |
+| own tools on root | `bit.*`, `tool.*`, `model.*`, `composition.*` by their bare names, after the registry tools, outside the cap | `bare` |
+
+A tool is **omitted** (not an error, nothing is renamed) when it has no canonical name (`missing-canonical-name`), its name has characters outside `A-Z a-z 0-9 _ - . /` (`invalid-name`), an earlier tool already took the name (`duplicate-name`; an own tool loses to a registry tool), or root's cap left it out (`over-cap`).
+
+**`_meta` on `tools/list`**: every advertised registry tool (root and namespace endpoints) carries its registry identity (illustrative values):
+
+```json
+{ "name": "utility.web_search", "_meta": { "bitbrat.ai/registry": { "toolId": "mcp:tavily-search", "derivation": "namespaced" } } }
+```
+
+Clients may ignore it. admin-ui uses it to know that two differently spelled names are one tool; a name without it is shown as unresolved, never matched by spelling (`src/common/mcp/registry-meta.ts`). On staging after the Sprint 75 deploy all 289 root tools carried it.
+
+**`tool.advertisement.explain`** (own tool, read-only, no roles): why a registry tool is or is not advertised on an endpoint.
+
+| Input | Value |
+|---|---|
+| `toolId` | Registry ID, e.g. `mcp:counter.get` |
+| `endpoint` | `root` or `ns:<namespace-path>` |
+
+Answer: `{ toolId, endpoint, outcome: 'advertised' | 'omitted', advertisedName?, derivation?, reason?, detail?: { status?, namespaces?, cap?, servable? }, evaluatedAt }`. Reasons: `not-found`, `status-not-servable`, `not-in-namespace`, `over-cap`, `duplicate-name`, `missing-canonical-name`, `invalid-name`. The cap it uses is `MCP_MAX_TOOLS_LIST`, as on root. admin-ui's "Why absent here?" and the dev MCP `tools.explain` read it ([Tool Workbench](./tool-workbench.md)).
+
+Tests: `modules/advertisement/__tests__/` (builder, explanation), `__tests__/mcp-registry-identity.test.ts` (`_meta`) and `__tests__/mcp-advertisement-explain.test.ts` (both over a real SDK client).
+
 ### Which Arguments Arrived (log field `toolArgsKeys`)
 
 Every `tools/call` logs the **names** of the arguments it received, at debug level, in the field `toolArgsKeys` (an array; `[]` for a call without arguments). Argument values are never logged. Use the field to tell "the client sent no arguments" from "the arguments were lost on the way" (the Sprint 71 and Sprint 73 defects).

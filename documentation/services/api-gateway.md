@@ -29,8 +29,9 @@ Errors are answered with `{type: 'chat.error', payload: {message}, metadata: {id
 |------------|--------|------------|
 | `event:inject` | `event.inject.v2` (dev MCP `event.send`) | `api_tokens.permissions` (SQL) |
 | `mcp:import` | External MCP import and removal ([guide](../guides/external-mcp-import.md#granting-mcpimport-to-a-token)) | `api_tokens.permissions` (SQL) |
+| `tool:inspect` | admin-ui's tool workbench reads (`/api/v1/tools/*`) and the dev MCP `tools.*` tools; checked by admin-ui, not by api-gateway (Sprint 75) | `api_tokens.permissions` (SQL); for OAuth sign-ins also `ADMIN_UI_OPERATORS` or an `auth_users` role ([admin-ui](./admin-ui.md#sign-in-and-permissions)) |
 
-Grant either with the same SQL as in the import guide, replacing the permission name. The token id is the SHA-256 hex of the raw token.
+Grant any of them with the same SQL as in the import guide, replacing the permission name. The token id is the SHA-256 hex of the raw token.
 
 ## Local development: `API_GATEWAY_DEV_AUTO_GRANT`
 

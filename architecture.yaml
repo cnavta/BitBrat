@@ -661,6 +661,10 @@ services:
       - DISCORD_OAUTH_SCOPES
       - DISCORD_OAUTH_PERMISSIONS
       - TWITCH_OAUTH_SCOPES
+    # Optional operator sign-in for admin-ui (Sprint 75), delivered through env overlays and intentionally not listed
+    # above (every listed key is required at startup): OPERATOR_LOGIN_SECRET (secret, shared with admin-ui),
+    # OPERATOR_LOGIN_REDIRECT_BASE, OPERATOR_LOGIN_CLIENTS. Unset secret = /oauth/login/* answers 503.
+    # See documentation/services/admin-ui.md.
   ingress-egress:
     category: platform
     profile: gateway

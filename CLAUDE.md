@@ -1058,6 +1058,19 @@ it('should expose aggregated tools via MCP endpoint', async () => {
 
 ---
 
+### 12. Admin UI Modules and the Tool Workbench (Sprint 75)
+
+**admin-ui** (`src/apps/admin-ui-service.ts`, web app `web/admin-ui`) serves an operator web UI at `/` and a read-only HTTP API at `/api/v1`. Its first module, `tools`, is the tool workbench: registry catalog, comparison of what two MCP configurations advertise (`root`, `ns:<path>[,...]`, `consumer:llm-bot`), an inspector, and "why absent" via tool-orchestrator's `tool.advertisement.explain`.
+
+- **Agents use the same API** through dev MCP `tools.catalog`, `tools.compare`, `tools.inspect`, `tools.explain`; each result has a `shareUrl` for the browser. The token must be an `api_tokens` row with `tool:inspect` (`BITBRAT_API_TOKEN`); the `.mcp.json` token is not one.
+- **New admin screen** = new `AdminModule` under `src/services/admin-ui/modules/<id>/` (gated by its `permission` at `/api/v1/<id>`) + a route tree in `web/admin-ui/src/modules/<id>/`; shared Zod contracts in `src/types/`.
+- **Identity, not spelling**: tool-orchestrator asserts each advertised tool's registry ID in `tools/list` `_meta["bitbrat.ai/registry"]`; anything unproven is shown as unknown.
+- Web checks: `npm run test:web` (Vitest, no type-check) **and** `npm run build:web`, `npm run lint:web`.
+
+**Documentation**: [admin-ui](./documentation/services/admin-ui.md), [Tool Workbench guide](./documentation/guides/tool-workbench.md)
+
+---
+
 ### Quick Reference Patterns
 
 **Adding MCP Tool:**

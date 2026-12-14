@@ -803,6 +803,40 @@ MCP_NAMESPACE_TOOL_COUNT_WARN=150
 
 ---
 
+### admin-ui (Sprint 75)
+
+Read once at startup by `src/services/admin-ui/config.ts` ([admin-ui](../services/admin-ui.md#settings)). A missing required key stops startup and is named. Empty strings count as unset; a bad optional number falls back to its default with a warning. Secrets (`MCP_AUTH_TOKEN`, `ADMIN_UI_SESSION_SECRET`, `OPERATOR_LOGIN_SECRET`): [secrets catalog](./secrets-catalog.md#admin-ui-and-operator-sign-in-secrets-sprint-75).
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `TOOL_ORCHESTRATOR_URL` | ✅ | — | tool-orchestrator base, with or without `/mcp` (the platform defines it once, in `env/local/llm-bot.yaml` locally) |
+| `LLM_BOT_URL` | ✅ | — | llm-bot base URL; admin-ui reads `GET /_debug/mcp` for the `consumer:llm-bot` configuration |
+| `DATABASE_URL` | ✅ | — | Reads `api_tokens` and `auth_users` (never writes) |
+| `ADMIN_UI_ENVIRONMENT` | ✅ | — | Environment name; a request's `env` must equal it (409 otherwise). Use the execution context name (`local`, `staging`) |
+| `ADMIN_UI_PUBLIC_URL` | ✅ | — | Browser-facing base URL, absolute http(s); used for share links and the OAuth callback. Update it if PortManager moves the port |
+| `OAUTH_FLOW_PUBLIC_URL` | ❌ | unset = OAuth sign-in off | Browser-facing base URL of oauth-flow (absolute http(s)). OAuth sign-in needs this **and** `OPERATOR_LOGIN_SECRET` |
+| `ADMIN_UI_LOGIN_PROVIDERS` | ❌ | `twitch,discord` | Comma list of providers offered; unknown names are ignored with `admin_ui.config.unknown_login_providers` |
+| `ADMIN_UI_OPERATORS` | ❌ | empty | Comma list of platform IDs (`twitch:<id>`, `discord:<id>`) that get every module permission |
+| `ADMIN_UI_ROLE_PERMISSIONS` | ❌ | `{"admin":["tool:inspect"]}` | JSON map of `auth_users` role → permissions; invalid JSON keeps the default and logs `admin_ui.config.invalid_role_permissions` |
+| `ADMIN_UI_DEV_AUTO_GRANT` | ❌ | `false` | **Local only.** `true`: a request with no credentials acts as `dev:local` with every permission. Never set in staging or production |
+| `ADMIN_UI_SESSION_TTL_HOURS` | ❌ | `12` (min 1) | Session cookie lifetime |
+| `ADMIN_UI_OBSERVE_TIMEOUT_MS` | ❌ | `10000` (min 1000) | Timeout of one endpoint's `tools/list` capture; a timed-out side is shown as unknown |
+| `ADMIN_UI_OBSERVATION_TTL_MS` | ❌ | `15000` (`0` = off) | Cache of endpoint observations |
+| `ADMIN_UI_REGISTRY_TTL_MS` | ❌ | `15000` (`0` = off) | Cache of the registry snapshot |
+| `ADMIN_UI_STATIC_DIR` | ❌ | `web/admin-ui/dist` | Directory of the built web application |
+| `ADMIN_UI_HOST_PORT` | ❌ | auto (PortManager) | Host port of the admin-ui container (deploy tooling) |
+
+### oauth-flow: Operator Sign-in (Sprint 75)
+
+oauth-flow brokers admin-ui's Twitch/Discord sign-in at `/oauth/login/<provider>/start|callback` ([admin-ui sign-in](../services/admin-ui.md#sign-in-and-permissions)). With `OPERATOR_LOGIN_SECRET` unset these routes answer 503 (`operator_login_disabled`); with it set but either setting below missing or unusable they answer 503 (`operator_login_misconfigured`, log `oauth.login.misconfigured`). Read in `src/common/config.ts`.
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `OPERATOR_LOGIN_REDIRECT_BASE` | with `OPERATOR_LOGIN_SECRET` | — | Browser-facing base of oauth-flow (absolute http(s)); provider redirect URIs are `<base>/oauth/login/<provider>/callback` and must be registered with the provider |
+| `OPERATOR_LOGIN_CLIENTS` | with `OPERATOR_LOGIN_SECRET` | — | Comma list `name=<callback URL>` of clients oauth-flow may hand an assertion to, e.g. `admin-ui=http://staging.bitbrat.lan:<port>/auth/callback`. Bad entries are dropped and logged (`oauth.login.clients_invalid`) |
+
+---
+
 ### Ingress-Egress Service
 
 #### DISCORD_ENABLED
