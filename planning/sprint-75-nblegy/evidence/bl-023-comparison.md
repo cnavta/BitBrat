@@ -9,3 +9,16 @@ Verification: `npm run test:web` 13 files, 194 tests passed (176 after BL-022); 
 Known limits: the "registry ID asserted by endpoint" wording is per row, as the contract carries one identity per row; the "keeps the registry record" part of the no-longer-advertised case belongs to the inspector (BL-024). Two earlier tests changed again: the deep-link and login tests now also accept the heading "Compare configurations".
 
 NOT done (BL-023 stays in progress): the browser walk of AC-4, AC-5, AC-6 and AC-8 on staging, which needs a deploy of this build. AC-6 cannot be seen in the current staging data (all 289 rows resolve to registry IDs); it stays a test-only check unless the data changes. AC-7 is the Vitest case "keeps the completed captures when an endpoint failed" (P-7).
+
+## Browser walk 2026-12-14 (REQ-025), staging admin-ui `http://staging.bitbrat.lan:3028`
+
+Redeployed by the human (container started 18:19:03 UTC; the served bundle contains "Why absent here"). Headless Chrome via the IDE's chrome-devtools CLI, throwaway profile (started and stopped by me), token sign-in through the page form; the deep link `/tools/compare?env=staging&a=root&b=consumer:llm-bot` went through `/login` and came back.
+
+- **AC-4**: heading "Compare configurations"; side A "Root" with endpoint `root` (Complete, 289, capture 18:43:26 UTC); side B "llm-bot as deployed" with `ns:utility` 25, `ns:image-gen-mcp` 12, `ns:domain` 1, `ns:creative/image` 1, all Complete with capture times; 289 rows; badges Same 38, Only on A 251, none else, matching the API walk (BL-019).
+- **AC-5**: the composition `grockle` is one row, advertised by `root`, `ns:creative/image` and `ns:domain` (badge Same, "registry ID asserted by endpoint").
+- **AC-8**: with `q=grockle&sel=tool:grockle`, clicking Refresh left the URL unchanged, the `grockle` row still marked (`aria-current`), the inspector still open, no "no longer advertised" notice. (Also seen: with Differences only on, the `Same` row `grockle` is hidden, as designed.)
+- **AC-6**: not seen in the browser: all 289 rows resolve to registry IDs on staging, so no unresolved name exists. Covered by tests only (deviation from the acceptance wording; the data cannot show it).
+- **AC-7**: Vitest case with a failing endpoint (P-7).
+- Console: no errors.
+
+BL-023 is done with the AC-6 limitation above.

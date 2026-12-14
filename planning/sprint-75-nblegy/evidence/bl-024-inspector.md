@@ -9,3 +9,15 @@ Verification: `npm run test:web` 15 files, 217 tests passed (194 after BL-023), 
 One existing test was flaky once in a full run (`shell.test.tsx`, the heading check right after the banner appeared); it passed alone three times, and its assertion now waits (`findByRole`); the suite then passed three times.
 
 NOT done (BL-024 stays in progress): the browser walk of AC-9 and AC-10 on staging (composition `grockle`), which needs a deploy of this build; the keyboard-only and contrast items belong to BL-025.
+
+## Browser walk 2026-12-14 (REQ-025), staging admin-ui `http://staging.bitbrat.lan:3028` (same session as BL-023)
+
+Opening `/tools/compare?...&q=grockle&sel=tool:grockle` showed the inspector beside the comparison.
+- **AC-9**: sections Identity, Advertised names, Input schema, Output schema, Registry status and lifecycle, Recorded access requirements, Provenance, Composition. Composition line: "Declared in definition: grockle, version 1, strategy sequential"; three steps: `retrieve_notes` (Calls `mcp:get_state`, Bindings), `prepare_prompt` (value step with Condition `exists` and Bindings), `generate_image` (Calls `mcp:generate_image`, Bindings). (This was `unavailable` before the CompositionRegistry fix, BL-019.)
+- **AC-10**: "Recorded access requirements" with the fixed note "This is what the registry records. It is not a decision about whether a call would be authorized." followed by the recorded userRoles/modelRoles/modelTiers; "Output schema: Not recorded".
+- "Not advertised by ns:utility / ns:image-gen-mcp" each with "Why absent here?"; clicking the first showed "Omitted: it is not in this endpoint's namespace. tool-orchestrator's explanation, evaluated 2026-12-14 18:44:18 UTC".
+- Following the call `mcp:get_state` pushed `sel=tool:mcp:get_state` and showed "Back to grockle"; that control returned to `sel=tool:grockle` and the control disappeared. Close removed `sel`, closed the panel and focus went to the `grockle` button of the row.
+- Console: no errors.
+- Observation: in the browser both calls of `grockle` show as buttons (`mcp:get_state`, `mcp:generate_image`), because the staging registry has both IDs (`found: true`); the "(not in the registry)" text is unit-tested only.
+
+BL-024 is done.

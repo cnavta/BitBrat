@@ -311,3 +311,13 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Actions**: Built the inspector panel (sections, composition steps, call links with Back, "Why absent here?", focus handling, not-found and no-access states) with 23 tests and a mutation run; BL-024 in progress pending a browser walk on a deployed build.
 
 **State**: in-progress.
+
+
+## Request 25 (REQ-025)
+**Timestamp**: 2026-12-14T18:45Z (approximate)
+**Prompt**: "Staging was rebuilt and deployed"
+**Interpretation**: The human deployed admin-ui with the comparison and inspector builds; the browser walk of BL-023 and BL-024 can run.
+
+**Actions**: Confirmed the container (started 18:19:03 UTC) and bundle; walked AC-4, AC-5, AC-8, AC-9, AC-10, the explanation, the call link with Back and Close focus in headless Chrome; BL-023 and BL-024 done (AC-6 test-only).
+
+**State**: in-progress.

@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-14T18:07:52Z
+  updated_at: 2026-12-14T18:44:50Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1198,7 +1198,7 @@ items:
   - id: BL-023
     title: "Comparison view and configuration picker"
     priority: P1
-    status: in_progress
+    status: done
     approval: approved
     owner: llm
     work_package: WP-W3
@@ -1219,7 +1219,8 @@ items:
       - "browser walk against staging admin-ui"
     evidence:
       - "planning/sprint-75-nblegy/evidence/bl-023-comparison.md"
-    updated_at: 2026-12-14T17:10:24Z
+      - "planning/sprint-75-nblegy/evidence/bl-023-comparison.md"
+    updated_at: 2026-12-14T18:44:50Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1241,11 +1242,16 @@ items:
         to: in_progress
         reason: "Comparison view and picker done with 18 tests (194 web tests, lint, build clean, 27 mutants closed); browser walk needs a deploy"
         turn_id: REQ-023
+      - at: 2026-12-14T18:44:50Z
+        from: in_progress
+        to: done
+        reason: "Browser walk on staging: AC-4, AC-5, AC-8 pass; AC-6 not visible in staging data (test-only); AC-7 is a Vitest case"
+        turn_id: REQ-025
 
   - id: BL-024
     title: "Inspector panel with schemas, composition definition and explanation"
     priority: P1
-    status: in_progress
+    status: done
     approval: approved
     owner: llm
     work_package: WP-W4
@@ -1266,7 +1272,8 @@ items:
       - "browser walk against staging admin-ui"
     evidence:
       - "planning/sprint-75-nblegy/evidence/bl-024-inspector.md"
-    updated_at: 2026-12-14T18:07:52Z
+      - "planning/sprint-75-nblegy/evidence/bl-024-inspector.md"
+    updated_at: 2026-12-14T18:44:50Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1288,6 +1295,11 @@ items:
         to: in_progress
         reason: "Inspector panel with 23 tests (217 web tests, lint, build clean, 27 mutants closed); AC-9/AC-10 browser walk needs a deploy"
         turn_id: REQ-024
+      - at: 2026-12-14T18:44:50Z
+        from: in_progress
+        to: done
+        reason: "Browser walk on staging: AC-9 and AC-10 pass for grockle, with explanation, call link, Back and Close focus"
+        turn_id: REQ-025
 
   - id: BL-025
     title: "Share menu, link states and the keyboard path"
