@@ -19,7 +19,7 @@ export interface InquiryState {
   /** The environment the link names; the server answers a mismatch, so it is what API requests carry. */
   linkEnvironment: string;
   /** Sets or (with `undefined` or '') removes parameters. `replace` for filters, `push` for a selection. */
-  update(changes: InquiryChanges, mode: 'replace' | 'push'): void;
+  update(changes: InquiryChanges, mode: 'replace' | 'push', state?: unknown): void;
 }
 
 export function useInquiry(): InquiryState {
@@ -29,14 +29,14 @@ export function useInquiry(): InquiryState {
   const { inquiry } = parseInquiry(params);
 
   const update = useCallback(
-    (changes: InquiryChanges, mode: 'replace' | 'push') => {
+    (changes: InquiryChanges, mode: 'replace' | 'push', state?: unknown) => {
       const next = new URLSearchParams(params);
       if (environment !== '' && !next.has('env')) next.set('env', environment);
       for (const [key, value] of Object.entries(changes)) {
         if (value === undefined || value === '') next.delete(key);
         else next.set(key, value);
       }
-      setParams(next, { replace: mode === 'replace' });
+      setParams(next, { replace: mode === 'replace', ...(state !== undefined && { state }) });
     },
     [params, setParams, environment],
   );

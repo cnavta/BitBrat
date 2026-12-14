@@ -20,7 +20,7 @@ describe('the shell', () => {
     expect(header).toHaveTextContent('(oauth:twitch)');
     const nav = within(header).getByRole('navigation', { name: 'Modules' });
     expect(within(nav).getByRole('link', { name: 'Tool workbench' })).toHaveAttribute('href', '/tools');
-    expect(screen.getByRole('heading', { name: 'Tool catalog' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Tool catalog' })).toBeInTheDocument();
   });
 
   it('shows the uid when the principal has no display name', async () => {

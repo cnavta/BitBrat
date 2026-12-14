@@ -91,3 +91,17 @@ label.inline { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0
 label.inline input { width: auto; }
 .badge { display: inline-block; border: 1px solid var(--border); border-radius: 999px; padding: 0 0.6rem; background: var(--surface); }
 ul.plain { list-style: none; margin: 0; padding: 0; }
+
+/* Inspector side panel */
+.workbench { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+@media (min-width: 70rem) { .workbench:has(.inspector) { grid-template-columns: minmax(0, 1fr) minmax(22rem, 30rem); } }
+.inspector { border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 1rem; background: var(--surface); align-self: start; overflow-wrap: anywhere; }
+.inspector h3 { font-size: 1rem; margin: 1rem 0 0.25rem; }
+.inspector-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between; }
+.inspector-bar h2 { margin: 0; }
+pre.json { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem; overflow: auto; max-height: 20rem; font-size: 0.85rem; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 0.8rem; margin: 0.25rem 0; }
+dt { color: var(--muted); }
+dd { margin: 0; }
+ol.steps { padding-left: 1.2rem; }
+.why p { margin: 0.4rem 0; }

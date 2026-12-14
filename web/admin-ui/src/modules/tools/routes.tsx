@@ -6,6 +6,7 @@ import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router';
 import { inquiryLink } from '../../lib/inquiry';
 import { CatalogView } from './catalog-view';
 import { ComparisonView } from './comparison-view';
+import { InspectorPanel } from './inspector-panel';
 import { useInquiry } from './use-inquiry';
 
 function ToolsHome() {
@@ -36,6 +37,8 @@ export function ToolsRoutes() {
   return (
     <>
       <ViewNav />
+      <div className="workbench">
+        <div className="workbench-main">
       <Routes>
         <Route index element={<ToolsHome />} />
         <Route path="catalog" element={<CatalogView />} />
@@ -50,6 +53,9 @@ export function ToolsRoutes() {
           }
         />
       </Routes>
+        </div>
+        <InspectorPanel />
+      </div>
     </>
   );
 }

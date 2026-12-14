@@ -301,3 +301,13 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Actions**: Built the comparison view, configuration picker, endpoint status header, shared failure notice and the view navigation; 18 tests; mutation run; BL-023 in progress pending a browser walk.
 
 **State**: in-progress.
+
+
+## Request 24 (REQ-024)
+**Timestamp**: 2026-12-14T17:50Z (approximate)
+**Prompt**: "Please continue!"
+**Interpretation**: Continue with the backlog after BL-023: the inspector panel (BL-024).
+
+**Actions**: Built the inspector panel (sections, composition steps, call links with Back, "Why absent here?", focus handling, not-found and no-access states) with 23 tests and a mutation run; BL-024 in progress pending a browser walk on a deployed build.
+
+**State**: in-progress.
