@@ -105,3 +105,7 @@ dt { color: var(--muted); }
 dd { margin: 0; }
 ol.steps { padding-left: 1.2rem; }
 .why p { margin: 0.4rem 0; }
+
+.share { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: start; margin: 0.25rem 0 0.5rem; }
+.share label { flex-basis: 100%; }
+.share textarea { width: 100%; font: inherit; padding: 0.4rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }

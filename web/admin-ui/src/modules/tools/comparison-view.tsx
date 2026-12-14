@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { comparisonSchema, configurationsResponseSchema, type Comparison, type ComparisonRow, type Difference, type SidePresence } from '@contracts';
 import { apiGet } from '../../lib/api';
@@ -7,6 +7,8 @@ import { ConfigurationPicker } from './configuration-picker';
 import { formatTime } from './format';
 import { Failure } from './notices';
 import { SideHeader } from './observation-status';
+import { announce } from './announce';
+import { ShareMenu } from './share-menu';
 import { useInquiry } from './use-inquiry';
 
 const COMPARISON_KEYS = ['a', 'b', 'diff'] as const;
@@ -78,11 +80,20 @@ export function ComparisonView() {
   };
 
   const data: Comparison | undefined = comparison.data;
+
+  // A finished capture, and a failed endpoint, are announced through the shell's one live region.
+  const generatedAt = data?.generatedAt;
+  const failedEndpoints = data ? [...data.sides.a.observations, ...data.sides.b.observations].filter((o) => o.state === 'failed').length : 0;
+  useEffect(() => {
+    if (generatedAt === undefined) return;
+    announce(failedEndpoints === 0 ? 'Comparison captured' : `Comparison captured; ${failedEndpoints} ${failedEndpoints === 1 ? 'endpoint' : 'endpoints'} failed`);
+  }, [generatedAt, failedEndpoints]);
   const rows = data ? filterRows(data.rows, inquiry.q, inquiry.diff === true) : [];
 
   return (
     <section aria-labelledby="compare-title">
       <h1 id="compare-title">Compare configurations</h1>
+      <ShareMenu view="compare" label="this comparison" />
       <div className="pickers">
         <ConfigurationPicker side="A" value={inquiry.a} configurations={configurations.data} onChange={(a) => update({ a }, 'replace')} />
         <ConfigurationPicker side="B" value={inquiry.b} configurations={configurations.data} onChange={(b) => update({ b }, 'replace')} />

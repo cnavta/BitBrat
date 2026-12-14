@@ -36,6 +36,7 @@ const PAIRS: Array<[string, string]> = [
   ['link', 'bg'],
   ['link', 'surface'],
   ['danger', 'surface'],
+  ['danger', 'bg'],
   ['accent-text', 'accent'],
 ];
 

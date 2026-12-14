@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-14T18:44:50Z
+  updated_at: 2026-12-14T18:49:03Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1304,7 +1304,7 @@ items:
   - id: BL-025
     title: "Share menu, link states and the keyboard path"
     priority: P1
-    status: todo
+    status: in_progress
     approval: approved
     owner: llm
     work_package: WP-W4
@@ -1322,8 +1322,9 @@ items:
     verify:
       - "npm run test:web"
       - "browser walk against staging admin-ui"
-    evidence: []
-    updated_at: 2026-12-11T23:33:21Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-025-share-and-keyboard.md"
+    updated_at: 2026-12-14T18:49:03Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1340,6 +1341,11 @@ items:
         to: todo
         reason: "AC-11 two-session walk moved to BL-038 on staging; this item proves it with an automated test (REQ-007)."
         turn_id: REQ-007
+      - at: 2026-12-14T18:49:03Z
+        from: todo
+        to: in_progress
+        reason: "Share menu, link states, live region, keyboard test and contrast values done (236 web tests, lint, build clean, 17 mutants closed); browser check on the next deploy"
+        turn_id: REQ-026
 
   - id: BL-026
     title: "bitbrat-dev MCP tools tools.catalog, tools.compare, tools.inspect, tools.explain"

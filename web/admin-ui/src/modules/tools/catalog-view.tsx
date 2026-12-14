@@ -4,6 +4,7 @@ import { apiGet } from '../../lib/api';
 import { inquiryApiPath } from '../../lib/inquiry';
 import { describeIdentity, formatTime } from './format';
 import { Failure } from './notices';
+import { ShareMenu } from './share-menu';
 import { useInquiry } from './use-inquiry';
 
 const CATALOG_KEYS = ['q', 'ns', 'source', 'status', 'a', 'b'] as const;
@@ -23,6 +24,7 @@ export function CatalogView() {
   return (
     <section aria-labelledby="catalog-title">
       <h1 id="catalog-title">Tool catalog</h1>
+      <ShareMenu view="catalog" label="this catalog search" />
       <form
         role="search"
         className="filters"

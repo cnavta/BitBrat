@@ -7,6 +7,7 @@ import { inquiryApiPath } from '../../lib/inquiry';
 import { formatTime } from './format';
 import { Failure } from './notices';
 import { FieldValue, pretty } from './schema-view';
+import { ShareMenu } from './share-menu';
 import { useInquiry } from './use-inquiry';
 import { WhyAbsent } from './why-absent';
 
@@ -67,6 +68,7 @@ export function InspectorPanel() {
           Close
         </button>
       </div>
+      <ShareMenu view="inspect" label="this inspection" />
       <p className="muted">{sel}</p>
       {query.isError ? (
         query.error instanceof ApiRequestError && (query.error.code === 'forbidden' || query.error.code === 'not_found') ? (

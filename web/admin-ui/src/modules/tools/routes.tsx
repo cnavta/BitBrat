@@ -8,6 +8,7 @@ import { CatalogView } from './catalog-view';
 import { ComparisonView } from './comparison-view';
 import { InspectorPanel } from './inspector-panel';
 import { useInquiry } from './use-inquiry';
+import { useSession } from '../../app/session';
 
 function ToolsHome() {
   const { search } = useLocation();
@@ -33,7 +34,34 @@ function ViewNav() {
   );
 }
 
+/**
+ * A link made on another environment is not answered from this one (technical-architecture.md 8.2): the page says so
+ * and offers the same inquiry here, instead of reading anything.
+ */
+function WrongEnvironment({ linkEnvironment, environment }: { linkEnvironment: string; environment: string }) {
+  const { pathname, search } = useLocation();
+  const here = new URLSearchParams(search);
+  here.set('env', environment);
+  return (
+    <section aria-labelledby="wrong-env-title" className="notice">
+      <h1 id="wrong-env-title">Wrong environment</h1>
+      <p role="alert">
+        This link is for environment {linkEnvironment}; you are on {environment}.
+      </p>
+      <p>
+        <NavLink to={`${pathname}?${here.toString()}`}>Open the same inquiry on {environment}</NavLink>
+      </p>
+    </section>
+  );
+}
+
 export function ToolsRoutes() {
+  const session = useSession();
+  const { inquiry } = useInquiry();
+  const environment = session.data?.environment ?? '';
+  if (inquiry.env !== undefined && environment !== '' && inquiry.env !== environment) {
+    return <WrongEnvironment linkEnvironment={inquiry.env} environment={environment} />;
+  }
   return (
     <>
       <ViewNav />

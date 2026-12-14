@@ -321,3 +321,13 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Actions**: Confirmed the container (started 18:19:03 UTC) and bundle; walked AC-4, AC-5, AC-8, AC-9, AC-10, the explanation, the call link with Back and Close focus in headless Chrome; BL-023 and BL-024 done (AC-6 test-only).
 
 **State**: in-progress.
+
+
+## Request 26 (REQ-026)
+**Timestamp**: 2026-12-14T19:25Z (approximate)
+**Prompt**: "Please continue"
+**Interpretation**: Continue with BL-025 after BL-023 and BL-024 were closed.
+
+**Actions**: Built the share menu (Copy link, Copy for agent), the wrong-environment guard, the live-region announcements, the keyboard-only test and the contrast record; 17 new tests, mutation run; BL-025 in progress pending a browser check on the next deploy.
+
+**State**: in-progress.
