@@ -157,7 +157,7 @@ Nothing else in the Bit changes: the session, sign-in and permission gate are sh
 | 401 on every `/api/v1/tools/*` | No credentials: sign in with a token (`/login`) or send `Authorization: Bearer` |
 | 403 | The token's `api_tokens.permissions` lacks `tool:inspect` (the dev MCP `.mcp.json` token is not an `api_tokens` row) |
 | 409 `environment_mismatch` | The link's `env` is for another environment |
-| No Twitch/Discord buttons | OAuth sign-in is off (see `oauthSignIn` in the startup log) |
+| No Twitch/Discord buttons | OAuth sign-in is off (see `providerSignIn` in the `admin_ui.config_loaded` startup log, and the warning `admin_ui.config.oauth_sign_in_incomplete`) |
 | Share links point at the old port | `ADMIN_UI_PUBLIC_URL` not updated after PortManager moved the port |
 | A side shows "Unknown (capture incomplete)" | That endpoint's `tools/list` timed out or failed; see the side's status and Retry |
 

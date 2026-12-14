@@ -6,6 +6,7 @@ import {
   loadAdminUiSettings,
   redactedSettings,
 } from '../config';
+import { redactSecrets } from '../../../common/logging';
 
 const VALID: Record<string, string> = {
   TOOL_ORCHESTRATOR_URL: 'http://tool-orchestrator:3000/mcp',
@@ -146,6 +147,13 @@ describe('admin-ui settings: values and defaults', () => {
     for (const secret of [VALID.MCP_AUTH_TOKEN, VALID.ADMIN_UI_SESSION_SECRET, 'login-secret-fake', 'dbpass-fake', 'postgres://', 'twitch:91960688']) {
       expect(text).not.toContain(secret);
     }
-    expect(redactedSettings(settings)).toMatchObject({ oauthSignIn: true, operatorCount: 1, environment: 'staging' });
+    expect(redactedSettings(settings)).toMatchObject({ providerSignIn: true, operatorCount: 1, environment: 'staging' });
+  });
+
+  it('the redacted view passes through the shared logger unmasked', () => {
+    const { settings } = loadAdminUiSettings({ ...VALID, OPERATOR_LOGIN_SECRET: 'login-secret-fake', OAUTH_FLOW_PUBLIC_URL: 'http://x:3001' });
+    const view = redactedSettings(settings);
+    // The logger masks values under keys that look sensitive; the startup summary must stay readable.
+    expect(redactSecrets(view)).toEqual(view);
   });
 });

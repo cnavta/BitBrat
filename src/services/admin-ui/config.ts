@@ -178,14 +178,18 @@ function parseRolePermissions(raw: string): Record<string, string[]> | null {
   }
 }
 
-/** Everything that is safe to log: no secret, no database URL, no operator list. */
+/**
+ * Everything that is safe to log: no secret, no database URL, no operator list. Key names must not match the shared
+ * logger's sensitive-key pattern (`key|token|secret|password|authorization|cookie|auth`), or the logger masks the value
+ * (`oauthSignIn` was logged as "***" until it was renamed `providerSignIn`).
+ */
 export function redactedSettings(s: AdminUiSettings): Record<string, unknown> {
   return {
     environment: s.environment,
     publicUrl: s.publicUrl,
     toolOrchestratorUrl: s.toolOrchestratorUrl,
     llmBotUrl: s.llmBotUrl,
-    oauthSignIn: !!(s.operatorLoginSecret && s.oauthFlowPublicUrl),
+    providerSignIn: !!(s.operatorLoginSecret && s.oauthFlowPublicUrl),
     loginProviders: s.loginProviders,
     operatorCount: s.operators.length,
     roles: Object.keys(s.rolePermissions),
