@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-12T15:52:24Z
+  updated_at: 2026-12-14T14:42:20Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -954,7 +954,7 @@ items:
       - "curl http://staging.bitbrat.lan:$ADMIN_UI_HOST_PORT/healthz"
       - "SELECT left(id,8), permissions FROM api_tokens (before and after)"
     evidence: []
-    updated_at: 2026-12-12T15:52:24Z
+    updated_at: 2026-12-14T14:42:20Z
     history:
       - at: 2026-12-11T23:33:42Z
         from: null
@@ -971,6 +971,11 @@ items:
         to: todo
         reason: "The human will fix the tool:inspect grant themselves; migration 036 is applied (BL-036). Remaining: secrets (human), admin-ui redeploy, the checks in the acceptance list."
         turn_id: REQ-010
+      - at: 2026-12-14T14:42:20Z
+        from: todo
+        to: todo
+        reason: "Human deployed admin-ui: healthy on port 3028, healthz/SPA/session OK; grant still pending; see evidence/bl-042-staging-deploy.md"
+        turn_id: REQ-011
 
   - id: BL-019
     title: "Walk AC-1 to AC-10 and AC-14 through the API on staging"
