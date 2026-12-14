@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-14T15:32:46Z
+  updated_at: 2026-12-14T16:46:44Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1013,7 +1013,7 @@ items:
     verify:
       - "curl with a bearer token against http://staging.bitbrat.lan:$ADMIN_UI_HOST_PORT/api/v1/tools/* (token read from the environment, never echoed)"
     evidence: []
-    updated_at: 2026-12-14T15:32:46Z
+    updated_at: 2026-12-14T16:46:44Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1045,6 +1045,11 @@ items:
         to: todo
         reason: "Fixed CompositionRegistry.get/getById for Postgres rows (compiledOf + 5 tests); AC-9 re-walk waits for an orchestrator redeploy"
         turn_id: REQ-019
+      - at: 2026-12-14T16:46:44Z
+        from: todo
+        to: todo
+        reason: "AC-9 passes on staging after the orchestrator redeploy; AC-3,6,7,8,11-13 and the 403 part of AC-14 still open"
+        turn_id: REQ-020
 
   - id: BL-020
     title: "Web package, application shell, sign-in page and build integration"

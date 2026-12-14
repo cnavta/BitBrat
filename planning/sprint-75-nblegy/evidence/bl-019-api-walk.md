@@ -28,3 +28,10 @@ Reading `src/common/composition/registry.ts` before re-registering `grockle`: `g
 Verification: 5 new tests in `registry.test.ts` (26 in the file; 149 in `src/common/composition`); 2 mutants (revert the latest path; drop the version override) each failed 3 of the tests, then the file was restored; `tsc` clean; eslint clean on both files; `npm run build` exit 0. Full `npx jest --forceExit --silent`: first run 1 test failed (I did not capture its name), the next two runs passed, last: 579 suites passed (38 skipped), 6998 tests passed (+5 vs 6993), 317 skipped, 42 todo. The one-off failure is therefore unexplained (earlier sprint notes list flaky wall-clock thresholds as a known risk).
 
 Not deployed. AC-9 on staging needs tool-orchestrator rebuilt and redeployed (the human's step), then `inspection?sel=tool:grockle` re-walked.
+
+## AC-9 re-walk 2026-12-14 (REQ-020), after the human rebuilt and redeployed staging
+
+Both `bitbrat-staging-tool-orchestrator-1` and `bitbrat-staging-admin-ui-1` were recreated at 15:43 UTC. admin-ui is now on host port **3027** (it was 3028); the overlay's `ADMIN_UI_PUBLIC_URL` (3027) is correct again. The existing session cookie still worked (same session secret, token row unchanged). I did not find the fix text inside the orchestrator container (my grep path was wrong), so deployment of the fix is shown by behaviour, not by file.
+
+`GET /api/v1/tools/inspection?sel=tool:grockle` -> 200: `fields.composition = "present"`, `missing = []`; composition `grockle` version 1 (the row's version), strategy sequential, `relationship: "declared"`, returns `imageUrl`; three steps: `retrieve_notes` (call `mcp:get_state`, found), `prepare_prompt` (value step with an `exists` condition and bindings), `generate_image` (call `mcp:generate_image`, found, binding from `prepare_prompt`). That is the AC-9 content: steps, the condition, the two calls resolved to registry tools, bindings, labelled as declared. **AC-9 passes.**
+Note: the refresh query parameter takes `1`, not `true` (`refresh=true` returns 400 invalid_request).
