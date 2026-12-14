@@ -1,0 +1,18 @@
+# BL-019 – admin-ui API walk on staging (partial, 2026-12-14)
+
+Target `http://staging.bitbrat.lan:3028` (admin-ui from the human's deploy of this branch). Staging write approved by the human in REQ-017: one new `api_tokens` row, id prefix `1cbffb64`, `userId` `sprint-75-check`, permissions `["tool:inspect"]` only, `expires_at` 2026-12-21. The token is in `/tmp/s75/admin-token.txt` (mode 0600), never printed or committed. Earlier candidates the human offered (a row hash and two UUIDs) were not tokens (401 / hash mismatch).
+
+| AC | Result |
+|---|---|
+| Sign-in | `POST /auth/token` 200; `/api/v1/session` shows uid `sprint-75-check`, permissions `["tool:inspect"]`, tools module permitted |
+| AC-14 (401 part) | Without credentials `catalog`, `configurations`, `comparison`, `inspection`, `explanation` all 401. The 403 part (token without the permission) was NOT walked: every other row holds `tool:inspect` and making a permissionless token is another staging write; covered by unit tests only |
+| AC-1 | `catalog?q=tavily` lists `mcp:tavily-extract`, `mcp:tavily-search` with ID, canonical name, source, status, namespaces `["tavily-web-search"]` (also shows migration 036 result). `q=zzzzqq` total 0 |
+| AC-4 | `comparison?a=root&b=consumer:llm-bot` 200: 289 rows, summary same 38 / spelling 0 / only-root 251 / only-llm-bot 0 / indeterminate 0; side a one endpoint (`root`, complete), side b four (`ns:utility`, `ns:image-gen-mcp`, `ns:domain`, `ns:creative/image`, all complete), each with a capture time |
+| AC-5 | One row (`tool:grockle`) carries several advertisements on one side and appears once (the exact "two endpoints" wording was not isolated) |
+| AC-6 | All 289 rows have identity kind `registry`; no unasserted name existed in this data, so AC-6 was NOT exercised |
+| AC-2 | `inspection?sel=adv:ns:ai/generation|<advertised name>` resolves to registry tool `grockle` |
+| AC-9 | **Partly failed.** `inspection?sel=tool:grockle` returns the registry record, advertisements, observations, but `fields.composition = "unavailable"`, `missing = ["composition-definition"]`: no steps, condition, calls or bindings. Cause found: tool-orchestrator `composition.get` finds `grockle` (log `registry_get_succeeded`, version 1) but returns `latest.compiled`; the staging `compositions` row (id `grockle:1`) holds a bare definition (keys kind, spec, metadata, apiVersion; metadata version 2) with no compiled record, so the tool returns an empty body and admin-ui reports the composition as unavailable. This is stored-data/orchestrator behaviour that predates admin-ui; admin-ui degrades as designed. Fix would be re-registering grockle (a staging write, not done) |
+| AC-10 | `fields`: accessRequirements present, outputSchema `not-recorded`. The fixed note text was not checked in this walk |
+| Explanation | `explanation?tool=grockle&endpoint=ns:ai/generation` 200 outcome `advertised`, derivation `namespaced` |
+
+Not walked: AC-3 (needs orchestrator stopped), AC-7 (needs a failing endpoint), AC-8 (browser behaviour), AC-11 to AC-13 (browser/dev MCP). Remaining BL-042 items: llm-bot `/_debug/mcp` comparison and `_meta` baseline.

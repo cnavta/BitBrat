@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-14T14:47:18Z
+  updated_at: 2026-12-14T15:14:45Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -954,7 +954,7 @@ items:
       - "curl http://staging.bitbrat.lan:$ADMIN_UI_HOST_PORT/healthz"
       - "SELECT left(id,8), permissions FROM api_tokens (before and after)"
     evidence: []
-    updated_at: 2026-12-14T14:47:18Z
+    updated_at: 2026-12-14T15:14:45Z
     history:
       - at: 2026-12-11T23:33:42Z
         from: null
@@ -986,6 +986,11 @@ items:
         to: todo
         reason: "tool-args-check PASS; dev MCP token is not an api_tokens row so admin-ui sign-in 401; BL-019 needs a staging api token with tool:inspect"
         turn_id: REQ-013
+      - at: 2026-12-14T15:14:45Z
+        from: todo
+        to: todo
+        reason: "Created staging api_tokens row 1cbffb64 (tool:inspect, expires 2026-12-21) with approval; admin-ui sign-in works"
+        turn_id: REQ-017
 
   - id: BL-019
     title: "Walk AC-1 to AC-10 and AC-14 through the API on staging"
@@ -1008,7 +1013,7 @@ items:
     verify:
       - "curl with a bearer token against http://staging.bitbrat.lan:$ADMIN_UI_HOST_PORT/api/v1/tools/* (token read from the environment, never echoed)"
     evidence: []
-    updated_at: 2026-12-11T23:33:21Z
+    updated_at: 2026-12-14T15:14:45Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1025,6 +1030,11 @@ items:
         to: todo
         reason: "Materially revised: runs on staging after the first staging deploy (BL-042) instead of on the local stack (REQ-007). AC-3 unavailable state and AC-7 shown by tests, not live (P-7)."
         turn_id: REQ-007
+      - at: 2026-12-14T15:14:45Z
+        from: todo
+        to: todo
+        reason: "Partial staging API walk: AC-1,2,4,5,14(401) pass; AC-9 composition unavailable because staging grockle row has no compiled record; AC-6/AC-3/AC-7 not exercised; see evidence/bl-019-api-walk.md"
+        turn_id: REQ-017
 
   - id: BL-020
     title: "Web package, application shell, sign-in page and build integration"
