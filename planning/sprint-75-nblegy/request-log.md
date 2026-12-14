@@ -360,3 +360,12 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Actions**: Confirmed the container (started 19:24:09 UTC, port 3027) and the bundle; headless Chrome walk of the deep link through sign-in, Copy link / Copy for agent (fallback path), the wrong-environment page and the keyboard path; browser stopped. Found that the BL-032 guide's worked inquiry claimed `grockle` was "Only on A" (it is Same); rewrote it from observed facts and recorded the correction.
 
 **State**: in-progress. BL-025 done. Remaining: BL-035 (sign-in secret), BL-033 (human), BL-037 to BL-041.
+
+## Request 30 (REQ-030)
+**Timestamp**: 2026-12-14T22:50Z (approximate)
+**Prompt**: "Secret added and staging was rebuilt and deployed. Please continue"
+**Interpretation**: `OPERATOR_LOGIN_SECRET` is in `.secure.staging/.env` and the stack is redeployed; continue with sign-in (BL-035/BL-039) and the remaining gate items.
+
+**Actions**: Checked env names (no values) and startup logs. Both containers have `OPERATOR_LOGIN_SECRET`, but sign-in is off: admin-ui logs `oauth_sign_in_incomplete` (missing `OAUTH_FLOW_PUBLIC_URL`) and oauth-flow logs `oauth.login.misconfigured` (missing `OPERATOR_LOGIN_REDIRECT_BASE`, `OPERATOR_LOGIN_CLIENTS`); those keys were still commented in the untracked `env/staging/admin-ui.yaml`. Uncommented them and set the port to 3028 (admin-ui moved again); checked with the compiled loaders and fake secrets (no warnings, sign-in on, one valid client). Found that the startup log masked `oauthSignIn` (the logger masks keys containing "auth"); renamed it `providerSignIn` and added a test (dc23ebc1). Validation pre-run 9/9 passed; on the new head one uncaptured failure in `src/services/oauth/routes.test.ts`, which then passed 3/3 alone and in a full run; the validation script now prints failing test blocks (`evidence/bl-040-validation.md`). Found that `--all` deploys move admin-ui between 3027 and 3028 (PortManager keeps current ports only for single-service deploys).
+
+**State**: in-progress. Waiting on the human: redeploy admin-ui and oauth-flow with the updated overlay, then the Twitch sign-in walk (BL-039).

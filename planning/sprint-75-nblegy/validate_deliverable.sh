@@ -98,7 +98,12 @@ else
   npx jest > "$OUT/jest.log" 2>&1
   JEST_EXIT=$?
   grep -E '^(Test Suites|Tests):' "$OUT/jest.log" | sed 's/^/    /'
-  if [ "$JEST_EXIT" -eq 0 ]; then ok "full Jest"; else fail "full Jest"; grep -E '^FAIL' "$OUT/jest.log" | sort -u | sed 's/^/    /'; fi
+  if [ "$JEST_EXIT" -eq 0 ]; then ok "full Jest"; else
+    fail "full Jest"; grep -E '^FAIL' "$OUT/jest.log" | sort -u | sed 's/^/    /'
+    # The log is deleted on exit, so print each failing test's error block (decisive line included) now.
+    echo "    --- failing tests ---"
+    awk '/^  ● /{show = ($0 !~ /^  ● Console/); n = 0} show && n < 20 {print; n++}' "$OUT/jest.log" | head -n 200 | sed 's/^/    /'
+  fi
 fi
 
 if [ -f web/admin-ui/package.json ]; then

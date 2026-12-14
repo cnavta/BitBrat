@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-14T19:27:09Z
+  updated_at: 2026-12-14T23:03:23Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -903,7 +903,7 @@ items:
     verify:
       - "grep of key names only in the staging overlay and secure file"
     evidence: []
-    updated_at: 2026-12-14T19:03:03Z
+    updated_at: 2026-12-14T23:00:33Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -935,6 +935,11 @@ items:
         to: in_progress
         reason: "Session secret and non-secret overlay done; OPERATOR_LOGIN_SECRET and the oauth-flow sign-in keys remain for BL-039"
         turn_id: REQ-028
+      - at: 2026-12-14T23:00:33Z
+        from: in_progress
+        to: in_progress
+        reason: "OPERATOR_LOGIN_SECRET present on admin-ui and oauth-flow (names checked); sign-in still off because OAUTH_FLOW_PUBLIC_URL, OPERATOR_LOGIN_REDIRECT_BASE, OPERATOR_LOGIN_CLIENTS were commented in the untracked staging overlay. Overlay updated (port 3028); needs a redeploy of admin-ui and oauth-flow. Startup log field renamed providerSignIn (was masked)."
+        turn_id: REQ-030
 
   - id: BL-042
     title: "First staging deploy: tool-orchestrator identity changes, admin-ui read API, and the agent-token grant"
@@ -1916,7 +1921,7 @@ items:
     verify:
       - "planning/sprint-75-nblegy/validate_deliverable.sh --install; echo $?"
     evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    updated_at: 2026-12-14T23:03:23Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1928,6 +1933,11 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-14T23:03:23Z
+        from: todo
+        to: todo
+        reason: "Interim: pre-run 9/9 on 23feb877; on dc23ebc1 one uncaptured failure in oauth/routes.test.ts, then 3/3 alone and a clean full run; script now prints failing test blocks. Final run after BL-038/BL-039."
+        turn_id: REQ-030
 
   - id: BL-041
     title: "Verification report, learning artifacts and branch push"
