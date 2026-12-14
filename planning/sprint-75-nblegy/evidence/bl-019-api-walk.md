@@ -35,3 +35,13 @@ Both `bitbrat-staging-tool-orchestrator-1` and `bitbrat-staging-admin-ui-1` were
 
 `GET /api/v1/tools/inspection?sel=tool:grockle` -> 200: `fields.composition = "present"`, `missing = []`; composition `grockle` version 1 (the row's version), strategy sequential, `relationship: "declared"`, returns `imageUrl`; three steps: `retrieve_notes` (call `mcp:get_state`, found), `prepare_prompt` (value step with an `exists` condition and bindings), `generate_image` (call `mcp:generate_image`, found, binding from `prepare_prompt`). That is the AC-9 content: steps, the condition, the two calls resolved to registry tools, bindings, labelled as declared. **AC-9 passes.**
 Note: the refresh query parameter takes `1`, not `true` (`refresh=true` returns 400 invalid_request).
+
+## Close-out 2026-12-14 (REQ-028)
+The backlog names the evidence file `bl-019-staging-api.md`; the record is this file. Shown on staging through the API: AC-1, AC-2, AC-4, AC-5, AC-9 (after the CompositionRegistry fix), AC-10 (fields, and the fixed note in the browser, BL-024), AC-14 (401 part), the explanation route; AC-8 was walked in the browser (BL-023) and AC-12 through the dev MCP tools (BL-026).
+Not shown live, with reasons, assigned to BL-038 where something can still be done:
+- AC-3 "Catalog unavailable" and AC-7 (a failing endpoint): automated tests only (plan decision P-7, would need a stopped staging container). "No tools match" was shown live.
+- AC-6 (an unasserted name stays its own row): staging has no such name (289 of 289 rows carry registry identity); automated tests only. Assigned to BL-038 in case data with an unasserted name exists then.
+- AC-14 403 part (a token without the permission): every token row holds `tool:inspect`; making one without it is a staging write. Automated tests only; assigned to BL-038 (a second person signing in without access would show the 403 path through OAuth, BL-039).
+Deviation from "this item makes no staging write": the token row `1cbffb64` was created for this walk with the human's approval (REQ-017); the grockle re-registration (REQ-018) was not done.
+
+BL-019 is done.

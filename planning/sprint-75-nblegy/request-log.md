@@ -341,3 +341,13 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Actions**: Added `tools.catalog`, `tools.compare`, `tools.inspect`, `tools.explain`, `discoverServicePort`, `runtime.adminUi.url`, `resolveApiToken`; 28 tests and a mutation run; called the tools over stdio against staging, checked AC-12 against the API and opened a shareUrl in the browser. BL-026 done.
 
 **State**: in-progress.
+
+
+## Request 28 (REQ-028)
+**Timestamp**: 2026-12-14T19:05Z (approximate)
+**Prompt**: "Looks good, please continue"
+**Interpretation**: Proceed as proposed: finish the read-only BL-042 checks, close BL-042 and BL-019, then documentation (BL-032).
+
+**Actions**: Probed tools/list inside tool-orchestrator (read-only; probe removed), read llm-bot `/_debug/mcp`, checked the registry for admin-ui rows (R7); closed BL-042 and BL-019 with deviations; BL-035 in progress.
+
+**State**: in-progress.

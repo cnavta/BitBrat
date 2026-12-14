@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-14T18:59:57Z
+  updated_at: 2026-12-14T19:03:03Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -888,7 +888,7 @@ items:
   - id: BL-035
     title: "Human setup: staging secrets and overlay keys"
     priority: P0
-    status: todo
+    status: in_progress
     approval: approved
     owner: human
     work_package: S2
@@ -903,7 +903,7 @@ items:
     verify:
       - "grep of key names only in the staging overlay and secure file"
     evidence: []
-    updated_at: 2026-12-12T15:52:24Z
+    updated_at: 2026-12-14T19:03:03Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -930,11 +930,16 @@ items:
         to: todo
         reason: "Non-secret half done: env/staging/admin-ui.yaml created in the worktree (ADMIN_UI_ENVIRONMENT, ADMIN_UI_PUBLIC_URL with the current port 3027, LLM_BOT_URL, ADMIN_UI_OPERATORS; no host-port pin, the PortManager assigns it; OAuth sign-in keys written as comments). It loads without warnings through loadAdminUiSettings with fake secrets. The human adds ADMIN_UI_SESSION_SECRET (and later OPERATOR_LOGIN_SECRET) to .secure.staging/.env. For the manual-redirect sign-in decision: OPERATOR_LOGIN_REDIRECT_BASE is http://localhost:3001."
         turn_id: REQ-010
+      - at: 2026-12-14T19:03:03Z
+        from: todo
+        to: in_progress
+        reason: "Session secret and non-secret overlay done; OPERATOR_LOGIN_SECRET and the oauth-flow sign-in keys remain for BL-039"
+        turn_id: REQ-028
 
   - id: BL-042
     title: "First staging deploy: tool-orchestrator identity changes, admin-ui read API, and the agent-token grant"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: partnership
     work_package: WP-V1
@@ -953,8 +958,9 @@ items:
       - "node tools/staging-check/tool-args-check.js --context staging --verify-logs"
       - "curl http://staging.bitbrat.lan:$ADMIN_UI_HOST_PORT/healthz"
       - "SELECT left(id,8), permissions FROM api_tokens (before and after)"
-    evidence: []
-    updated_at: 2026-12-14T15:14:45Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-042-staging-deploy.md"
+    updated_at: 2026-12-14T19:03:03Z
     history:
       - at: 2026-12-11T23:33:42Z
         from: null
@@ -991,11 +997,16 @@ items:
         to: todo
         reason: "Created staging api_tokens row 1cbffb64 (tool:inspect, expires 2026-12-21) with approval; admin-ui sign-in works"
         turn_id: REQ-017
+      - at: 2026-12-14T19:03:03Z
+        from: todo
+        to: done
+        reason: "Read-only close-out: _meta on all 289/25/1, +1 root tool is tool.advertisement.explain; llm-bot four servers connected; R7 observed (admin-ui bit.* not in registry); deviations recorded"
+        turn_id: REQ-028
 
   - id: BL-019
     title: "Walk AC-1 to AC-10 and AC-14 through the API on staging"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: WP-A3
@@ -1012,8 +1023,9 @@ items:
       - "This item makes no staging write."
     verify:
       - "curl with a bearer token against http://staging.bitbrat.lan:$ADMIN_UI_HOST_PORT/api/v1/tools/* (token read from the environment, never echoed)"
-    evidence: []
-    updated_at: 2026-12-14T16:46:44Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-019-api-walk.md"
+    updated_at: 2026-12-14T19:03:03Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1050,6 +1062,11 @@ items:
         to: todo
         reason: "AC-9 passes on staging after the orchestrator redeploy; AC-3,6,7,8,11-13 and the 403 part of AC-14 still open"
         turn_id: REQ-020
+      - at: 2026-12-14T19:03:03Z
+        from: todo
+        to: done
+        reason: "API walk closed: AC-1,2,4,5,9,10,14(401) on staging; AC-3/AC-7 tests (P-7); AC-6 and AC-14 403 not in staging data, assigned to BL-038"
+        turn_id: REQ-028
 
   - id: BL-020
     title: "Web package, application shell, sign-in page and build integration"
