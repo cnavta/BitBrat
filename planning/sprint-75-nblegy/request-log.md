@@ -281,3 +281,13 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Actions**: Catalog view (BL-022) built with 16 tests; browser walk pending a deploy (d6de92e8).
 
 **State**: in-progress.
+
+
+## Request 22 (REQ-022)
+**Timestamp**: 2026-12-14T17:05Z (approximate)
+**Prompt**: "Staging has been built and redeployed"
+**Interpretation**: The human deployed admin-ui carrying the catalog web build; the browser walk of BL-022 can run.
+
+**Actions**: Confirmed the container (started 17:02:53 UTC) and the served bundle; walked AC-1, AC-2 and the live "No tools match" state in a headless Chrome against staging; BL-022 done.
+
+**State**: in-progress.
