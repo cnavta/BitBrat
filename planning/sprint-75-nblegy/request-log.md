@@ -331,3 +331,13 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Actions**: Built the share menu (Copy link, Copy for agent), the wrong-environment guard, the live-region announcements, the keyboard-only test and the contrast record; 17 new tests, mutation run; BL-025 in progress pending a browser check on the next deploy.
 
 **State**: in-progress.
+
+
+## Request 27 (REQ-027)
+**Timestamp**: 2026-12-14T19:00Z (approximate)
+**Prompt**: "Please continue with the backlog"
+**Interpretation**: Continue with BL-026 (the dev MCP tool workbench tools). The session model changed to Opus 5.5; commit trailers follow.
+
+**Actions**: Added `tools.catalog`, `tools.compare`, `tools.inspect`, `tools.explain`, `discoverServicePort`, `runtime.adminUi.url`, `resolveApiToken`; 28 tests and a mutation run; called the tools over stdio against staging, checked AC-12 against the API and opened a shareUrl in the browser. BL-026 done.
+
+**State**: in-progress.

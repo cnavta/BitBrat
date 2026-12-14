@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-14T18:49:03Z
+  updated_at: 2026-12-14T18:59:57Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1350,7 +1350,7 @@ items:
   - id: BL-026
     title: "bitbrat-dev MCP tools tools.catalog, tools.compare, tools.inspect, tools.explain"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: WP-M1
@@ -1368,8 +1368,9 @@ items:
       - "Against staging, the four tools are called through the dev MCP server over stdio with context staging, and a returned `shareUrl` opens the same inquiry in the browser (planning/sprint-75-nblegy/evidence/bl-026-agent-tools.md)."
     verify:
       - "npx jest tools/brat/src/dev-mcp tools/brat/src/context tools/brat/src/business"
-    evidence: []
-    updated_at: 2026-12-11T23:33:21Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-026-agent-tools.md"
+    updated_at: 2026-12-14T18:59:57Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1386,6 +1387,11 @@ items:
         to: todo
         reason: "Browser or tool walk moved from the local stack to staging (REQ-007)."
         turn_id: REQ-007
+      - at: 2026-12-14T18:59:57Z
+        from: todo
+        to: done
+        reason: "Four dev MCP tools with 28 tests; called over stdio against staging; AC-12 equal to the API live; shareUrl opens the same inquiry"
+        turn_id: REQ-027
 
   - id: BL-027
     title: "Root selection order: admin, then domain, then platform"

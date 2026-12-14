@@ -11,6 +11,7 @@ import { fleetTools } from './tools/fleet.js';
 import { agentDevTools } from './tools/agent-dev.js';
 import { messagingTools } from './tools/messaging.js';
 import { mcpImportTools } from './tools/mcp-import.js';
+import { toolWorkbenchTools } from './tools/tool-workbench.js';
 import { existsSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -147,8 +148,13 @@ export class DevMcpServer {
       this.toolRouter.registerTool(tool);
     }
 
+    // Register tool workbench tools (Sprint 75): tools.catalog, tools.compare, tools.inspect, tools.explain
+    for (const tool of toolWorkbenchTools) {
+      this.toolRouter.registerTool(tool);
+    }
+
     const totalTools = configTools.length + persistenceTools.length + fleetTools.length + agentDevTools.length +
-      messagingTools.length + mcpImportTools.length;
+      messagingTools.length + mcpImportTools.length + toolWorkbenchTools.length;
     this.logger.info({
       config: configTools.length,
       persistence: persistenceTools.length,
@@ -156,6 +162,7 @@ export class DevMcpServer {
       agentDev: agentDevTools.length,
       messaging: messagingTools.length,
       mcpImport: mcpImportTools.length,
+      toolWorkbench: toolWorkbenchTools.length,
       total: totalTools,
     }, 'Registered dev tools');
   }

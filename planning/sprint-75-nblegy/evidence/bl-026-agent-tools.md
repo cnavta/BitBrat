@@ -1,0 +1,29 @@
+# BL-026 – dev MCP tools tools.catalog, tools.compare, tools.inspect, tools.explain (done 2026-12-14)
+
+## Code
+- `tools/brat/src/dev-mcp/tools/tool-workbench.ts` (new): the four tools, registered in `tools/brat/src/dev-mcp/server.ts` after `mcp.import`.
+  - Parameters map one to one to TA §4.8 (`query`→`q`, `namespace`→`ns`, `selection`→`sel`); each request adds `env=<context name>` (the connection's context wins over the argument, as for `mcp.import`).
+  - No matching or classification. `tools.compare` asks the API for every row, then applies `differencesOnly` (default true) and `limit` (default 200) and reports `totalRows` (rows after `differencesOnly`), `returnedRows`, `truncated` beside the unchanged `summary`, `sides`, `registry`, `generatedAt`, `environment`. Deviation note for BL-032: TA §9 names the three fields but not what `totalRows` counts; it counts after `differencesOnly`, so `truncated` means "limit cut rows".
+  - Every result carries `shareUrl`, the browser address of the same inquiry in the web application's parameter order, never with `refresh`; an inspection opens beside the comparison when `a` and `b` are given, otherwise beside the catalog; `tools.explain` links to the inspection of the tool.
+  - API errors come back as `isError: true` with `{ error: { code, message } }` from the envelope; also `no_token`, `unreachable`, `invalid_response`, `http`.
+- admin-ui URL, first match wins (TA §9): `ADMIN_UI_URL`; `executionContexts.<name>.runtime.adminUi.url` (new optional `AdminUiConfigSchema` in `tools/brat/src/config/execution-context-schema.ts`, checked to be a URL); Docker discovery of the `admin-ui` compose service on a docker-compose context's host (`discoverServicePort` in `tools/brat/src/context/gateway-discovery.ts`; `discoverGatewayPort` now calls it with `api-gateway`; service names outside `[a-z0-9][a-z0-9_-]*` are refused before a command is built); otherwise an error naming `ADMIN_UI_URL`.
+- Token: `resolveApiToken` in `tools/brat/src/business/mcp-import-request.ts` (the old `resolveImportToken` is kept as the same function); sent only as `Authorization: Bearer`.
+
+## Tests
+- `tools/brat/src/dev-mcp/__tests__/tools/tool-workbench.test.ts` (24): a real local HTTP fixture server; parameter mapping and `env`; AC-12 (with `differencesOnly: false` the rows, summary and sides deep-equal the API answer; `tools.inspect` returns the API inspection unchanged); trimming and the cut report; `refresh` to the API but not the link; envelope errors; no token (nothing sent); the token only in the bearer header and never in output; unreachable admin-ui; each URL resolution step, including the real `architecture.yaml` staging context (resolves by discovery since it has no `adminUi.url`); schema; `resolveImportToken === resolveApiToken`; docker ps command shape.
+- `tools/brat/src/context/__tests__/gateway-discovery.test.ts` (4): `child_process.execSync` is mocked (no shell runs): the admin-ui command over SSH, refused names, failures, and `discoverGatewayPort` still asks for `api-gateway`.
+- Verify command `npx jest tools/brat/src/dev-mcp tools/brat/src/context tools/brat/src/business`: 47 suites passed (4 skipped), 841 tests passed (813 before). Full `npx jest --forceExit --silent`: 581 suites passed (38 skipped), 7026 tests passed (6998 + 28), 317 skipped, 42 todo. `tsc --noEmit` clean; eslint clean on the changed files; `npm run lint` the 4 baseline errors only.
+- Mutation run: 24 mutants (tool file and discovery); 21 caught at once; 3 survivors closed (a docker host on a non-compose context, the service-name guard, the gateway default) and re-run: caught. One correction: my first version of the guard test passed hostile names to the real discovery function, so the guard mutant reached `execSync`; the names were inside single quotes so nothing could run, but the test was replaced by a module mock and the "caught" results from the broken intermediate run (where `jest.spyOn` could not redefine `execSync`) were discarded and re-run.
+
+## Staging (2026-12-14, REQ-027)
+- Built (`npm run build`), then started the dev MCP server over stdio exactly as `.mcp.json` does (`node tools/brat/bin/dev-mcp.js --context staging`, with that file's env, not printed) and `BITBRAT_API_TOKEN` set to the sprint-75-check token (the `.mcp.json` token is not an `api_tokens` row, BL-042).
+- `tools/list` lists the four tools. Results:
+  - `tools.catalog {query: tavily}`: total 2 (`mcp:tavily-extract`, `mcp:tavily-search`), shareUrl `http://staging.bitbrat.lan:3028/tools/catalog?env=staging&q=tavily`.
+  - `tools.compare {a: root, b: consumer:llm-bot, limit: 3}`: summary same 38 / onlyA 251, totalRows 251, returnedRows 3, truncated true, shareUrl `…/tools/compare?env=staging&a=root&b=consumer%3Allm-bot&diff=1`.
+  - `tools.inspect {selection: tool:grockle, a, b}`: resolution registry-tool, composition present, steps retrieve_notes, prepare_prompt, generate_image.
+  - `tools.explain {toolId: grockle, endpoint: ns:utility}`: omitted, not-in-namespace, evaluated 18:58:05 UTC.
+  - admin-ui was found by Docker discovery (port 3028); the token appears neither in the tool output nor in the server's stderr.
+- AC-12 live: `tools.compare` with `differencesOnly: false` against a direct bearer GET of the comparison: all 289 rows and the summary equal, sides equal with capture times removed; `tools.inspect` against a direct GET of the inspection: exactly equal.
+- The `tools.inspect` shareUrl opened in headless Chrome (token sign-in, then back to the link): "Compare configurations" with the `grockle` row marked and the inspector open with its Composition section and three steps.
+
+Not in this item: documentation of the four tools in `documentation/guides/mcp-dev-tools-reference.md` (BL-032); no `runtime.adminUi.url` was added to `architecture.yaml` (discovery works for staging).
