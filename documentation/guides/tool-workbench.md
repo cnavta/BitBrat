@@ -16,18 +16,18 @@ Granting `tool:inspect` to a token: the SQL in [api-gateway permissions](../serv
 
 ---
 
-## Worked Inquiry: Why Does the Chat Bot Not Have `grockle`?
+## Worked Inquiry: Where Does the Chat Bot Get `grockle`, and Why Not From `utility`?
 
-`grockle` is a composition in the staging registry. The question: is it advertised to llm-bot, and if not, why?
+`grockle` is a composition in the staging registry. The questions: does llm-bot see it, through which endpoints, and why does the `utility` namespace endpoint not carry it?
 
 ### In the browser
 
 1. Open **Compare**. Set **A** to `Root` and **B** to `llm-bot as deployed` (`consumer:llm-bot`: the endpoints llm-bot is actually connected to, read from llm-bot's `GET /_debug/mcp`). The address is now `/tools/compare?env=staging&a=root&b=consumer:llm-bot`.
-2. Each side header shows its endpoints, capture time, count and state (`Complete`, `Partial`, `Failed`). On staging (2026-12-14) root advertised 289 tools; llm-bot's side was `ns:utility` 25, `ns:image-gen-mcp` 12, `ns:domain` 1, `ns:creative/image` 1.
-3. Type `grockle` in **Filter rows** and choose **Filter** (`q=grockle`). One row: badge **Only on A**.
-4. Select the row. The **Inspector** opens beside the table (`sel=tool:grockle` is added to the address): identity, advertised names per endpoint, input/output schema, registry status, recorded access requirements, provenance and **Composition** (declared steps `retrieve_notes`, `prepare_prompt`, `generate_image`; each call is a link to that tool, with "Back to grockle").
-5. In **Advertised names** the panel lists each endpoint that does not advertise it ("Not advertised by ns:utility (captured …)"). Choose **Why absent here?** beside it:: "Omitted: it is not in this endpoint's namespace", with tool-orchestrator's evaluation time.
-6. **Share** → **Copy link** gives the address; **Copy for agent** gives the equivalent `tools.inspect` call.
+2. Each side header shows its endpoints, capture time, state (`Complete`, `Partial`, `Failed`) and count. On staging (2026-12-14) root advertised 289 tools; llm-bot's side was `ns:utility` 25, `ns:image-gen-mcp` 12, `ns:domain` 1, `ns:creative/image` 1.
+3. Type `grockle` in **Filter rows** and choose **Filter** (`q=grockle`). One row, badge **Same**: it is advertised on both sides under the same name. Side B lists two advertisements, `ns:creative/image` and `ns:domain`; it is one row because both endpoints assert the same registry ID, not because the names match.
+4. Select the row. The **Inspector** opens beside the table (`sel=tool:grockle` is added to the address) with focus on its heading: identity, advertised names per endpoint, input/output schema, registry status, recorded access requirements, provenance and **Composition** (declared steps `retrieve_notes`, `prepare_prompt`, `generate_image`; each call is a link to that tool, with "Back to grockle").
+5. **Advertised names** also lists the observed endpoints that do not carry it: "Not advertised by ns:utility (captured …)" and the same for `ns:image-gen-mcp`. Choose **Why absent here?** beside `ns:utility`: "Omitted: it is not in this endpoint's namespace", with tool-orchestrator's evaluation time.
+6. **Copy link** gives the address; **Copy for agent** gives the equivalent `tools.inspect` call. If the browser refuses the clipboard, the text is shown in a box labelled "Copy this text".
 
 ### Through the agent tools
 
@@ -37,13 +37,14 @@ tools.compare({ context: 'staging', a: 'root', b: 'consumer:llm-bot', limit: 3 }
 // shareUrl http://staging.bitbrat.lan:<port>/tools/compare?env=staging&a=root&b=consumer%3Allm-bot&diff=1
 
 tools.inspect({ context: 'staging', selection: 'tool:grockle', a: 'root', b: 'consumer:llm-bot' })
-// the same inspection the panel shows: composition steps retrieve_notes, prepare_prompt, generate_image
+// the same inspection the panel shows: advertisements on root, ns:creative/image and ns:domain;
+// composition steps retrieve_notes, prepare_prompt, generate_image
 
 tools.explain({ context: 'staging', toolId: 'grockle', endpoint: 'ns:utility' })
 // { outcome: 'omitted', reason: 'not-in-namespace', evaluatedAt: ... }
 ```
 
-With `differencesOnly: false`, `tools.compare` returns the same rows, summary and sides as the API (checked on staging, Sprint 75 BL-026). The answer is the same in both: llm-bot connects to namespace endpoints, and `grockle` is in none of them.
+With `differencesOnly: false`, `tools.compare` returns the same rows, summary and sides as the API (checked on staging, Sprint 75 BL-026). Both routes give the same answer: llm-bot gets `grockle` through `ns:domain` and `ns:creative/image`; `utility` does not carry it because `grockle` is not in that namespace.
 
 ---
 
@@ -74,7 +75,7 @@ The workbench never guesses. A value that could not be established is shown as u
 
 | Where | Shown | Cause |
 |---|---|---|
-| A comparison side | "Unknown (capture incomplete)" (`state: unknown`) | An endpoint of that side was `Partial` or `Failed` (timeout after `ADMIN_UI_OBSERVE_TIMEOUT_MS`, unauthorized, unreachable, protocol error). "Absent" is only shown when every endpoint of the side was captured completely |
+| A comparison side | "Unknown (capture incomplete)" (`state: unknown`) | The side's configuration could not be resolved (e.g. llm-bot could not be read for `consumer:llm-bot`), or an endpoint of that side was `Partial` or `Failed` (timeout after `ADMIN_UI_OBSERVE_TIMEOUT_MS`, unauthorized, unreachable, protocol error). "Absent" is only shown when every endpoint of the side was captured completely |
 | Row identity | an advertised name without a registry ID (`identity.kind: unresolved`) | The endpoint did not assert a registry ID in `_meta` (`no-assertion`) or asserted a malformed one. Names are never matched to registry IDs by spelling |
 | Inspector field | "Not recorded" | The registry row has no value for it |
 | Inspector field | "Unavailable" | The read failed (e.g. a composition definition that could not be loaded) |

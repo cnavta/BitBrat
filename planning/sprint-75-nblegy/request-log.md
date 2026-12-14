@@ -351,3 +351,12 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Actions**: Probed tools/list inside tool-orchestrator (read-only; probe removed), read llm-bot `/_debug/mcp`, checked the registry for admin-ui rows (R7); closed BL-042 and BL-019 with deviations; BL-035 in progress. Then BL-032: wrote `documentation/services/admin-ui.md` and `documentation/guides/tool-workbench.md`, updated tool-orchestrator, llm-bot, api-gateway, dev MCP reference, environment-variables, secrets-catalog, CLAUDE.md and the oauth-flow comments in `architecture.yaml`; TA §13 D-22 to D-31; settings and link check (`evidence/bl-032-docs.md`).
 
 **State**: in-progress. BL-032 done. Remaining: BL-025 (browser check on next deploy), BL-035, BL-033 (human), BL-037 to BL-041.
+
+## Request 29 (REQ-029)
+**Timestamp**: 2026-12-14T19:30Z (approximate)
+**Prompt**: "Staging was rebuilt and deployed"
+**Interpretation**: The admin-ui build with BL-025 is on staging; do the BL-025 browser check.
+
+**Actions**: Confirmed the container (started 19:24:09 UTC, port 3027) and the bundle; headless Chrome walk of the deep link through sign-in, Copy link / Copy for agent (fallback path), the wrong-environment page and the keyboard path; browser stopped. Found that the BL-032 guide's worked inquiry claimed `grockle` was "Only on A" (it is Same); rewrote it from observed facts and recorded the correction.
+
+**State**: in-progress. BL-025 done. Remaining: BL-035 (sign-in secret), BL-033 (human), BL-037 to BL-041.

@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-14T19:10:56Z
+  updated_at: 2026-12-14T19:27:09Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1321,7 +1321,7 @@ items:
   - id: BL-025
     title: "Share menu, link states and the keyboard path"
     priority: P1
-    status: in_progress
+    status: done
     approval: approved
     owner: llm
     work_package: WP-W4
@@ -1341,7 +1341,8 @@ items:
       - "browser walk against staging admin-ui"
     evidence:
       - "planning/sprint-75-nblegy/evidence/bl-025-share-and-keyboard.md"
-    updated_at: 2026-12-14T18:49:03Z
+      - "planning/sprint-75-nblegy/evidence/bl-025-share-and-keyboard.md"
+    updated_at: 2026-12-14T19:27:09Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1363,6 +1364,11 @@ items:
         to: in_progress
         reason: "Share menu, link states, live region, keyboard test and contrast values done (236 web tests, lint, build clean, 17 mutants closed); browser check on the next deploy"
         turn_id: REQ-026
+      - at: 2026-12-14T19:27:09Z
+        from: in_progress
+        to: done
+        reason: "Staging browser walk: deep link through sign-in, Copy link / Copy for agent (clipboard-refused fallback path), wrong-environment page with no tools request, keyboard Enter on the link; AC-11 two-person walk stays in BL-038"
+        turn_id: REQ-029
 
   - id: BL-026
     title: "bitbrat-dev MCP tools tools.catalog, tools.compare, tools.inspect, tools.explain"
@@ -1675,7 +1681,7 @@ items:
       - "grep of setting names against environment-variables.md"
     evidence:
       - "planning/sprint-75-nblegy/evidence/bl-032-docs.md"
-    updated_at: 2026-12-14T19:10:56Z
+    updated_at: 2026-12-14T19:27:09Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1692,6 +1698,11 @@ items:
         to: done
         reason: "TA §10.4 files written/updated; D-22..D-31 recorded; 20/20 settings in the references; links added all resolve (8 pre-existing broken links listed)"
         turn_id: REQ-028
+      - at: 2026-12-14T19:27:09Z
+        from: done
+        to: done
+        reason: "Corrected the guide's worked inquiry (grockle is Same, not Only on A); see correction in evidence/bl-032-docs.md"
+        turn_id: REQ-029
 
   - id: BL-033
     title: "Human setup: register the sign-in redirect URIs with Twitch and Discord"

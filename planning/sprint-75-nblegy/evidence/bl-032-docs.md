@@ -34,3 +34,7 @@ TA §13 rows D-22 to D-31 added, each with its request-log turn: port not pinned
    Follow-up for the retro (BL-041).
 
 Anchors are computed GitHub-style (lower case, punctuation other than `-`/`_` removed, spaces → `-`).
+
+## Correction (2026-12-14, REQ-029)
+
+The worked inquiry in `documentation/guides/tool-workbench.md` as committed in `9dd77586` was wrong in part. It said the `grockle` row is "Only on A" and that llm-bot does not get it. That was my own inference from the summary counts and I did not check the row. BL-023's evidence and the BL-025 walk both show badge **Same**: llm-bot gets it through `ns:domain` and `ns:creative/image`, and `ns:utility` / `ns:image-gen-mcp` do not carry it (explanation for `ns:utility`: not-in-namespace). The section was rewritten to these observed facts. The "unknown" table now also names an unresolvable configuration (e.g. llm-bot unreadable) as a cause, per `presence()` in `src/common/tool-discovery/compare.ts`.

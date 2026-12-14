@@ -13,3 +13,18 @@ Files: `web/admin-ui/src/lib/agent-call.ts` (+test), `modules/tools/{share-menu.
 Verification: `npm run test:web` 17 files, 236 tests passed; `npm run lint:web` clean; `npm run build:web` exit 0. Mutation run: 17 mutants in the share menu, the agent mapping, the environment guard, the announcements; 16 caught at once; the survivor (empty values in the agent mapping) was closed with a unit test and re-run: caught.
 
 NOT done (BL-025 stays in progress): a browser check of the share menu and the wrong-environment page on a deployed build (the clipboard behaviour in a real browser, the live-region text), planned for the next deploy together with BL-026 and BL-032 work; the two-person AC-11 walk is BL-038.
+
+## Staging browser walk (2026-12-14, REQ-029)
+
+The human redeployed (admin-ui container started 19:24:09 UTC, healthy, published on **3027** again; it was 3028 before). The served bundle contains "Copy for agent" and "Open the same inquiry on". Headless Chrome through the IDE's chrome-devtools CLI with a throwaway profile, started and stopped by me (status afterwards: not running). Signed in through the token form with the sprint-75-check token (never printed).
+
+- **Deep link through sign-in**: `/tools/compare?env=staging&a=root&b=consumer:llm-bot&q=grockle&sel=tool:grockle` went to `/login?return_to=…` and came back to the same address after sign-in. The inspector was open with focus on its "Inspector" heading.
+- **Copy link** (comparison): headless Chrome refuses clipboard access, so the fallback path ran. The status region read "Link could not be copied; it is shown below", and a read-only box labelled "Copy this text" held `http://staging.bitbrat.lan:3027/tools/compare?env=staging&q=grockle&a=root&b=consumer%3Allm-bot&sel=tool%3Agrockle`: it has `env`, uses the URL key order, and has no `refresh`. The successful-copy path is covered by Vitest only.
+- **Copy for agent** (comparison): "Agent call could not be copied; it is shown below"; the box held `tools.compare {"context":"staging","a":"root","b":"consumer:llm-bot","differencesOnly":false}`.
+- **Copy for agent** (inspector): `tools.inspect {"context":"staging","selection":"tool:grockle","a":"root","b":"consumer:llm-bot"}`.
+- **Wrong environment**: the same link with `env=local` showed the "Wrong environment" page, an assertive alert "This link is for environment local; you are on staging." and the link "Open the same inquiry on staging". Only `GET /api/v1/session` was requested; no tools API request went out.
+- **Keyboard**: focused that link and pressed Enter. It opened `/tools/compare?env=staging&a=root&b=consumer%3Allm-bot&sel=tool%3Agrockle` ("Compare configurations") with the inspector open and focus on its heading.
+- **Why absent here?** for `ns:utility` in the inspector: "Omitted: it is not in this endpoint's namespace. tool-orchestrator's explanation, evaluated 2026-12-14 19:25:52 UTC".
+- No console errors.
+
+Not walked here: AC-11's two-person walk (BL-038). AC-13's no-access page and "no longer present" are covered by tests (all staging tokens hold `tool:inspect`, D-27).
