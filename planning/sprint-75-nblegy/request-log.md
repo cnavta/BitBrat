@@ -291,3 +291,13 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Actions**: Confirmed the container (started 17:02:53 UTC) and the served bundle; walked AC-1, AC-2 and the live "No tools match" state in a headless Chrome against staging; BL-022 done.
 
 **State**: in-progress.
+
+
+## Request 23 (REQ-023)
+**Timestamp**: 2026-12-14T17:30Z (approximate)
+**Prompt**: "Please continue"
+**Interpretation**: Continue with the backlog after BL-022: the comparison view (BL-023).
+
+**Actions**: Built the comparison view, configuration picker, endpoint status header, shared failure notice and the view navigation; 18 tests; mutation run; BL-023 in progress pending a browser walk.
+
+**State**: in-progress.

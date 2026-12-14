@@ -1,9 +1,9 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { catalogResponseSchema, type CatalogResponse } from '@contracts';
-import { ApiRequestError, CatalogUnavailableError, EnvironmentMismatchError } from '../../lib/api';
 import { apiGet } from '../../lib/api';
 import { inquiryApiPath } from '../../lib/inquiry';
 import { describeIdentity, formatTime } from './format';
+import { Failure } from './notices';
 import { useInquiry } from './use-inquiry';
 
 const CATALOG_KEYS = ['q', 'ns', 'source', 'status', 'a', 'b'] as const;
@@ -41,7 +41,7 @@ export function CatalogView() {
       </form>
 
       {query.isError && !query.data ? (
-        <Failure error={query.error} linkEnvironment={linkEnvironment} onRetry={() => void query.refetch()} />
+        <Failure title="Catalog unavailable" fallback="The catalog could not be read." error={query.error} linkEnvironment={linkEnvironment} onRetry={() => void query.refetch()} />
       ) : query.data ? (
         <Results
           data={query.data}
@@ -56,34 +56,6 @@ export function CatalogView() {
         <p className="muted">Loading…</p>
       )}
     </section>
-  );
-}
-
-function Failure({ error, linkEnvironment, onRetry }: { error: unknown; linkEnvironment: string; onRetry: () => void }) {
-  if (error instanceof EnvironmentMismatchError) {
-    const served = error.serverEnvironment ?? 'this server';
-    return (
-      <div role="alert" className="notice">
-        <h2>Wrong environment</h2>
-        <p>
-          This link is for environment {linkEnvironment}; you are on {served}.
-        </p>
-      </div>
-    );
-  }
-  const detail = error instanceof ApiRequestError ? error.message : 'The catalog could not be read.';
-  const registry = error instanceof CatalogUnavailableError && error.registryCode ? ` (${error.registryCode})` : '';
-  return (
-    <div role="alert" className="notice notice-error">
-      <h2>Catalog unavailable</h2>
-      <p>
-        {detail}
-        {registry}
-      </p>
-      <button type="button" onClick={onRetry}>
-        Retry
-      </button>
-    </div>
   );
 }
 

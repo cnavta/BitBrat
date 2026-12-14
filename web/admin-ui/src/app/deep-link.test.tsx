@@ -44,7 +44,7 @@ describe('a deep link opened by a visitor who is not signed in', () => {
     await userEvent.type(await screen.findByLabelText('Token'), TOKEN);
     await userEvent.click(screen.getByRole('button', { name: 'Sign in with token' }));
 
-    expect(await screen.findByRole('heading', { name: /Tool (catalog|workbench)/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Tool (catalog|workbench)|Compare configurations/ })).toBeInTheDocument();
     expect(screen.getByTestId('location').textContent).toBe(deepLink);
   });
 

@@ -82,3 +82,12 @@ button.link { background: none; border: none; padding: 0; color: var(--link); te
 .notice { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 0.6rem 0.9rem; margin: 0.75rem 0; }
 .notice h2 { margin-top: 0; }
 .notice-error { border-color: var(--danger); }
+
+/* Comparison */
+.pickers, .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem; }
+fieldset.picker { border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.9rem 0.9rem; }
+fieldset.picker select { width: 100%; }
+label.inline { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; }
+label.inline input { width: auto; }
+.badge { display: inline-block; border: 1px solid var(--border); border-radius: 999px; padding: 0 0.6rem; background: var(--surface); }
+ul.plain { list-style: none; margin: 0; padding: 0; }
