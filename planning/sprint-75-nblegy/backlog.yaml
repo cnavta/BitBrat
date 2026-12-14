@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-14T15:14:45Z
+  updated_at: 2026-12-14T15:28:25Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1013,7 +1013,7 @@ items:
     verify:
       - "curl with a bearer token against http://staging.bitbrat.lan:$ADMIN_UI_HOST_PORT/api/v1/tools/* (token read from the environment, never echoed)"
     evidence: []
-    updated_at: 2026-12-14T15:14:45Z
+    updated_at: 2026-12-14T15:28:25Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1035,6 +1035,11 @@ items:
         to: todo
         reason: "Partial staging API walk: AC-1,2,4,5,14(401) pass; AC-9 composition unavailable because staging grockle row has no compiled record; AC-6/AC-3/AC-7 not exercised; see evidence/bl-019-api-walk.md"
         turn_id: REQ-017
+      - at: 2026-12-14T15:28:25Z
+        from: todo
+        to: todo
+        reason: "AC-9 cause corrected: CompositionRegistry.get returns undefined compiled for Postgres rows; re-register would not help; awaiting decision on a registry fix"
+        turn_id: REQ-018
 
   - id: BL-020
     title: "Web package, application shell, sign-in page and build integration"

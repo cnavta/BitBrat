@@ -16,3 +16,7 @@ Target `http://staging.bitbrat.lan:3028` (admin-ui from the human's deploy of th
 | Explanation | `explanation?tool=grockle&endpoint=ns:ai/generation` 200 outcome `advertised`, derivation `namespaced` |
 
 Not walked: AC-3 (needs orchestrator stopped), AC-7 (needs a failing endpoint), AC-8 (browser behaviour), AC-11 to AC-13 (browser/dev MCP). Remaining BL-042 items: llm-bot `/_debug/mcp` comparison and `_meta` baseline.
+
+## Correction 2026-12-14 (REQ-018): the AC-9 cause above was incomplete; re-registering will not fix it
+
+Reading `src/common/composition/registry.ts` before re-registering `grockle`: `get()` without a version calls `listVersions()`, which returns the raw `store.query` rows, and returns `latest.compiled`. The Postgres `compositions` table has no `compiled` column (columns: id, name, version, content_hash, definition, created_at, updated_at), so `compiled` is undefined for every stored composition and `composition.get` answers with an empty body. Only `list()` compiles the definition on load. So the staging row is not malformed: any composition read through `composition.get` on Postgres behaves this way, and a fresh `register` would be deduplicated by content hash (returns the existing row) or store the same shape. Re-registration was therefore NOT done (no staging write). The real fix is a code change in `CompositionRegistry.get` (compile `definition` when `compiled` is missing, as `list()` does); it is outside the admin-ui files and has not been made.
