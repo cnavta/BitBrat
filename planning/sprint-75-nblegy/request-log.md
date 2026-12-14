@@ -181,3 +181,103 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Actions**: (1) `env/staging/admin-ui.yaml` created in the worktree (git-excluded; not committed); no host-port pin; sign-in keys as comments; verified with the compiled settings loader and fake secrets (no warnings). (2) Answered: the deploy does not need a pin (auto-assignment gave admin-ui 3027); the earlier claim that the pin was "required" was too strong. The port matters only for strings that embed it (`OPERATOR_LOGIN_CLIENTS`, informational `ADMIN_UI_PUBLIC_URL`). (3) none, the human's. (4) Dry run then apply on staging, see `evidence/bl-036-migration.md`. (5) recorded in the overlay comments.
 
 **State**: in-progress. BL-036 done. Waiting on the human: `ADMIN_UI_SESSION_SECRET` in `.secure.staging/.env`, the `tool:inspect` grant, then the admin-ui redeploy (BL-042).
+
+
+## Request 11 (REQ-011)
+**Timestamp**: 2026-12-14T14:41Z (approximate; recorded afterwards)
+**Prompt**: "Ok, changes made the code built and pushed to staging"
+**Interpretation**: The human added the admin-ui secret, built and deployed to staging.
+
+**Actions**: Read-only checks: admin-ui healthy on 3028; healthz, SPA and session answers OK; grants still empty at that time. Evidence bl-042-staging-deploy.md (a4515620).
+
+**State**: in-progress.
+
+## Request 12 (REQ-012)
+**Timestamp**: 2026-12-14T14:43Z (approximate; recorded afterwards)
+**Prompt**: "My bad on the grants, should be done now."
+**Interpretation**: Grant of tool:inspect done by the human.
+
+**Actions**: Confirmed all four api_tokens rows hold tool:inspect (read-only). Counter probe via dev MCP succeeded with arguments (d0b1c131).
+
+**State**: in-progress.
+
+## Request 13 (REQ-013)
+**Timestamp**: 2026-12-14T14:46Z (approximate; recorded afterwards)
+**Prompt**: "I've added the .mcp.json"
+**Interpretation**: A dev MCP token is now available in the worktree.
+
+**Actions**: tool-args-check --verify-logs PASS; the dev MCP token is not an api_tokens row (admin-ui sign-in 401) (e357a298).
+
+**State**: in-progress.
+
+## Request 14 (REQ-014)
+**Timestamp**: 2026-12-14T15:0xZ (approximate; recorded afterwards)
+**Prompt**: "Try using 2a9f073c… (a row id)"
+**Interpretation**: A token candidate.
+
+**Actions**: It is the row hash, not a token: 401; explained that sign-in hashes its input.
+
+**State**: in-progress.
+
+## Request 15 (REQ-015)
+**Timestamp**: 2026-12-14T15:0xZ (approximate; recorded afterwards)
+**Prompt**: "Try cbaa7696-58a4-43bf-8ce0-d009ab84f933"
+**Interpretation**: A token candidate.
+
+**Actions**: 401; its hash prefix (02857b73) matches no row.
+
+**State**: in-progress.
+
+## Request 16 (REQ-016)
+**Timestamp**: 2026-12-14T15:0xZ (approximate; recorded afterwards)
+**Prompt**: "How about 732bf234-1298-42a4-86f0-7ac3a2d51c14"
+**Interpretation**: A token candidate.
+
+**Actions**: Hash prefix 12392a89 matches no row; not sent to admin-ui.
+
+**State**: in-progress.
+
+## Request 17 (REQ-017)
+**Timestamp**: 2026-12-14T15:1xZ (approximate; recorded afterwards)
+**Prompt**: "Yes, create a new api token in staging"
+**Interpretation**: Explicit approval of one staging write: a new api_tokens row.
+
+**Actions**: Created row 1cbffb64 (tool:inspect only, expires 2026-12-21); signed in; first API walk (f962874c).
+
+**State**: in-progress.
+
+## Request 18 (REQ-018)
+**Timestamp**: 2026-12-14T15:2xZ (approximate; recorded afterwards)
+**Prompt**: "Please re-register grockle"
+**Interpretation**: Approval to re-register grockle on staging.
+
+**Actions**: Not done: code reading showed it could not fix AC-9 (CompositionRegistry.get returns raw rows without compiled); corrected the evidence; asked about a code fix (e3c5c2b0).
+
+**State**: in-progress.
+
+## Request 19 (REQ-019)
+**Timestamp**: 2026-12-14T15:3xZ (approximate; recorded afterwards)
+**Prompt**: "Please move forward with the fix"
+**Interpretation**: Approval of the registry fix.
+
+**Actions**: CompositionRegistry.compiledOf plus 5 tests, 2 mutants caught (57152c6f).
+
+**State**: in-progress.
+
+## Request 20 (REQ-020)
+**Timestamp**: 2026-12-14T16:4xZ (approximate; recorded afterwards)
+**Prompt**: "Built and redeployed staging"
+**Interpretation**: The human rebuilt and redeployed tool-orchestrator and admin-ui.
+
+**Actions**: AC-9 passes for grockle on staging (6b435177).
+
+**State**: in-progress.
+
+## Request 21 (REQ-021)
+**Timestamp**: 2026-12-14T16:4xZ (approximate; recorded afterwards)
+**Prompt**: "Please proceed"
+**Interpretation**: Start the web views.
+
+**Actions**: Catalog view (BL-022) built with 16 tests; browser walk pending a deploy (d6de92e8).
+
+**State**: in-progress.
