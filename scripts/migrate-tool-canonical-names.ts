@@ -24,6 +24,7 @@
 import { Pool } from 'pg';
 import * as path from 'path';
 import * as fs from 'fs';
+import { normalizeNamespacePath } from '../src/common/mcp/namespace-endpoints';
 
 interface ToolRecord {
   id: string;
@@ -74,13 +75,16 @@ function extractCanonicalName(toolId: string, source: string): string {
 
 /**
  * Extract clean namespace array from tool metadata
- * Same logic as tool-registry.ts lines 533-542
+ * Same logic as tool-registry.ts importFromBit (origin server as the namespace).
+ * Sprint 75 (BL-028): the server name is made a valid namespace ("Tavily Web Search" gives "tavily-web-search").
+ * This script used to write the name as it was, which is how such rows reached the registry.
  */
 function extractNamespaces(tool: ToolRecord['data']): string[] {
   const namespaces: string[] = [];
 
   if (tool.source === 'mcp' && tool.sourceMetadata?.mcpServer?.name) {
-    namespaces.push(tool.sourceMetadata.mcpServer.name);
+    const namespace = normalizeNamespacePath(tool.sourceMetadata.mcpServer.name);
+    if (namespace !== null) namespaces.push(namespace);
   }
 
   return namespaces;

@@ -1,7 +1,7 @@
-import type { Express, Request, Response } from 'express';
+import type { Express, NextFunction, Request, Response } from 'express';
 import type { IConfig } from '../../types';
 import { logger } from '../../common/logging';
-import { ProviderRegistry } from './provider-registry';
+import { ProviderRegistry, RESERVED_LOGIN_SEGMENT } from './provider-registry';
 import type { OAuthProvider } from './types';
 import { verifyState, generateState } from '../twitch-oauth';
 import type { IAuthTokenStoreV2 } from './auth-token-store';
@@ -22,11 +22,22 @@ function keyFor(provider: string, identity: string) {
   return `${provider}:${identity}`;
 }
 
+/**
+ * `login` is not an identity (Sprint 75): operator sign-in lives under `/oauth/login/<provider>/...` and must
+ * never read or write the shared `<provider>:<identity>` token record.
+ */
+function rejectReservedIdentity(req: Request, res: Response, next: NextFunction) {
+  if (String(req.params.identity || '').toLowerCase() === RESERVED_LOGIN_SEGMENT) {
+    return res.status(400).json({ error: 'reserved_identity' });
+  }
+  return next();
+}
+
 export function mountOAuthRoutes(app: Express, cfg: IConfig, registry: ProviderRegistry, basePath = '/oauth', tokenStore?: IAuthTokenStoreV2) {
   const base = basePath.replace(/\/$/, '');
 
   // Start – returns provider authorize URL (JSON or redirect)
-  app.get(`${base}/:provider/:identity/start`, async (req: Request, res: Response) => {
+  app.get(`${base}/:provider/:identity/start`, rejectReservedIdentity, async (req: Request, res: Response) => {
     try {
       const providerKey = String(req.params.provider || '').toLowerCase();
       const identity = String(req.params.identity || '');
@@ -46,7 +57,7 @@ export function mountOAuthRoutes(app: Express, cfg: IConfig, registry: ProviderR
   });
 
   // Callback – validate state and delegate to provider adapter; persist token in store when available
-  app.get(`${base}/:provider/:identity/callback`, async (req: Request, res: Response) => {
+  app.get(`${base}/:provider/:identity/callback`, rejectReservedIdentity, async (req: Request, res: Response) => {
     try {
       const providerKey = String(req.params.provider || '').toLowerCase();
       const identity = String(req.params.identity || '');
@@ -100,7 +111,7 @@ export function mountOAuthRoutes(app: Express, cfg: IConfig, registry: ProviderR
   });
 
   // Refresh – optional, depends on provider support
-  app.post(`${base}/:provider/:identity/refresh`, async (req: Request, res: Response) => {
+  app.post(`${base}/:provider/:identity/refresh`, rejectReservedIdentity, async (req: Request, res: Response) => {
     try {
       const providerKey = String(req.params.provider || '').toLowerCase();
       const provider: OAuthProvider = registry.resolve(providerKey);
@@ -116,7 +127,7 @@ export function mountOAuthRoutes(app: Express, cfg: IConfig, registry: ProviderR
   });
 
   // Status – return presence/info from token store when available
-  app.get(`${base}/:provider/:identity/status`, async (req: Request, res: Response) => {
+  app.get(`${base}/:provider/:identity/status`, rejectReservedIdentity, async (req: Request, res: Response) => {
     try {
       const providerKey = String(req.params.provider || '').toLowerCase();
       const identity = String(req.params.identity || '');

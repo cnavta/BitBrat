@@ -23,6 +23,7 @@ import { randomUUID } from 'crypto';
 import { Step, CallStep, isCallStep, CompositionDefinition } from '../../../../common/composition/types';
 import { IModelRegistry } from '../models/interfaces';
 import { RbacValidator } from '../gateway/rbac-validator';
+import { NAMESPACE_PATTERN, normalizeNamespaceList, normalizeNamespacePath } from '../../../../common/mcp/namespace-endpoints';
 
 const COLLECTION_NAME = 'platform_tool_registry';
 
@@ -75,7 +76,11 @@ export class ToolRegistry implements IToolRegistry {
       });
     }
 
-    // Sprint 67: Validate namespace paths
+    // Sprint 75 (BL-028, TA 5.5): make every namespace valid before it is stored (lower-case, `-` for anything
+    // outside a-z0-9-, no empty segments, no duplicates), so a name such as "Tavily Web Search" cannot reach the registry.
+    tool.namespaces = this.normalizeNamespaces(tool.id, tool.namespaces);
+
+    // Sprint 67: Validate namespace paths (after normalising this cannot fail; it guards the invariant)
     this.validateNamespacePaths(tool.namespaces);
 
     // Register the tool
@@ -292,6 +297,13 @@ export class ToolRegistry implements IToolRegistry {
     const existing = await this.getTool(id);
     if (!existing) {
       throw new Error(`Tool not found: ${id}`);
+    }
+
+    // Sprint 75 (BL-028): an update that carries namespaces gets the same treatment as a registration
+    // (an empty list stays empty; a list with nothing usable in it is refused).
+    if (updates.namespaces !== undefined) {
+      updates.namespaces = this.normalizeNamespaces(id, updates.namespaces, { allowEmpty: true });
+      this.validateNamespacePaths(updates.namespaces);
     }
 
     // Update timestamp
@@ -567,10 +579,13 @@ export class ToolRegistry implements IToolRegistry {
 
       // Sprint 68: Clean namespace array (remove slashes, deduplicate)
       // Extract namespace from originServer and ID structure
-      let namespaces: string[] = [];
+      // Sprint 75 (BL-028): the origin server's name is made a valid namespace ("Tavily Web Search" gives
+      // "tavily-web-search"). This method writes rows straight to the store, so registerTool's check does not apply.
+      const namespaces: string[] = [];
       if (bitTool.source === 'mcp' && bitTool.originServer) {
         // Use originServer as primary namespace component
-        namespaces.push(bitTool.originServer);
+        const originNamespace = normalizeNamespacePath(bitTool.originServer);
+        if (originNamespace !== null) namespaces.push(originNamespace);
       }
 
       // Additional namespaces can be derived from ID structure
@@ -1149,39 +1164,47 @@ export class ToolRegistry implements IToolRegistry {
   }
 
   /**
-   * Validate namespace paths conform to naming rules
-   * Sprint 67: Tool Namespacing Foundation
-   *
-   * Valid paths:
-   * - Lowercase alphanumeric with hyphens and slashes
-   * - No leading or trailing slashes
-   * - No consecutive slashes
+   * Normalise a tool's namespaces (Sprint 75, BL-028, TA 5.5): each entry made a valid path, the unusable ones
+   * dropped, duplicates removed, first-seen order kept. A non-empty list with nothing usable in it is refused,
+   * as an invalid namespace was before; an empty list is only accepted where `allowEmpty` says so.
+   */
+  private normalizeNamespaces(toolId: string, namespaces: string[], opts: { allowEmpty?: boolean } = {}): string[] {
+    const normalized = normalizeNamespaceList(namespaces);
+    if (normalized.length === 0 && !(opts.allowEmpty && namespaces.length === 0)) {
+      throw new Error(
+        `Tool "${toolId}" has no usable namespace in ${JSON.stringify(namespaces)}: a namespace needs at least one letter or digit`
+      );
+    }
+    if (normalized.length !== namespaces.length || normalized.some((ns, i) => ns !== namespaces[i])) {
+      this.logger.warn('tool_registry.namespaces_normalized', { toolId, before: namespaces, after: normalized });
+    }
+    return normalized;
+  }
+
+  /**
+   * Validate namespace paths conform to the namespace pattern (`NAMESPACE_PATTERN`: lowercase letters, digits and
+   * hyphens, in segments separated by single slashes; Sprint 67, tightened in Sprint 75).
    *
    * @param namespaces - Array of namespace paths to validate
    * @throws Error if any namespace path is invalid
    */
   private validateNamespacePaths(namespaces: string[]): void {
-    const validPathRegex = /^[a-z0-9\-\/]+$/;
-
     for (const ns of namespaces) {
-      if (!validPathRegex.test(ns)) {
+      if (!NAMESPACE_PATTERN.test(ns)) {
         throw new Error(
-          `Invalid namespace path "${ns}": must contain only lowercase letters, numbers, hyphens, and slashes`
-        );
-      }
-
-      if (ns.startsWith('/') || ns.endsWith('/')) {
-        throw new Error(
-          `Invalid namespace path "${ns}": cannot start or end with a slash`
-        );
-      }
-
-      if (ns.includes('//')) {
-        throw new Error(
-          `Invalid namespace path "${ns}": cannot contain consecutive slashes`
+          `Invalid namespace path "${ns}": must be lowercase letters, numbers and hyphens, in segments separated by single slashes`
         );
       }
     }
+  }
+
+  /**
+   * Refresh the `platform_tool_namespaces` row of a namespace (tool count, display name, parent).
+   * Sprint 75 (BL-029): for rows written outside `registerTool` (the own-tool rows), so the namespace they
+   * live in has the metadata row every registered namespace has. Throws when the store fails.
+   */
+  async refreshNamespaceMetadata(namespacePath: string): Promise<void> {
+    await this.updateNamespaceToolCount(namespacePath);
   }
 
   /**

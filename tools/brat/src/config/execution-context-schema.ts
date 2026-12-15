@@ -233,6 +233,14 @@ export const EnvOverlayConfigSchema = z.object({
 });
 
 /**
+ * admin-ui (Sprint 75, TA §9): where the dev MCP `tools.*` tools reach the admin-ui HTTP API, and the base of the
+ * `shareUrl` they return. Optional: without it the URL comes from ADMIN_UI_URL or Docker discovery.
+ */
+export const AdminUiConfigSchema = z.object({
+  url: z.string().url().optional().describe('admin-ui base URL (e.g., http://staging.bitbrat.lan:3027)'),
+});
+
+/**
  * Runtime configuration
  * Defines runtime concerns: gateway access, persistence, environment variables
  */
@@ -240,6 +248,7 @@ export const RuntimeConfigSchema = z.object({
   gateway: GatewayConfigSchema.optional().describe('Gateway (api-gateway/tool-gateway) configuration'),
   persistence: PersistenceConfigSchema.describe('Persistence configuration (postgres or firestore)'),
   envOverlay: EnvOverlayConfigSchema.optional().describe('Environment variable overlay configuration'),
+  adminUi: AdminUiConfigSchema.optional().describe('admin-ui base URL for the dev MCP tools.* tools (Sprint 75)'),
 });
 
 // ============================================================================

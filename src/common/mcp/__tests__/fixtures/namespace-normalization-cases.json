@@ -1,0 +1,143 @@
+{
+ "_comment": "Input and expected output of toNamespaceSegment and normalizeNamespacePath (Sprint 75, BL-028). Read by namespace-endpoints.test.ts and by the SQL check of migrations/036-normalize-tool-namespaces.sql, so the TypeScript and the SQL stay equal. ASCII input only: non-ASCII letters are not transliterated and the SQL lower() of some exotic characters can differ.",
+ "segments": [
+  [
+   "Tavily Web Search",
+   "tavily-web-search"
+  ],
+  [
+   "  Padded  ",
+   "padded"
+  ],
+  [
+   "already-valid",
+   "already-valid"
+  ],
+  [
+   "UPPER",
+   "upper"
+  ],
+  [
+   "Mixed_Case-Name",
+   "mixed-case-name"
+  ],
+  [
+   "a_b",
+   "a-b"
+  ],
+  [
+   "a  b",
+   "a-b"
+  ],
+  [
+   "a!!b??c",
+   "a-b-c"
+  ],
+  [
+   "a - b",
+   "a---b"
+  ],
+  [
+   "--a--",
+   "a"
+  ],
+  [
+   "a--b",
+   "a--b"
+  ],
+  [
+   "-",
+   null
+  ],
+  [
+   "",
+   null
+  ],
+  [
+   "   ",
+   null
+  ],
+  [
+   "!!!",
+   null
+  ],
+  [
+   "a.b",
+   "a-b"
+  ],
+  [
+   "a/b",
+   "a-b"
+  ],
+  [
+   "123",
+   "123"
+  ],
+  [
+   "\tTab\tName\n",
+   "tab-name"
+  ],
+  [
+   "9 Lives",
+   "9-lives"
+  ]
+ ],
+ "paths": [
+  [
+   "Tavily Web Search",
+   "tavily-web-search"
+  ],
+  [
+   "platform/admin",
+   "platform/admin"
+  ],
+  [
+   "Platform / Admin",
+   "platform/admin"
+  ],
+  [
+   "/platform//admin/",
+   "platform/admin"
+  ],
+  [
+   "a/!!!/b",
+   "a/b"
+  ],
+  [
+   "///",
+   null
+  ],
+  [
+   "",
+   null
+  ],
+  [
+   "Domain/Creative Writing",
+   "domain/creative-writing"
+  ],
+  [
+   "a b/c d/e f",
+   "a-b/c-d/e-f"
+  ],
+  [
+   "UPPER/lower/Mixed Case",
+   "upper/lower/mixed-case"
+  ],
+  [
+   "a/b/c/d",
+   "a/b/c/d"
+  ],
+  [
+   "  /  a  /  ",
+   "a"
+  ],
+  [
+   "external",
+   "external"
+  ],
+  [
+   "tool-orchestrator",
+   "tool-orchestrator"
+  ]
+ ]
+}

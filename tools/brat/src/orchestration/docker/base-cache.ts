@@ -10,6 +10,7 @@ import { execSync } from 'child_process';
  * - package.json content hash
  * - package-lock.json content hash
  * - src/ directory git tree hash (fast, only tracks committed files)
+ * - web/ directory git tree hash (Sprint 75: the admin-ui web application is built into the base image)
  * - Dockerfile.base content hash
  *
  * @param repoRoot - Repository root directory
@@ -53,21 +54,44 @@ export function computeBaseCacheKey(repoRoot: string): string {
     }
   }
 
+  // Sprint 75: Dockerfile.base builds web/admin-ui, so a change there must rebuild the image. Same method as src/.
+  // The fallback skips what the image build recreates (dependencies and built output) and so cannot change the key.
+  try {
+    const webTreeHash = execSync('git ls-tree HEAD web/', {
+      cwd: repoRoot,
+      encoding: 'utf-8',
+      stdio: ['pipe', 'pipe', 'ignore']
+    });
+    hasher.update(webTreeHash);
+  } catch {
+    const webPath = path.join(repoRoot, 'web');
+    if (fs.existsSync(webPath)) {
+      hashDirectory(webPath, hasher, WEB_UNHASHED_DIRS);
+    }
+  }
+
   return hasher.digest('hex');
 }
+
+/** Directories of web/ that the image build recreates; they are not part of the cache key. */
+const WEB_UNHASHED_DIRS: ReadonlySet<string> = new Set(['node_modules', 'dist']);
 
 /**
  * Recursively hash directory contents (fallback when git not available).
  */
-function hashDirectory(dirPath: string, hasher: crypto.Hash): void {
-  const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+function hashDirectory(dirPath: string, hasher: crypto.Hash, skipDirs?: ReadonlySet<string>): void {
+  // Sorted, so the key does not depend on the order the file system lists entries in.
+  const entries = fs.readdirSync(dirPath, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
 
   for (const entry of entries) {
     const fullPath = path.join(dirPath, entry.name);
 
     if (entry.isDirectory()) {
-      hashDirectory(fullPath, hasher);
+      if (skipDirs?.has(entry.name)) continue;
+      hashDirectory(fullPath, hasher, skipDirs);
     } else if (entry.isFile()) {
+      // The file name is part of the key as well as the content: renaming a file changes it.
+      hasher.update(path.relative(dirPath, fullPath));
       hasher.update(fs.readFileSync(fullPath));
     }
   }

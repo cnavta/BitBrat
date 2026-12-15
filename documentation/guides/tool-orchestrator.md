@@ -496,7 +496,7 @@ tool-orchestrator serves registry tools to MCP clients (Streamable HTTP, statele
 
 | Endpoint | Tools | Cap | Auth |
 |----------|-------|-----|------|
-| `/mcp` | All servable tools | `MCP_MAX_TOOLS_LIST` (default 200), prioritized admin → platform → domain | `MCP_AUTH_TOKEN` when set |
+| `/mcp` | Servable tools, first `MCP_MAX_TOOLS_LIST` of them (default 200) in the order admin → domain → platform (Sprint 75) | `MCP_MAX_TOOLS_LIST`; tool-orchestrator's own tools are outside the cap | `MCP_AUTH_TOKEN` when set |
 | `/mcp/<namespace>` | Servable tools with a namespace equal to `<namespace>` or below it (`/mcp/platform` includes `platform/admin`) | None | `MCP_AUTH_TOKEN` when set (Sprint 73) |
 
 - A request must carry the token as `Authorization: Bearer <token>`, `x-mcp-token` or `?token=`; otherwise 401.
@@ -506,7 +506,45 @@ tool-orchestrator serves registry tools to MCP clients (Streamable HTTP, statele
 - **Before Sprint 73** the namespace endpoints answered every request with 500 `MCP request handler not available` (the route called a handler that did not exist) and had no auth check. Sprint 73 serves them through the same SDK handler as `/mcp` (`createMcpHandler` + `toNodeHandler`) and applies the same `MCP_AUTH_TOKEN` check (`Bit.mcpAuthMiddleware`).
 - Client: llm-bot connects to one endpoint per entry in `TOOL_ORCHESTRATOR_NAMESPACES` ([llm-bot tool provider connections](../services/llm-bot.md#tool-provider-connections)).
 - **Large namespaces (Sprint 74)**: a namespace endpoint has no cap. When it serves more than [`MCP_NAMESPACE_TOOL_COUNT_WARN`](../reference/environment-variables.md#mcp_namespace_tool_count_warn) tools (default 100; `0` = off), tool-orchestrator logs `mcp_server.namespace_tool_count_above_threshold` (warn), at most once per namespace every 10 minutes. No tool is dropped or reordered.
+- **Root order and cap (Sprint 75)**: root lists registry tools in three groups, by canonical name: **admin** (`tool.*`, `model.*`, `composition.*`), then **domain** (everything else, including a tool with no canonical name), then **platform** (`bit` and `bit.*`, the control plane every Bit registers). Inside a group the order is ascending by registry ID (plain character comparison, independent of the registry cache's order). The first `MCP_MAX_TOOLS_LIST` tools are advertised; the rest are left out with the reason `over-cap`. Before Sprint 75 the order was admin, platform, domain, and admin and platform tools were never dropped, so a registry with more admin and platform tools than the cap served no domain tool on root. Per-Bit control-plane tools stay reachable on that Bit's namespace endpoint (`/mcp/<bit namespace>`). tool-orchestrator's own tools (`bit.*`, `tool.*`, `model.*`) are added after the registry tools and are not counted in the cap.
+- **Namespace validity (Sprint 75)**: a registry row's namespaces are made valid when the row is written (`ToolRegistry.registerTool`, `updateTool` and `importFromBit`): lower-case, each run of characters outside `a-z0-9-` becomes `-` (`Tavily Web Search` gives `tavily-web-search`), empty segments and duplicates are dropped, and a list with nothing usable in it is refused. Rows written earlier can still hold a name as it was written, which advertises as `Tavily Web Search.<name>` and cannot be reached on a namespace endpoint. `migrations/036-normalize-tool-namespaces.sql` rewrites them: apply it by hand (deploys never apply migrations), first with `psql -v ON_ERROR_STOP=1 -v dry_run=1 -f migrations/036-normalize-tool-namespaces.sql`, which lists the rows it would change and rolls back. It backs up what it changes (`platform_tool_registry_backup_036`, `platform_tool_namespaces_backup_036`), leaves a row whose list would become empty alone and lists it as `UNUSABLE`, and a second run changes nothing. tool-orchestrator refreshes its registry cache every 60 seconds, so the change shows within a minute without a restart.
+- **Own-tool rows (Sprint 75)**: each tool tool-orchestrator registers itself (`bit.*`, `tool.*`, `model.*`, `composition.*`) has a registry row `internal:tool-orchestrator/<name>` (source `internal`, namespace `tool-orchestrator`, `sourceMetadata.bit` = `{ name: 'tool-orchestrator', version }`, default rbac/config/health, `inputSchema` = zod 4 `z.toJSONSchema(schema, { io: 'input' })`, the document a client receives from `tools/list`). Startup writes them through the document store, not `ToolRegistry.registerTool` (its duplicate check is by canonical name, and other Bits' rows already use `bit.info`), after the tools are registered and before the first cache load: new rows are created (and `internal.tool.registered.v2` goes out for those only), existing rows get only the fields the code determines refreshed (description, input schema, version) and keep their `status`, `rbac`, `config`, `health` and `tags`, rows of tools that no longer exist are deleted. A failure is logged (`tool_orchestrator.own_tool_rows.sync_failed`, `...synced_with_skips`) and leaves root as it was. **Root** still serves the own tools by their bare names after the registry tools, outside the cap, and now names each one's row in `_meta` (`derivation: bare`); it does not also advertise the rows as `tool-orchestrator.<name>`, and it serves an own tool whatever its row's status says (it always has). **`/mcp/tool-orchestrator`** serves the rows as `tool-orchestrator.<name>` and a call through it (or `POST /v1/tools/internal:tool-orchestrator/<name>`, which also needs a registered `X-Model-ID`) runs the tool's handler through the gateway (`ToolGateway.registerInternalTool`), after RBAC and the status gate, with the arguments parsed by the tool's schema as on root. The heartbeat monitor and the Bit lifecycle coordinator select rows by `sourceMetadata.mcpServer.name`, which these rows do not have, so they never change them. `tool.list` and `composition.list_tools` now include these rows. Tests: `modules/registry/own-tool-rows.test.ts`, `__tests__/mcp-own-tool-rows.test.ts` (real SDK client over HTTP).
+- **When the cap leaves tools out** root logs `mcp_server.root_cap_applied` (warn) with `servable`, `advertised`, `omitted`, `omittedByGroup` (`admin`, `domain`, `platform`), `cap`, `setting` and `repeatsAfterMs`, at most once every 10 minutes (the list is built on every request). `omitted` counts the tools the cap left out; a duplicate or invalid name is a different omission and is not counted. A `MCP_MAX_TOOLS_LIST` that is not a number, or is negative, selects no registry tool at all (only the own tools are served), and the same warning shows `cap` as not a number. `tool.advertisement.explain` and the tool workbench show the same decision (`over-cap`).
 - Test: `src/apps/tool-orchestrator-service/__tests__/mcp-namespace-endpoints.test.ts` (real SDK client over HTTP).
+
+### Advertised Names, `_meta` and the Explanation Read (Sprint 75)
+
+One builder (`src/apps/tool-orchestrator-service/modules/advertisement/advertisement-builder.ts`) decides what root and every namespace endpoint advertise; the serving paths and the explanation read both use it, so they cannot disagree.
+
+**Name rules** (registry tools, in the endpoint's order; the first tool to take a name keeps it):
+
+| Step | Name | `derivation` |
+|---|---|---|
+| 1 | `<namespaces joined by .>.<canonicalName>`, or `<canonicalName>` with no namespace, if ≤ 128 characters | `namespaced` |
+| 2 | Over 128 and with namespaces: each namespace cut to its first character (`c.i.<canonicalName>`) | `abbreviated` |
+| 3 | Still over 128, or no namespace: the name cut to 120 characters + `_` + a hash of the tool ID | `truncated` |
+| own tools on root | `bit.*`, `tool.*`, `model.*`, `composition.*` by their bare names, after the registry tools, outside the cap | `bare` |
+
+A tool is **omitted** (not an error, nothing is renamed) when it has no canonical name (`missing-canonical-name`), its name has characters outside `A-Z a-z 0-9 _ - . /` (`invalid-name`), an earlier tool already took the name (`duplicate-name`; an own tool loses to a registry tool), or root's cap left it out (`over-cap`).
+
+**`_meta` on `tools/list`**: every advertised registry tool (root and namespace endpoints) carries its registry identity (illustrative values):
+
+```json
+{ "name": "utility.web_search", "_meta": { "bitbrat.ai/registry": { "toolId": "mcp:tavily-search", "derivation": "namespaced" } } }
+```
+
+Clients may ignore it. admin-ui uses it to know that two differently spelled names are one tool; a name without it is shown as unresolved, never matched by spelling (`src/common/mcp/registry-meta.ts`). On staging after the Sprint 75 deploy all 289 root tools carried it.
+
+**`tool.advertisement.explain`** (own tool, read-only, no roles): why a registry tool is or is not advertised on an endpoint.
+
+| Input | Value |
+|---|---|
+| `toolId` | Registry ID, e.g. `mcp:counter.get` |
+| `endpoint` | `root` or `ns:<namespace-path>` |
+
+Answer: `{ toolId, endpoint, outcome: 'advertised' | 'omitted', advertisedName?, derivation?, reason?, detail?: { status?, namespaces?, cap?, servable? }, evaluatedAt }`. Reasons: `not-found`, `status-not-servable`, `not-in-namespace`, `over-cap`, `duplicate-name`, `missing-canonical-name`, `invalid-name`. The cap it uses is `MCP_MAX_TOOLS_LIST`, as on root. admin-ui's "Why absent here?" and the dev MCP `tools.explain` read it ([Tool Workbench](./tool-workbench.md)).
+
+Tests: `modules/advertisement/__tests__/` (builder, explanation), `__tests__/mcp-registry-identity.test.ts` (`_meta`) and `__tests__/mcp-advertisement-explain.test.ts` (both over a real SDK client).
 
 ### Which Arguments Arrived (log field `toolArgsKeys`)
 

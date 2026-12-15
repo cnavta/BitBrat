@@ -1,6 +1,6 @@
 {
   "name": "bitbrat-platform",
-  "version": "0.55.1",
+  "version": "0.56.0",
   "description": "",
   "main": "dist/index.js",
   "types": "dist/src/common/prompt-assembly/index.d.ts",
@@ -22,6 +22,10 @@
   "scripts": {
     "lint": "eslint .",
     "build": "tsc -p tsconfig.json",
+    "build:web": "npm --prefix web/admin-ui run build",
+    "test:web": "npm --prefix web/admin-ui run test",
+    "lint:web": "npm --prefix web/admin-ui run lint",
+    "install:web": "npm --prefix web/admin-ui ci",
     "test": "jest",
     "test:mcp": "npx ts-node scripts/test-mcp-tools.ts",
     "test:mcp:staging": "npx ts-node scripts/test-mcp-tools.ts staging",
@@ -79,6 +83,7 @@
     "ajv": "^8.20.0",
     "ajv-formats": "^2.1.1",
     "cli-progress": "^3.12.0",
+    "cookie": "^0.7.2",
     "cron-parser": "^4.9.0",
     "discord.js": "^14.16.3",
     "express": "^5.1.0",

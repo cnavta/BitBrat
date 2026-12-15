@@ -5,7 +5,9 @@ goal: Implement dual-layer RBAC (User × Model) and propagate modelId through
   permissions for granular security control
 owner: christophernavta
 createdAt: 2026-11-10T02:53:26.729Z
-status: planning
+status: complete
 links:
   branch: feature/sprint-58-6c8qqr-model-based-rbac-dual-layer-va
 notes: Sprint initialized via MCP start-sprint tool
+completedAt: 2026-12-11T14:00:00.000Z
+completionMode: forced

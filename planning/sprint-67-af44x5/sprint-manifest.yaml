@@ -6,7 +6,7 @@ goal: Extend DocumentStore with array query operators (array-overlap,
 owner: christophernavta
 createdAt: 2026-11-28T17:44:32.000Z
 completedAt: 2026-11-28T21:42:00.000Z
-status: completed
+status: complete
 completionMode: normal
 links:
   branch: feature/sprint-67-af44x5-tool-namespacing-sprint-1-docu

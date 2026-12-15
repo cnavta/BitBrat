@@ -118,7 +118,9 @@ export function getAuthUrl(cfg: IConfig, req: import('express').Request, basePat
 }
 
 export async function exchangeCodeForToken(cfg: IConfig, code: string, redirectUri: string): Promise<TwitchTokenData> {
-  logger.debug('Readying to exchange code for token', {cfg, code, redirectUri})
+  // Nothing below logs the config, the code, the request body or a token: they hold the client secret and user
+  // credentials, and operator sign-in (Sprint 75) sends user logins through here too.
+  logger.debug('Readying to exchange code for token', { redirectUri });
   if (!cfg.twitchClientId || !cfg.twitchClientSecret) {
     throw new Error('Missing TWITCH_CLIENT_ID or TWITCH_CLIENT_SECRET');
   }
@@ -129,7 +131,7 @@ export async function exchangeCodeForToken(cfg: IConfig, code: string, redirectU
     grant_type: 'authorization_code',
     redirect_uri: redirectUri,
   });
-  logger.debug('Exchanging code for token', {params: params.toString()});
+  logger.debug('Exchanging code for token', { redirectUri, grantType: 'authorization_code' });
   const resp = await fetch('https://id.twitch.tv/oauth2/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -166,7 +168,7 @@ export async function exchangeCodeForToken(cfg: IConfig, code: string, redirectU
   } catch (err: any) {
     logger.warn('oauth.token_validate_error', { error: err?.message });
   }
-  logger.debug('Token exchange complete', {token});
+  logger.debug('Token exchange complete', { userId: token.userId, scope: token.scope, expiresIn: token.expiresIn });
   return token;
 }
 

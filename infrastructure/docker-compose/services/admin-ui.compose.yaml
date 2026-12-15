@@ -1,0 +1,40 @@
+services:
+  admin-ui:
+    env_file:
+      - .env.brat
+    build:
+      context: ../..  # Build context is the repository root (for Dockerfile.base/Dockerfile.service)
+      dockerfile: Dockerfile.service
+      args:
+        BASE_IMAGE: bitbrat-base:${BITBRAT_VERSION:-latest}
+        SERVICE_NAME: admin-ui
+        SERVICE_ENTRY: dist/apps/admin-ui-service.js
+        SERVICE_PORT: "3000"
+    environment:
+      - TOOL_ORCHESTRATOR_URL=${TOOL_ORCHESTRATOR_URL}
+      - LLM_BOT_URL=${LLM_BOT_URL}
+      - DATABASE_URL=${DATABASE_URL}
+      - ADMIN_UI_ENVIRONMENT=${ADMIN_UI_ENVIRONMENT}
+      - ADMIN_UI_PUBLIC_URL=${ADMIN_UI_PUBLIC_URL}
+      - MCP_AUTH_TOKEN=${MCP_AUTH_TOKEN}
+      - ADMIN_UI_SESSION_SECRET=${ADMIN_UI_SESSION_SECRET}
+    ports:
+      - "${ADMIN_UI_HOST_PORT:-3001}:${SERVICE_PORT:-3000}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:3000/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      bitbrat-network:
+        aliases:
+          - admin-ui.bitbrat.local
+
+networks:
+  bitbrat-network:
+    external: true

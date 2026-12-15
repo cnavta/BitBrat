@@ -46,7 +46,7 @@ Add to `.claude/mcp.json`:
 }
 ```
 
-## Available Tools (9 total)
+## Available Tools
 
 ### Configuration & Validation (4 tools)
 
@@ -388,6 +388,30 @@ mcp.import({ context: 'staging', serverName: 'ext-weather', url: 'https://mcp.ex
 mcp.import({ context: 'staging', serverName: 'ext-weather', action: 'remove' })
 ```
 
+### Tool Workbench
+
+`tools.catalog`, `tools.compare`, `tools.inspect` and `tools.explain` (Sprint 75) read admin-ui's tool workbench API, so an agent gets the same answer a person sees in the browser ([Tool Workbench guide](tool-workbench.md)). Read-only. Each request adds `env=<context>`. Every result carries `shareUrl`, the browser address of the same inquiry (never with `refresh`).
+
+| Tool | Parameters | Returns |
+|------|------------|---------|
+| `tools.catalog` | `query` (q), `namespace` (ns), `source`, `status`, `a`, `b`, `limit`, `offset`, `refresh` | The catalog response (`total`, records, `observedNames` when `a`/`b` are set) + `shareUrl` |
+| `tools.compare` | `a`, `b` (required: `root`, `consumer:llm-bot` or `ns:<path>[,<path>...]`), `differencesOnly` (default **true**), `limit` (default 200), `refresh` | `sides`, `summary` (unchanged), `registry`, `generatedAt`, `rows` + `totalRows` (rows after `differencesOnly`), `returnedRows`, `truncated` (whether `limit` cut rows), `shareUrl` |
+| `tools.inspect` | `selection` (required: `tool:<id>` or `adv:<endpoint>\|<name>`), `a`, `b`, `refresh` | The inspection unchanged + `shareUrl` (Compare when `a` and `b` are set, else Catalog) |
+| `tools.explain` | `toolId`, `endpoint` (`root` or `ns:<path>`), both required | tool-orchestrator's `tool.advertisement.explain` answer, or `{outcome: 'unknown', message}` + `shareUrl` (the tool's inspection) |
+
+All take an optional `context`.
+
+**Token**: an `api_tokens` row with `tool:inspect`, from `BITBRAT_API_TOKEN`, `.bitbrat.json`, `DEV_MCP_AUTH_TOKEN` or `BITBRAT_AUTH_TOKEN` (first found; same lookup as `mcp.import`). Sent only as `Authorization: Bearer`; never in output.
+
+**admin-ui URL** (first match): `ADMIN_UI_URL`; `executionContexts.<name>.runtime.adminUi.url`; Docker discovery of the `admin-ui` container on a docker-compose context's host (works for staging); otherwise an error naming `ADMIN_UI_URL`.
+
+**Errors**: `isError: true` with `{ error: { code, message } }`: admin-ui's codes (`unauthenticated`, `forbidden`, `environment_mismatch`, …) or `no_token`, `unreachable`, `invalid_response`, `http`.
+
+```typescript
+tools.compare({ context: 'staging', a: 'root', b: 'consumer:llm-bot' })
+tools.explain({ context: 'staging', toolId: 'grockle', endpoint: 'ns:utility' })
+```
+
 ---
 
 ## Target Awareness
@@ -654,6 +678,10 @@ deploymentTargets:
 | `message.send` | Messaging | ❌ | ✅ |
 | `event.send` | Messaging | ❌ (needs `event:inject`) | ✅ |
 | `mcp.import` | External MCP import | ❌ (needs `mcp:import`) | ✅ |
+| `tools.catalog` | Tool workbench | ✅ (needs `tool:inspect`) | ❌ (admin-ui) |
+| `tools.compare` | Tool workbench | ✅ (needs `tool:inspect`) | ❌ (admin-ui) |
+| `tools.inspect` | Tool workbench | ✅ (needs `tool:inspect`) | ❌ (admin-ui) |
+| `tools.explain` | Tool workbench | ✅ (needs `tool:inspect`) | ❌ (admin-ui) |
 
 ---
 

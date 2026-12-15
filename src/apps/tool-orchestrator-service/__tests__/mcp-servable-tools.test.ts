@@ -80,9 +80,11 @@ describe('tool-orchestrator MCP tool exposure by status (BL-014)', () => {
     expect(reflexTools()).toEqual(SERVED);
   });
 
-  it('legacy /mcp (no namespace) serves active, degraded and Bit-stopped tools only', async () => {
-    await s.getMcpServerForNamespaces([], { includeSubnamespaces: false });
-    expect(reflexTools()).toEqual(SERVED);
+  // Changed in BL-009 (TA 5.1): the unreachable empty-namespace branch ('legacy /mcp') is removed; root /mcp is
+  // getMcpServer(), covered by the first test.
+  it('getMcpServerForNamespaces refuses an empty namespace list (root /mcp is getMcpServer)', async () => {
+    await expect(s.getMcpServerForNamespaces([], { includeSubnamespaces: false })).rejects.toThrow(/at least one namespace/);
+    expect(registered).toEqual([]);
   });
 
   it('namespace endpoints (prefix and exact) serve active, degraded and Bit-stopped tools only', async () => {

@@ -4,7 +4,7 @@ description: >-
   Node/TypeScript, Twurple, Firestore, OpenAI. Deployed on Cloud Run.
 project:
   name: BitBrat Platform
-  version: 0.55.1
+  version: 0.56.0
   status: experimental
   description: >
     A cloud-native microservices suite that listens to Twitch, Kick and other events and provides tools to react to
@@ -661,6 +661,10 @@ services:
       - DISCORD_OAUTH_SCOPES
       - DISCORD_OAUTH_PERMISSIONS
       - TWITCH_OAUTH_SCOPES
+    # Optional operator sign-in for admin-ui (Sprint 75), delivered through env overlays and intentionally not listed
+    # above (every listed key is required at startup): OPERATOR_LOGIN_SECRET (secret, shared with admin-ui),
+    # OPERATOR_LOGIN_REDIRECT_BASE, OPERATOR_LOGIN_CLIENTS. Unset secret = /oauth/login/* answers 503.
+    # See documentation/services/admin-ui.md.
   ingress-egress:
     category: platform
     profile: gateway
@@ -1204,6 +1208,31 @@ services:
       # the optional numeric settings BIT_HEARTBEAT_TIMEOUT_MS, HEARTBEAT_CHECK_INTERVAL_MS,
       # TOOL_METRICS_AGGREGATE_INTERVAL_MS and TOOL_METRICS_RETENTION_DAYS (code defaults in
       # src/common/tool-lifecycle-config.ts). Every Bit also reads the optional BIT_HEARTBEAT_INTERVAL_MS.
+  admin-ui:
+    category: platform
+    profile: gateway
+    kind: gateway
+    mcp:
+      exposure: platform-only          # bit.* control plane only; the read API is HTTP (Sprint 75, D-4)
+    active: true
+    description: 'Administrative web UI and read API. First module: tool workbench.'
+    entry: src/apps/admin-ui-service.ts
+    # Documentation only: nothing in deploy tooling routes on paths (the cloud load balancer map is separate).
+    paths:
+      - /api/*
+      - /auth/*
+      - /*
+    # Every key under env and secrets is REQUIRED at startup. Optional settings (ADMIN_UI_*, OPERATOR_LOGIN_SECRET,
+    # OAUTH_FLOW_PUBLIC_URL, ...) are delivered through env overlays and are intentionally not listed here.
+    env:
+      - TOOL_ORCHESTRATOR_URL
+      - LLM_BOT_URL
+      - DATABASE_URL
+      - ADMIN_UI_ENVIRONMENT
+      - ADMIN_UI_PUBLIC_URL
+    secrets:
+      - MCP_AUTH_TOKEN
+      - ADMIN_UI_SESSION_SECRET
 executionContexts:
   local:
     description: Local Docker development environment

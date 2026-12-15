@@ -114,10 +114,11 @@ export interface TokenSources {
 }
 
 /**
- * API token for the gateway (D11): --token > BITBRAT_API_TOKEN > .bitbrat.json (apiToken|token) >
- * DEV_MCP_AUTH_TOKEN / BITBRAT_AUTH_TOKEN. Returns the source name too, never logs the value.
+ * API token (D11): --token > BITBRAT_API_TOKEN > .bitbrat.json (apiToken|token) > DEV_MCP_AUTH_TOKEN /
+ * BITBRAT_AUTH_TOKEN. Returns the source name too, never logs the value. Used by `mcp.import` (api-gateway) and,
+ * since Sprint 75, by the `tools.*` tools (admin-ui); the token's own `api_tokens.permissions` decide what it may do.
  */
-export function resolveImportToken(sources: TokenSources): { token?: string; source: string } {
+export function resolveApiToken(sources: TokenSources): { token?: string; source: string } {
   const env = sources.env ?? process.env;
   if (sources.flag) return { token: sources.flag, source: '--token' };
   if (env.BITBRAT_API_TOKEN) return { token: env.BITBRAT_API_TOKEN, source: 'BITBRAT_API_TOKEN' };
@@ -137,6 +138,9 @@ export function resolveImportToken(sources: TokenSources): { token?: string; sou
   if (env.BITBRAT_AUTH_TOKEN) return { token: env.BITBRAT_AUTH_TOKEN, source: 'BITBRAT_AUTH_TOKEN' };
   return { source: 'none' };
 }
+
+/** The Sprint 72 name of {@link resolveApiToken}, kept for existing callers. */
+export const resolveImportToken = resolveApiToken;
 
 export interface SendImportOptions extends ImportClientOptions {
   payload: McpImportRequestPayloadV1;

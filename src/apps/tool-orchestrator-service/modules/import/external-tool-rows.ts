@@ -57,7 +57,7 @@ function sortedKeys(value: unknown): unknown {
  * (shorter keys first), so a stored schema never stringifies like the server's copy (found in the
  * Sprint 72 staging E2E: every reconnect reported an inputSchema change).
  */
-function sameJson(a: unknown, b: unknown): boolean {
+export function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(sortedKeys(a ?? null)) === JSON.stringify(sortedKeys(b ?? null));
 }
 

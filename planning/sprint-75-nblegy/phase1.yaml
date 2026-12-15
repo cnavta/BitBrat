@@ -1,0 +1,95 @@
+# Phase 1 decision draft • Based on ui_req.yaml • Baseline a7114cda
+# ## Rationale
+# Namespaces change what a consumer can discover and how a tool is spelled on the wire.
+# Before editing that vocabulary, an operator needs to see the effect of today's configuration.
+# The first walkthrough compares two discovery configurations, selects a difference, inspects
+# its source, and hands the same inquiry to another authorized Human or agent.
+specification: ui-intent/v0.1
+id: bitbrat.tool-workbench.phase-1
+title: Tool vocabulary discovery and inspection
+
+intent:
+  purpose: Explain how BitBrat registry tools appear to a selected consumer configuration at observation time.
+  outcomes:
+    - Find a tool by its platform identity or an observed advertised name.
+    - Compare two discovery configurations and trace a difference to its supporting evidence.
+    - Share a reproducible inquiry between a Human and an LLM.
+
+domain:
+  entities: [registry tool, namespace membership, discovery configuration, endpoint advertisement, discovery observation, composition definition]
+  relationships:
+    - A registry tool has an ID and canonical name and can belong to multiple namespaces.
+    - A configuration identifies one or more approved orchestrator endpoints. Each endpoint advertises names independently.
+    - An observation records the endpoint, observation time, completion state, and returned advertisements.
+    - A registry tool can have multiple advertisements. An advertisement can have an unresolved registry identity.
+    - A composition definition refers to tool calls, input bindings, conditions, and outputs.
+
+capabilities:
+  - id: catalog
+    purpose: Find a tool and inspect its contract.
+    operations: [tool.list, tool.get]
+  - id: compare
+    purpose: Observe endpoint advertisements and compare two configurations using shared platform logic.
+    operations: [MCP tools/list, proposed shared observation and comparison read operation]
+  - id: inspect
+    purpose: Explain identity, exposure, and implementation using evidence available to the caller.
+    operations: [tool.get, composition.get, proposed shared advertisement-to-registry lookup]
+
+# ## Contract anchors
+# architecture.yaml defines platform-only exposure and llm-bot namespace configuration.
+# src/apps/tool-orchestrator-service.ts defines registry and composition reads, advertisement
+# construction, and root prioritization/cap. Inspect both root and namespace serving paths.
+# src/apps/tool-orchestrator-service/modules/types/tool-registry-document.ts owns registry fields.
+# examples/compositions/grockle.yaml supplies a conditional composition fixture.
+# The two proposed reads above name capabilities. Their transport, placement, and names are delegated.
+
+views:
+  catalog:
+    purpose: Locate a registry identity or follow an advertisement into its source.
+    information: [registry ID, canonical name, description when present, source, registry status, namespace memberships]
+    affordances: [search names and IDs, filter by namespace or source, inspect tool, restore query]
+  comparison:
+    purpose: Identify what each selected configuration advertised.
+    information: [configuration and endpoint per side, capture time and completeness per endpoint, advertised spelling, matched identity and evidence, differences]
+    affordances: [choose configurations, compare, show differences only, inspect either side, refresh, share inquiry]
+  inspector:
+    purpose: Explain what a selected tool promises and how the registry says it is fulfilled.
+    information: [canonical identity, advertised names by endpoint, input and available output schemas, registry status, recorded access requirements, source provenance, available composition definition and version]
+    affordances: [inspect definition and referenced calls, return to originating difference, share inquiry]
+
+interactions:
+  discover:
+    trigger: Open catalog or change search or filters.
+    input: Optional name or ID fragment, namespace, source.
+    preconditions: [caller has inspection access]
+    effect: [Return matching authorized records or observed names with endpoint context.]
+    preserve: [active comparison]
+    failure: Distinguish empty result from unavailable catalog.
+  compare-configurations:
+    trigger: Select two configurations or refresh an existing comparison.
+    input: Two configured endpoint selections in the authorized environment.
+    preconditions: [caller may inspect the selected configurations]
+    effect:
+      - Capture each endpoint's actual advertised list to completion where available.
+      - Show shared and side-specific advertisements, including multiple endpoints advertising the same identity.
+      - Group different spellings only with authoritative identity evidence. Retain unresolved names individually.
+      - Mark absence only where the relevant capture completed. Label any unsupported causal explanation unknown.
+    preserve: [configuration selections, filters, selected identity if still present]
+    failure: Keep successful captures visible. Mark the failed endpoint and offer retry.
+  inspect-selection:
+    trigger: Select a catalog record, advertisement, or referenced call.
+    input: Registry ID or endpoint-scoped advertisement.
+    preconditions: [caller may read the underlying evidence]
+    effect:
+      - Show contract, provenance, and the evidence linking the selection to the registry.
+      - For compositions expose available conditions, calls, and bindings from the selected definition.
+      - Label definition-level relationships as declared. Distinguish recorded access requirements from an execution authorization decision.
+    preserve: [originating search or comparison and selected row]
+    failure: Show available evidence and identify missing definition, unavailable field, or unresolved identity.
+  share-inquiry:
+    trigger: Open a shared reference in a browser or submit equivalent parameters through the agent interface.
+    input: Environment-scoped configuration references, query or filters, and selection.
+    preconditions: [recipient is independently authorized]
+    effect: [Reopen the inquiry using current observations and display their timestamps.]
+    preserve: [logical selection when resolvable]
+    failure: Indicate inaccessible or obsolete selections within the recipient's existing permissions.

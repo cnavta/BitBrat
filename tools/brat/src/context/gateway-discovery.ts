@@ -14,9 +14,24 @@ import { execSync } from 'child_process';
  * @returns Port number as string, or null if not found
  */
 export async function discoverGatewayPort(dockerHost: string): Promise<string | null> {
+  return discoverServicePort(dockerHost, 'api-gateway');
+}
+
+/** A Docker Compose service name: what may safely go into the `docker ps` label filter. */
+const COMPOSE_SERVICE = /^[a-z0-9][a-z0-9_-]*$/;
+
+/**
+ * Discover the published host port of any compose service (Sprint 75, TA §9: admin-ui is found the same way).
+ *
+ * @param dockerHost - Docker host (unix:// or ssh://)
+ * @param composeService - compose service name, e.g. `api-gateway` or `admin-ui`
+ * @returns Port number as string, or null if not found (also for a name that is not a compose service name)
+ */
+export async function discoverServicePort(dockerHost: string, composeService: string): Promise<string | null> {
+  if (!COMPOSE_SERVICE.test(composeService)) return null;
   try {
     const isRemote = dockerHost.includes('ssh://');
-    const command = buildDockerPsCommand(dockerHost, isRemote);
+    const command = buildDockerPsCommand(dockerHost, isRemote, composeService);
 
     const output = execSync(command, {
       encoding: 'utf8',
@@ -35,8 +50,8 @@ export async function discoverGatewayPort(dockerHost: string): Promise<string | 
 /**
  * Build docker ps command for local or remote host
  */
-function buildDockerPsCommand(dockerHost: string, isRemote: boolean): string {
-  const dockerPsCmd = `docker ps --filter 'label=com.docker.compose.service=api-gateway' --format '{{.Ports}}'`;
+export function buildDockerPsCommand(dockerHost: string, isRemote: boolean, composeService = 'api-gateway'): string {
+  const dockerPsCmd = `docker ps --filter 'label=com.docker.compose.service=${composeService}' --format '{{.Ports}}'`;
 
   if (isRemote) {
     // Extract SSH target from dockerHost (ssh://user@host → user@host)
@@ -58,7 +73,7 @@ function buildDockerPsCommand(dockerHost: string, isRemote: boolean): string {
  *
  * We want to extract the host port (3004 in the example)
  */
-function parsePortFromDockerPs(output: string): string | null {
+export function parsePortFromDockerPs(output: string): string | null {
   if (!output || output.trim() === '') {
     return null;
   }

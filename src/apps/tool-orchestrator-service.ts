@@ -7,6 +7,9 @@ import { HealthUpdater } from './tool-orchestrator-service/modules/observer/heal
 import { ToolGateway } from './tool-orchestrator-service/modules/gateway/tool-gateway';
 import { createDocumentStore } from '../common/persistence/factory';
 import { ToolRegistryDocument } from './tool-orchestrator-service/modules/types';
+import { explainAdvertisement } from './tool-orchestrator-service/modules/advertisement/explain';
+import { buildRegistryMeta } from '../common/mcp/registry-meta';
+import { planAdvertisements, sanitizeOwnToolName, summariseRootCap, type AdvertisementPlan, type EndpointScope } from './tool-orchestrator-service/modules/advertisement/advertisement-builder';
 import { McpServer, ServerContext, createMcpHandler } from '@modelcontextprotocol/server';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { McpClientManager } from '../common/mcp/client-manager';
@@ -51,9 +54,10 @@ import {
 import { IntervalWarner, MCP_NAMESPACE_TOOL_COUNT_WARN } from '../common/tool-count-warning';
 import { HeartbeatMonitor } from './tool-orchestrator-service/modules/lifecycle/heartbeat-monitor';
 import type { IDocumentStore } from '../common/persistence/interfaces';
-import { BitLifecycleCoordinator, type ToolTransitionBatch } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
+import { BitLifecycleCoordinator, TOOL_REGISTRY_COLLECTION, type ToolTransitionBatch } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
 import { isToolUnavailableError } from './tool-orchestrator-service/modules/gateway/tool-unavailable-error';
 import { isServableTool } from './tool-orchestrator-service/modules/lifecycle/tool-status-policy';
+import { OWN_TOOL_NAMESPACE, ownToolGatewayHandler, ownToolRowId, rootPlanInputs, syncOwnToolRows, isOwnToolRow } from './tool-orchestrator-service/modules/registry/own-tool-rows';
 import { RegistryWatcher } from '../common/mcp/registry-watcher';
 import {
   createMcpServerStore,
@@ -170,6 +174,9 @@ export class ToolOrchestratorServer extends Bit {
 
   // Sprint 74 (BL-012): limits the namespace tool-count warning to once per namespace per interval.
   private namespaceToolCountWarner?: IntervalWarner;
+  // Sprint 75 (BL-027): limits the root cap warning to once per interval. Threshold 1 because IntervalWarner is off at 0:
+  // it is asked with "omitted + 1", so any omission (omitted >= 1) is above the threshold.
+  private readonly rootCapWarner = new IntervalWarner(1);
   // Sprint 71 (BL-009): tool lifecycle events (tool.lifecycle.events.enabled, checked per publish); internal.tool.*.v2 since Sprint 72
   private toolEvents?: ToolEventPublisher;
   // Sprint 71 (BL-010/011): per-execution metrics (tool.execution.metrics.enabled, checked per execution)
@@ -416,6 +423,10 @@ export class ToolOrchestratorServer extends Bit {
       this.registerMcpTools();
       this.getLogger().info('tool_orchestrator.mcp_tools_registered');
 
+      // Sprint 75 (BL-029, TA 5.4): every own tool gets a registry row (and a gateway handler under that row's ID).
+      // After the tools are registered and before the first cache load, so the first tools/list already sees them.
+      await this.syncOwnToolRowsAtStartup();
+
       // Sprint 62: Task 1.4 - Load tools from PostgreSQL BEFORE starting MCP server
       // CRITICAL: This must happen before MCP server initialization so aggregated tools
       // are available when getMcpServer() is called
@@ -656,10 +667,8 @@ export class ToolOrchestratorServer extends Bit {
    *
    * Registers HTTP routes for namespace-filtered MCP endpoints:
    * - /mcp/* (wildcard) - Dynamic namespace routing
-   * - /mcp (explicit) - Legacy behavior with 200-tool limit
    *
-   * Note: These routes MUST be registered before the base class MCP server
-   * starts, otherwise the base class will handle /mcp and prevent namespace routing.
+   * Root /mcp is the base class's route and is served by getMcpServer() (200-tool cap).
    */
   private setupNamespaceMcpRoutes(): void {
     const logger = this.getLogger();
@@ -675,29 +684,8 @@ export class ToolOrchestratorServer extends Bit {
     const withAuth = (handler: (req: any, res: any) => Promise<void>) =>
       (req: any, res: any, next: any) => auth(req, res, () => { void handler(req, res); });
 
-    // IMPORTANT: Register exact route BEFORE wildcard route
-    // Express matches routes in order, so /mcp must come before /mcp/*namespace
-    // Note (Sprint 73): the base class registers its own /mcp route during construction, before setup()
-    // runs, so in a running service POST /mcp is answered by the base route and this one is not reached.
-
-    // Explicit /mcp endpoint for legacy behavior (preserve existing 200-tool limit)
-    this.onHTTPRequest({ path: '/mcp', method: 'POST' }, withAuth(async (req, res) => {
-      logger.debug('mcp.legacy_endpoint_request');
-
-      try {
-        const server = await this.getMcpServerForNamespaces([], { includeSubnamespaces: false });
-        await this.handleMcpRequest(server, req, res);
-      } catch (err) {
-        logger.error('mcp.legacy_request_failed', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({
-          error: 'Internal server error',
-        }));
-      }
-    }));
+    // Note (Sprint 75, BL-009): root /mcp is answered by the base class's route, which is registered during
+    // construction, before setup() runs. The unreachable POST /mcp handler this service used to register is gone.
 
     // Wildcard route for namespace-based MCP endpoints
     // Pattern: /mcp/<namespace-path> → filtered tool list
@@ -717,11 +705,12 @@ export class ToolOrchestratorServer extends Bit {
       logger.debug('mcp.namespace_request', {
         path: req.path || req.url || '',
         namespaceSegments,
-        namespacePath: namespacePath || '[empty - fallback to legacy]',
+        namespacePath,
       });
 
-      // Validate namespace path format (lowercase alphanumeric + hyphen + slash)
-      if (namespacePath && !/^[a-z0-9\-\/]+$/.test(namespacePath)) {
+      // Validate namespace path format (lowercase alphanumeric + hyphen + slash). The wildcard route always
+      // carries at least one segment, so an empty path cannot arrive; it is refused all the same.
+      if (!namespacePath || !/^[a-z0-9\-\/]+$/.test(namespacePath)) {
         logger.warn('mcp.invalid_namespace_path', { namespacePath });
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
@@ -733,7 +722,7 @@ export class ToolOrchestratorServer extends Bit {
       try {
         // Create namespace-filtered MCP server
         const server = await this.getMcpServerForNamespaces(
-          namespacePath ? [namespacePath] : [],  // Empty = all tools (legacy)
+          [namespacePath],
           {
             includeSubnamespaces: true,  // /mcp/platform includes platform/admin, platform/config, etc.
           }
@@ -763,7 +752,6 @@ export class ToolOrchestratorServer extends Bit {
 
     logger.info('mcp.namespace_routes_registered', {
       wildcardRoute: '/mcp/:namespace*',
-      legacyRoute: '/mcp',
     });
   }
 
@@ -865,6 +853,9 @@ export class ToolOrchestratorServer extends Bit {
         };
       }
     );
+
+    // Sprint 75 (BL-011): tool.advertisement.explain - why a tool is, or is not, advertised on an endpoint
+    this.registerAdvertisementExplainTool();
 
     // Model registry tools
 
@@ -1312,7 +1303,7 @@ Returns composition metadata (id, name, version, contentHash).`,
       this.handleCompositionListTools.bind(this)
     );
 
-    this.getLogger().info('tool_orchestrator.mcp_tools_registration_complete', { toolsRegistered: 18 });
+    this.getLogger().info('tool_orchestrator.mcp_tools_registration_complete', { toolsRegistered: 19 });
   }
 
   /**
@@ -1345,6 +1336,82 @@ Returns composition metadata (id, name, version, contentHash).`,
       });
       // Fail-open: Continue with empty cache
       this.toolCache = [];
+    }
+  }
+
+  /**
+   * Version of this service, as `bit.info` reports it (architecture.yaml project.version).
+   */
+  private ownServiceVersion(): string {
+    try {
+      const arch = (this.constructor as any).loadArchitectureYaml?.();
+      return String(arch?.project?.version || '0.0.0');
+    } catch {
+      return '0.0.0';
+    }
+  }
+
+  /**
+   * Sprint 75 (BL-029, TA 5.4): give every own tool a registry row, `internal:tool-orchestrator/<name>`.
+   *
+   * - Rows are written through the document store, never `ToolRegistry.registerTool` (its duplicate check is by
+   *   canonical name, and other Bits' rows already use `bit.info`). Rows of tools that no longer exist are deleted.
+   * - Each own tool's handler is also registered in the gateway under its row ID, so `tools/call` through
+   *   `/mcp/tool-orchestrator` or the REST endpoint executes it.
+   * - `internal.tool.registered.v2` goes out for newly created rows only, as discovery does.
+   * Fail-open: when anything here fails root still serves the own tools bare, only without a row to name.
+   */
+  private async syncOwnToolRowsAtStartup(): Promise<void> {
+    const logger = this.getLogger();
+    if (!this.toolRegistry || !this.documentStore) return;
+    const registry = this.toolRegistry;
+    const documentStore = this.documentStore;
+    const registered: Array<[string, { description: string; schema: any; handler: (args: any, extra?: any) => Promise<any> }]> =
+      Array.from(((this as any).registeredTools as Map<string, any>).entries());
+
+    try {
+      const result = await syncOwnToolRows({
+        tools: registered.map(([name, tool]) => [name, { description: tool.description, schema: tool.schema }] as const),
+        serviceVersion: this.ownServiceVersion(),
+        store: {
+          listOwn: async () => (await registry.queryTools({ source: ['internal'] })).filter((row) => isOwnToolRow(row)),
+          put: (row) => documentStore.set(TOOL_REGISTRY_COLLECTION, row.id, row),
+          merge: (id, updates) => registry.updateTool(id, updates),
+          remove: (id) => registry.deleteTool(id, { reason: 'own tool is no longer registered', trigger: 'discovery', removedBy: this.serviceName }),
+        },
+      });
+
+      for (const [name, tool] of registered) {
+        if (result.withRow.includes(name)) {
+          this.toolGateway?.registerInternalTool(ownToolRowId(name), ownToolGatewayHandler(tool) as any);
+        }
+      }
+      for (const row of result.created) void this.toolEvents?.publishRegistered(row, { trigger: 'discovery' });
+
+      if (result.created.length > 0) {
+        try {
+          await registry.refreshNamespaceMetadata(OWN_TOOL_NAMESPACE);
+        } catch (err) {
+          logger.warn('tool_orchestrator.own_tool_rows.namespace_metadata_failed', { error: err instanceof Error ? err.message : String(err) });
+        }
+      }
+
+      const summary = {
+        ownTools: registered.length,
+        created: result.created.length,
+        updated: result.updated.length,
+        updatedFields: result.updated.map((u) => `${u.id}: ${u.fields.join(',')}`),
+        unchanged: result.unchanged.length,
+        deleted: result.deleted,
+        skipped: result.skipped,
+      };
+      if (result.skipped.length > 0) logger.warn('tool_orchestrator.own_tool_rows.synced_with_skips', summary);
+      else logger.info('tool_orchestrator.own_tool_rows.synced', summary);
+    } catch (err) {
+      logger.warn('tool_orchestrator.own_tool_rows.sync_failed', {
+        error: err instanceof Error ? err.message : String(err),
+        message: 'Own tools are still served bare on root, without a registry row.',
+      });
     }
   }
 
@@ -1530,61 +1597,67 @@ Returns composition metadata (id, name, version, contentHash).`,
 
       // Load servable tools (see servableTools) from the PostgreSQL registry cache (not just admin tools)
       // CRITICAL: This must include tools from all registered MCP servers and Bits
-      const allTools = this.servableTools(this.getAllToolsFromRegistry());
+      // Sprint 75 (BL-029): the rows of the service's own tools are not registry tools here: root serves those bare,
+      // below, and the plan names their row in `_meta` (rootPlanInputs, also used by the explanation).
+      const ownToolNames: string[] = Array.from(baseThis.registeredTools.keys() as Iterable<string>);
+      const { registryTools: allTools, ownTools: plannedOwnTools } = rootPlanInputs(
+        this.getAllToolsFromRegistry(), ownToolNames, isServableTool,
+      );
 
       // Sprint 66 FIX: Limit tools/list response to prevent SSE write buffer overflow
       // Problem: Returning all 504 tools causes EINVAL (write buffer exceeded) and service crash
-      // Solution: Limit to MCP_MAX_TOOLS_LIST (default: 200), prioritizing admin/platform tools
+      // Solution: Limit to MCP_MAX_TOOLS_LIST (default: 200); Sprint 75 (BL-027) orders admin, then domain, then platform tools
       const maxToolsLimit = parseInt(process.env.MCP_MAX_TOOLS_LIST || '200', 10);
 
-      // Prioritize tools by category:
-      // 1. Admin tools (tool.*, model.*, composition.*) - always include
-      // 2. Platform tools (bit.*) - important for monitoring
-      // 3. Domain tools (everything else) - up to limit
-      const adminTools = allTools.filter(t =>
-        t.canonicalName?.startsWith('tool.') ||
-        t.canonicalName?.startsWith('model.') ||
-        t.canonicalName?.startsWith('composition.')
-      );
-      const platformTools = allTools.filter(t =>
-        t.canonicalName === 'bit' || t.canonicalName?.startsWith('bit.')
-      );
-      const domainTools = allTools.filter(t =>
-        !adminTools.includes(t) && !platformTools.includes(t)
-      );
-
-      // Build prioritized list up to maxToolsLimit
-      const toolsToRegister = [
-        ...adminTools,
-        ...platformTools,
-        ...domainTools.slice(0, Math.max(0, maxToolsLimit - adminTools.length - platformTools.length))
-      ];
+      // Sprint 75 (BL-009, TA 5.1): the advertisement builder decides names, selection, order and omissions
+      // (admin, then domain, then platform tools, first `cap` of them; own tools bare after the registry tools, outside the cap).
+      const ownToolsByAdvertisedName = new Map<string, [string, any]>();
+      for (const [ownName, ownTool] of baseThis.registeredTools.entries()) {
+        const advertised = sanitizeOwnToolName(ownName);
+        if (!ownToolsByAdvertisedName.has(advertised)) ownToolsByAdvertisedName.set(advertised, [ownName, ownTool]);
+      }
+      const plan = planAdvertisements({
+        scope: { kind: 'root', cap: maxToolsLimit },
+        registryTools: allTools,
+        ownTools: plannedOwnTools,
+      });
+      const registryToolsById = new Map(allTools.map((t) => [t.id, t] as const));
+      const registryAdvertised = plan.advertised.filter((a) => a.origin === 'registry').length;
 
       logger.debug('mcp_server.initializing', {
         service: 'tool-orchestrator',
         totalTools: allTools.length,
-        adminTools: adminTools.length,
-        platformTools: platformTools.length,
-        domainTools: domainTools.length,
-        toolsToRegister: toolsToRegister.length,
+        toolsToRegister: registryAdvertised,
         maxToolsLimit,
-        toolsExcluded: allTools.length - toolsToRegister.length,
+        toolsExcluded: plan.omitted.length,
         ownTools: baseThis.registeredTools.size,
       });
+      this.logAdvertisementPlan('root /mcp', plan, registryToolsById);
+
+      // Sprint 75 (BL-027, TA 5.3): root serves admin, then domain, then platform tools up to the cap. Saying so at
+      // warn level (once per interval; the list is built on every request) is what tells an operator that part of the
+      // registry is not on root. Per-Bit control-plane tools stay reachable on that Bit's /mcp/<namespace> endpoint.
+      const capSummary = summariseRootCap(allTools, plan, maxToolsLimit);
+      if (capSummary && this.rootCapWarner.shouldWarn('root', capSummary.omitted + 1)) {
+        logger.warn('mcp_server.root_cap_applied', {
+          ...capSummary,
+          setting: 'MCP_MAX_TOOLS_LIST',
+          repeatsAfterMs: this.rootCapWarner.intervalMs,
+          message: 'Root /mcp serves admin tools, then domain tools, then platform tools, up to the cap; the rest are not advertised here.',
+        });
+      }
 
       // Create MCP server
       const server = new McpServer(
         { name: 'tool-orchestrator', version: '1.0.0' },
-        { capabilities: { tools: toolsToRegister.length > 0 ? {} : undefined } }
+        { capabilities: { tools: registryAdvertised > 0 ? {} : undefined } }
       );
 
-      // Sprint 65 FIX: Track sanitized tool names to prevent duplicate registrations
-      // Different original names may sanitize to the same name (e.g., "mcp:auth/bit.info" and "mcp:auth_bit.info")
-      const registeredSanitizedNames = new Set<string>();
-
-      // Register aggregated tools from PostgreSQL registry (NOT this.registeredTools)
-      // Sprint 66 FIX: Only register tools up to maxToolsLimit to prevent SSE write buffer overflow
-      for (const tool of toolsToRegister) {
+      // Register aggregated tools from PostgreSQL registry (NOT this.registeredTools), exactly as planned
+      for (const entry of plan.advertised) {
+        if (entry.origin !== 'registry') continue; // own tools follow below
+        const tool = registryToolsById.get(entry.toolId as string) as ToolRegistryDocument;
+        const toolName = entry.name;
         try {
           // Sprint 63: CRITICAL FIX - Omit inputSchema for aggregated tools
           //
@@ -1598,134 +1671,16 @@ Returns composition metadata (id, name, version, contentHash).`,
           //
           // Note: cleanInputSchema() method is now unused but kept for potential future use.
 
-          // Sprint 66 FIX: Preserve namespace when exposing tools via MCP
-          // Problem: Sanitizing tool.id (mcp:reflex.list → mcp_reflex.list) causes double-prefixing
-          // when downstream McpBridge re-qualifies the tool name (mcp_reflex.list → mcp:mcp_reflex.list).
-          //
-          // Solution: Expose tools with namespace-preserving names:
-          // - Platform tools (bit.*): Expose as "{originServer}/{canonicalName}" (e.g., "reflex/bit.health")
-          //   This preserves the origin server attribution when llm-bot re-qualifies them.
-          // - Domain tools: Expose as "{canonicalName}" (e.g., "reflex.list")
-          //   McpBridge will correctly qualify these as "mcp:reflex.list".
-          //
-          // This approach ensures:
-          // 1. No double mcp: prefixing
-          // 2. Platform tools retain their origin server (reflex/bit.health, not tool-orchestrator/bit.health)
-          // 3. Domain tools are correctly namespaced (mcp:reflex.list)
-
-          // Sprint 66 FIX: Defensive check for missing canonicalName
-          // Some tools in PostgreSQL may have undefined canonicalName due to migration issues
-          if (!tool.canonicalName) {
-            logger.warn('mcp_server.tool_missing_canonical_name', {
-              toolId: tool.id,
-              description: tool.description,
-            });
-            continue; // Skip tools without canonical names
-          }
-
-          // Sprint 68: Build MCP-compliant tool name using namespaces
-          // MCP tool names can only contain: A-Z, a-z, 0-9, _, -, .
-          // Invalid characters like : and / must not be used
-          const namespacePrefix = (tool.namespaces && tool.namespaces.length > 0)
-            ? tool.namespaces.join('.') + '.'
-            : '';
-
-          let toolName = namespacePrefix + tool.canonicalName;
-
-          // Sprint 68: Enforce OpenAI's 128-character limit for tool names
-          // If name exceeds limit, progressively shorten:
-          // 1. Try abbreviated namespace (first letter of each component)
-          // 2. If still too long, truncate with hash suffix for uniqueness
-          const MAX_TOOL_NAME_LENGTH = 128;
-
-          if (toolName.length > MAX_TOOL_NAME_LENGTH) {
-            logger.warn('mcp_server.tool_name_too_long', {
-              toolId: tool.id,
-              originalName: toolName,
-              length: toolName.length,
-              maxLength: MAX_TOOL_NAME_LENGTH,
-            });
-
-            // Strategy 1: Try abbreviated namespace
-            if (tool.namespaces && tool.namespaces.length > 0) {
-              const abbreviatedNamespace = tool.namespaces.map(ns => ns.charAt(0)).join('.') + '.';
-              const abbreviatedName = abbreviatedNamespace + tool.canonicalName;
-
-              if (abbreviatedName.length <= MAX_TOOL_NAME_LENGTH) {
-                toolName = abbreviatedName;
-                logger.debug('mcp_server.tool_name_abbreviated', {
-                  toolId: tool.id,
-                  originalName: namespacePrefix + tool.canonicalName,
-                  abbreviatedName: toolName,
-                });
-              } else {
-                // Strategy 2: Truncate with hash suffix
-                // Reserve 8 chars for hash suffix (._XXXXXX)
-                const maxBaseLength = MAX_TOOL_NAME_LENGTH - 8;
-                const truncatedBase = abbreviatedName.substring(0, maxBaseLength);
-
-                // Generate simple hash from full name for uniqueness
-                const hash = Math.abs(
-                  Array.from(tool.id).reduce((acc, char) => ((acc << 5) - acc + char.charCodeAt(0)) | 0, 0)
-                ).toString(36).substring(0, 6);
-
-                toolName = `${truncatedBase}_${hash}`;
-
-                logger.warn('mcp_server.tool_name_truncated', {
-                  toolId: tool.id,
-                  originalName: namespacePrefix + tool.canonicalName,
-                  truncatedName: toolName,
-                  originalLength: (namespacePrefix + tool.canonicalName).length,
-                  finalLength: toolName.length,
-                });
-              }
-            } else {
-              // No namespace - just truncate canonical name with hash
-              const maxBaseLength = MAX_TOOL_NAME_LENGTH - 8;
-              const truncatedBase = tool.canonicalName.substring(0, maxBaseLength);
-              const hash = Math.abs(
-                Array.from(tool.id).reduce((acc, char) => ((acc << 5) - acc + char.charCodeAt(0)) | 0, 0)
-              ).toString(36).substring(0, 6);
-
-              toolName = `${truncatedBase}_${hash}`;
-
-              logger.warn('mcp_server.tool_name_truncated_no_namespace', {
-                toolId: tool.id,
-                originalName: tool.canonicalName,
-                truncatedName: toolName,
-              });
-            }
-          }
-
-          // Skip if tool name already registered (prevents duplicates)
-          if (registeredSanitizedNames.has(toolName)) {
-            logger.debug('mcp_server.duplicate_tool_name_skipped', {
-              toolId: tool.id,
-              canonicalName: tool.canonicalName,
-              namespaces: tool.namespaces || [],
-              exposedAs: toolName,
-            });
-            continue;
-          }
-
-          // Log tool name transformation for debugging
-          if (toolName !== tool.canonicalName) {
-            logger.debug('mcp_server.tool_name_transformed', {
-              toolId: tool.id,
-              canonicalName: tool.canonicalName,
-              namespaces: tool.namespaces || [],
-              exposedAs: toolName,
-            });
-          }
-
-          // Track this tool name to prevent duplicates
-          registeredSanitizedNames.add(toolName);
+          // Sprint 66 FIX: Preserve namespace when exposing tools via MCP (names built by the advertisement
+          // builder, so McpBridge qualifies them once: reflex.list becomes mcp:reflex.list, not mcp:mcp_reflex.list).
 
           server.registerTool(toolName, {
             description: tool.description || `Tool: ${tool.id}`,
             // Sprint 71 (BL-020/BL-021): advertises the stored schema so the LLM sees the parameters, and
             // gives the SDK a schema so it hands over the arguments. Validation stays with the source Bit.
             inputSchema: registryToolInputSchema(tool.inputSchema) as any,
+            // Sprint 75 (BL-010, TA 5.2): which registry row this name belongs to; admin-ui reads it, never the name.
+            _meta: buildRegistryMeta(tool.id, entry.derivation),
           }, async (args: any, ctx: any) => {
             // With an inputSchema the SDK calls (args, ctx). (HOTFIX 7's (ctx)-only shape is the schema-less
             // case, in which @modelcontextprotocol/server 2.0.0 passes no arguments at all.)
@@ -1792,35 +1747,18 @@ Returns composition metadata (id, name, version, contentHash).`,
         }
       }
 
-      // Sprint 63: CRITICAL FIX - Also register tool-orchestrator's own admin tools
-      // The PostgreSQL cache contains aggregated tools from OTHER services, but
-      // tool-orchestrator also registers its own tools (model.register, tool.update_config, etc.)
-      // We must serve BOTH sources to expose all tools.
-      //
-      // IMPORTANT: Skip tools that are already in PostgreSQL cache (e.g., bit.* tools)
-      // to avoid "already registered" errors. Only register NEW tools not in cache.
-      const aggregatedToolIds = new Set(allTools.map(t => t.id));
-      const ownToolNames = Array.from(baseThis.registeredTools.keys()) as string[];
-      const duplicateCount = ownToolNames.filter(name => aggregatedToolIds.has(name)).length;
-
-      // Sprint 63 DEBUG: Log all tool names from both sources
+      // Sprint 63: CRITICAL FIX - Also register tool-orchestrator's own admin tools (model.register,
+      // tool.update_config, ...). The plan lists them bare and sanitised after the registry tools, and leaves
+      // out those a registry tool already took (by name, or by ID: the rule the service has always applied).
       logger.debug('mcp_server.registering_own_tools', {
         totalOwnTools: baseThis.registeredTools.size,
-        alreadyInCache: duplicateCount,
-        ownToolNames: ownToolNames.slice(0, 20), // First 20 for brevity
-        modelRegisterInCache: aggregatedToolIds.has('model.register'),
-        modelGetInCache: aggregatedToolIds.has('model.get'),
+        advertisedOwnTools: plan.advertised.filter((a) => a.origin === 'own').length,
       });
 
-      for (const [name, tool] of baseThis.registeredTools.entries()) {
-        // Sprint 65 FIX: Sanitize tool name to comply with MCP naming standard
-        const sanitizedName = name.replace(/[^A-Za-z0-9_.\-]/g, '_');
-
-        // Skip if already registered from PostgreSQL cache OR from first loop
-        if (aggregatedToolIds.has(sanitizedName) || registeredSanitizedNames.has(sanitizedName)) {
-          logger.debug('mcp_server.skipping_duplicate_tool', { name, sanitizedName });
-          continue;
-        }
+      for (const entry of plan.advertised) {
+        if (entry.origin !== 'own') continue;
+        const [name, tool] = ownToolsByAdvertisedName.get(entry.name) as [string, any];
+        const sanitizedName = entry.name;
         try {
           if (sanitizedName !== name) {
             logger.debug('mcp_server.direct_tool_name_sanitized', {
@@ -1836,12 +1774,11 @@ Returns composition metadata (id, name, version, contentHash).`,
             hasSchema: !!tool.schema,
           });
 
-          // Track this sanitized name before registration
-          registeredSanitizedNames.add(sanitizedName);
-
           server.registerTool(sanitizedName, {
             description: tool.description,
             inputSchema: tool.schema, // These are Zod schemas - safe to pass
+            // Sprint 75 (BL-029, TA 5.2): an own tool that has a registry row names it; one without a row carries no key.
+            ...(entry.toolId !== undefined && { _meta: buildRegistryMeta(entry.toolId, entry.derivation) }),
           }, async (args: any, ctx: any) => {
             // Sprint 71 (BL-020): with an inputSchema the SDK calls (validatedArgs, ctx). This read the
             // arguments from the first parameter as if it were the context, so every own tool ran with {}.
@@ -1949,45 +1886,25 @@ Returns composition metadata (id, name, version, contentHash).`,
     const logger = this.getLogger();
     const includeSubnamespaces = options.includeSubnamespaces ?? true;
 
-    // Query tools by namespace(s)
-    let tools: ToolRegistryDocument[];
-
     if (namespaces.length === 0) {
-      // No namespaces = all servable tools (legacy /mcp endpoint)
-      tools = this.servableTools(this.getAllToolsFromRegistry());
-
-      // Apply MCP_MAX_TOOLS_LIST limit for legacy endpoint only
-      const maxTools = parseInt(process.env.MCP_MAX_TOOLS_LIST || '200', 10);
-      if (tools.length > maxTools) {
-        logger.warn('mcp_server.tools_truncated', {
-          total: tools.length,
-          limit: maxTools,
-          endpoint: 'legacy /mcp',
-        });
-
-        // Apply existing prioritization logic (admin → platform → domain)
-        tools = this.prioritizeTools(tools).slice(0, maxTools);
-      }
-
-    } else if (includeSubnamespaces) {
-      // Prefix matching (include sub-namespaces)
-      if (!this.toolRegistry) {
-        throw new Error('ToolRegistry not initialized');
-      }
-      tools = this.servableTools(await this.toolRegistry.queryToolsByNamespacePrefix(namespaces));
-
-    } else {
-      // Exact matching (specific namespaces only)
-      if (!this.toolRegistry) {
-        throw new Error('ToolRegistry not initialized');
-      }
-      tools = this.servableTools(await this.toolRegistry.queryToolsByNamespaces(namespaces));
+      // Root /mcp is served by getMcpServer() (the base class route answers it before this service's routes).
+      throw new Error('getMcpServerForNamespaces requires at least one namespace; root /mcp is getMcpServer()');
     }
+    if (!this.toolRegistry) {
+      throw new Error('ToolRegistry not initialized');
+    }
+
+    // Query tools by namespace(s): prefix matching includes sub-namespaces, exact matching does not
+    const tools: ToolRegistryDocument[] = this.servableTools(
+      includeSubnamespaces
+        ? await this.toolRegistry.queryToolsByNamespacePrefix(namespaces)
+        : await this.toolRegistry.queryToolsByNamespaces(namespaces)
+    );
 
     // Sprint 74 (BL-012, D8): namespace endpoints have no cap (root /mcp has MCP_MAX_TOOLS_LIST).
     // Warn only: the list is served complete and in the same order. The list is built on every
     // request, so the warning is limited to once per namespace per interval.
-    if (namespaces.length > 0 && this.namespaceToolCountWarner?.shouldWarn(namespaces.join(','), tools.length)) {
+    if (this.namespaceToolCountWarner?.shouldWarn(namespaces.join(','), tools.length)) {
       logger.warn('mcp_server.namespace_tool_count_above_threshold', {
         namespaces,
         toolCount: tools.length,
@@ -1999,67 +1916,37 @@ Returns composition metadata (id, name, version, contentHash).`,
     }
 
     logger.info('mcp_server.namespace_filter', {
-      namespaces: namespaces.length > 0 ? namespaces : ['[all]'],
+      namespaces,
       toolCount: tools.length,
       includeSubnamespaces,
-      maxToolsLimit: namespaces.length === 0 ? parseInt(process.env.MCP_MAX_TOOLS_LIST || '200', 10) : 'none',
+      maxToolsLimit: 'none',
     });
 
     // Create MCP server with filtered tools
-    const serverName = namespaces.length > 0
-      ? `tool-orchestrator-${namespaces.join(',')}`
-      : 'tool-orchestrator';
+    const serverName = `tool-orchestrator-${namespaces.join(',')}`;
 
     const server = new McpServer(
       { name: serverName, version: '1.0.0' },
       { capabilities: { tools: tools.length > 0 ? {} : undefined } }
     );
 
-    // Track sanitized tool names to prevent duplicate registrations
-    const registeredSanitizedNames = new Set<string>();
     const baseThis = this as any; // Access private members from base class
 
-    // Register filtered tools (using same logic as existing getMcpServer)
-    for (const tool of tools) {
+    // Sprint 75 (BL-009, TA 5.1): the advertisement builder decides names and omissions (own tools are root only).
+    const scope: EndpointScope = { kind: 'namespace', paths: namespaces };
+    const plan = planAdvertisements({ scope, registryTools: tools, ownTools: [] });
+    const toolsById = new Map(tools.map((t) => [t.id, t] as const));
+    this.logAdvertisementPlan(`/mcp/${namespaces.join(',')}`, plan, toolsById);
+
+    // Register the planned tools
+    for (const entry of plan.advertised) {
+      const tool = toolsById.get(entry.toolId as string) as ToolRegistryDocument;
+      const toolName = entry.name;
       try {
-        // Skip tools without canonical names
-        if (!tool.canonicalName) {
-          logger.warn('mcp_server.tool_missing_canonical_name', {
-            toolId: tool.id,
-            description: tool.description,
-          });
-          continue;
-        }
-
-        // Build fully-qualified tool name using namespaces
-        // Sprint 68: Namespace all tools to prevent collisions
-        // Examples:
-        //   tool with namespaces=["platform", "admin"] and canonicalName="bit.health"
-        //     → "platform.admin.bit.health"
-        //   tool with namespaces=["domain", "creative"] and canonicalName="generate_image"
-        //     → "domain.creative.generate_image"
-        const namespacePrefix = (tool.namespaces && tool.namespaces.length > 0)
-          ? tool.namespaces.join('.') + '.'
-          : '';
-
-        const toolName = namespacePrefix + tool.canonicalName;
-
-        // Skip duplicates (should be rare now that all tools are namespaced)
-        if (registeredSanitizedNames.has(toolName)) {
-          logger.debug('mcp_server.duplicate_tool_name_skipped', {
-            toolId: tool.id,
-            canonicalName: tool.canonicalName,
-            namespaces: tool.namespaces || [],
-            exposedAs: toolName,
-          });
-          continue;
-        }
-
-        registeredSanitizedNames.add(toolName);
-
         server.registerTool(toolName, {
           description: tool.description || `Tool: ${tool.id}`,
           inputSchema: registryToolInputSchema(tool.inputSchema) as any, // Sprint 71 (BL-020/BL-021)
+          _meta: buildRegistryMeta(tool.id, entry.derivation), // Sprint 75 (BL-010, TA 5.2)
         }, async (args: any, ctx: any) => {
           // Execute tool via tool gateway
           return await this.executeToolById(tool.id, args, ctx);
@@ -2101,34 +1988,25 @@ Returns composition metadata (id, name, version, contentHash).`,
   }
 
   /**
-   * Prioritize tools for legacy /mcp endpoint (preserve existing Sprint 66 logic).
-   *
-   * Sprint 68: Dynamic MCP Endpoint Routing (Task 2.3.2)
-   *
-   * Priority order:
-   * 1. Admin tools (tool.*, model.*, composition.*)
-   * 2. Platform tools (bit.*)
-   * 3. Domain tools (everything else)
-   *
-   * @param tools - Tools to prioritize
-   * @returns Prioritized tool array
+   * Log what an endpoint's plan left out (debug, once per server build) and which names were shortened.
+   * Sprint 75 (BL-009): one place for the logging the two serving paths used to do inline.
    */
-  private prioritizeTools(tools: ToolRegistryDocument[]): ToolRegistryDocument[] {
-    const adminTools = tools.filter(t =>
-      t.canonicalName?.startsWith('tool.') ||
-      t.canonicalName?.startsWith('model.') ||
-      t.canonicalName?.startsWith('composition.')
-    );
-
-    const platformTools = tools.filter(t =>
-      t.canonicalName === 'bit' || t.canonicalName?.startsWith('bit.')
-    );
-
-    const domainTools = tools.filter(t =>
-      !adminTools.includes(t) && !platformTools.includes(t)
-    );
-
-    return [...adminTools, ...platformTools, ...domainTools];
+  private logAdvertisementPlan(
+    endpoint: string,
+    plan: AdvertisementPlan,
+    toolsById: Map<string, ToolRegistryDocument>,
+  ): void {
+    const logger = this.getLogger();
+    for (const omission of plan.omitted) {
+      logger.debug('mcp_server.tool_omitted', { endpoint, toolId: omission.toolId, reason: omission.reason });
+    }
+    for (const entry of plan.advertised) {
+      if (entry.origin !== 'registry' || entry.derivation === 'namespaced') continue;
+      const tool = toolsById.get(entry.toolId as string);
+      const event = entry.derivation === 'truncated' ? 'mcp_server.tool_name_truncated' : 'mcp_server.tool_name_abbreviated';
+      const log = entry.derivation === 'truncated' ? logger.warn.bind(logger) : logger.debug.bind(logger);
+      log(event, { endpoint, toolId: entry.toolId, canonicalName: tool?.canonicalName, namespaces: tool?.namespaces || [], exposedAs: entry.name });
+    }
   }
 
   /**
@@ -3122,6 +3000,40 @@ Returns composition metadata (id, name, version, contentHash).`,
   ): Promise<void> {
     this.toolGateway?.invalidateTools([removed.id]);
     await this.toolEvents?.publishRemoved(removed, ctx);
+  }
+
+  /**
+   * Sprint 75 (BL-011, TA 5.6): `tool.advertisement.explain`, a read-only own tool. For a registry tool ID and an
+   * endpoint reference (`root`, `ns:<path>`) it answers whether the endpoint advertises the tool and, if not,
+   * why, using the same selection and builder as the serving paths. Writes nothing; no roles are required.
+   */
+  private registerAdvertisementExplainTool(): void {
+    this.registerTool(
+      'tool.advertisement.explain',
+      'Explain why a registry tool is or is not advertised on an MCP endpoint (root or a namespace endpoint): ' +
+        'returns the advertised name and how it was derived, or the reason it is omitted. Read-only.',
+      z.object({
+        toolId: z.string().min(1).describe('Registry tool ID, e.g. mcp:counter.get'),
+        endpoint: z.string().min(1).describe('Endpoint reference: "root" or "ns:<namespace-path>"'),
+      }),
+      async (args) => {
+        if (!this.toolRegistry) throw new Error('ToolRegistry not initialized');
+        const registry = this.toolRegistry;
+        const result = await explainAdvertisement(args, {
+          getTool: (id) => registry.getTool(id),
+          isServable: isServableTool,
+          rootRows: () => this.getAllToolsFromRegistry(),
+          ownToolNames: () => Array.from((this as any).registeredTools.keys() as Iterable<string>),
+          queryNamespacePrefix: (paths) => registry.queryToolsByNamespacePrefix(paths),
+          rootCap: parseInt(process.env.MCP_MAX_TOOLS_LIST || '200', 10),
+          now: () => new Date(),
+        });
+        if (!result.ok) {
+          return { content: [{ type: 'text' as const, text: JSON.stringify({ error: result.error }) }], isError: true };
+        }
+        return { content: [{ type: 'text' as const, text: JSON.stringify(result.explanation, null, 2) }] };
+      }
+    );
   }
 
   /**

@@ -71,7 +71,7 @@ llm-bot gets its MCP tools through `McpClientProfile` (`src/common/profiles/mcp-
 
 | Mode | When | Connections | Tools |
 |------|------|-------------|-------|
-| Root (default) | `TOOL_ORCHESTRATOR_NAMESPACES` unset or blank | One server, `tool-orchestrator`, at `<base>/mcp` | All servable tools, capped by tool-orchestrator's `MCP_MAX_TOOLS_LIST` (default 200) |
+| Root (default) | `TOOL_ORCHESTRATOR_NAMESPACES` unset or blank | One server, `tool-orchestrator`, at `<base>/mcp` | Servable tools, capped by tool-orchestrator's `MCP_MAX_TOOLS_LIST` (default 200). Order (Sprint 75): admin tools, then domain tools, then platform (`bit.*`) tools, ascending by registry ID inside each group; the first `MCP_MAX_TOOLS_LIST` are served, so when the registry is larger than the cap it is the platform tools that are left out, not the domain tools. Before Sprint 75 it was admin, platform, domain |
 | Namespaces (Sprint 73) | `TOOL_ORCHESTRATOR_NAMESPACES` set | One server per namespace, `tool-orchestrator:<namespace>`, at `<base>/mcp/<namespace>`, connected in parallel | Union of the namespaces' tools; a namespace includes its sub-namespaces (`platform` includes `platform/admin`). **No tool cap** |
 
 **Namespace list rules** (`src/common/mcp/namespace-endpoints.ts`):
@@ -105,7 +105,7 @@ TOOL_ORCHESTRATOR_NAMESPACES: platform,domain/creative
 
 **Warning for large tool lists (Sprint 74)**: when a request offers the model more than [`LLM_TOOL_COUNT_WARN`](../reference/environment-variables.md#llm_tool_count_warn) tools (default 100; `0` = off), llm-bot logs `llm_bot.tool_count_above_threshold` (warn) with `toolCount` and `threshold`, once for each distinct tool list. No tool is dropped or reordered. tool-orchestrator has the matching warning per namespace endpoint ([`MCP_NAMESPACE_TOOL_COUNT_WARN`](../reference/environment-variables.md#mcp_namespace_tool_count_warn)).
 
-**Diagnostics**: `GET /_debug/mcp` lists every server (`tool-orchestrator:<namespace>`) with status and tools; the `get_bot_status` tool reports the same.
+**Diagnostics**: `GET /_debug/mcp` lists every server (`tool-orchestrator:<namespace>`) with status and tools; the `get_bot_status` tool reports the same. admin-ui reads this endpoint for the tool workbench's `consumer:llm-bot` configuration ("llm-bot as deployed", Sprint 75; [Tool Workbench](../guides/tool-workbench.md#reference-grammar)), so a change to its response shape needs the same change in `src/services/admin-ui/modules/tools/configurations.ts`.
 
 **Requires**: tool-orchestrator with working namespace endpoints (Sprint 73 BL-012). They check `MCP_AUTH_TOKEN` like root `/mcp`; llm-bot sends `Authorization: Bearer $MCP_AUTH_TOKEN` on every connection.
 

@@ -40,6 +40,7 @@ module.exports = () => {
       // NOTE: Removed '\.worktrees' - no longer needed since 'roots' config scopes search
       // The old pattern would exclude ALL tests when running from a worktree!
       '/tools/brat/src/oclif-commands/',
+      '/__tests__/support/', // Shared test helpers (stub servers); Jest would otherwise run them as empty suites
       'stream-analyst-service.test.ts', // Deprecated service (replaced by event-stream-analyzer)
     ],
     moduleNameMapper: {
