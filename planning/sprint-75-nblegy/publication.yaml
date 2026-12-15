@@ -13,11 +13,11 @@ pr:
   desired: true
   owner: human # the human opens the PR; the LLM never creates one
   timing: after handoff push
-  status: planned
+  status: planned # no PR for the branch at completion (gh pr list, REQ-036); the human opens it
   url: null
 release:
   decision: human
 completion:
-  declaredAt: null # only the human declares the sprint complete
-  completedAt: null
-  completionMode: null
+  declaredAt: "2026-12-15T18:15:50Z" # human: "Sprint complete." (REQ-036); the time the declaration was recorded
+  completedAt: "2026-12-15T18:15:30.914Z" # sprint MCP complete-sprint
+  completionMode: normal

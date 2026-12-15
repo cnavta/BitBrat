@@ -414,3 +414,12 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Actions**: All work was already committed. Pushed `feature/sprint-75-nblegy-sprint-75-tool-management-ui-t` to origin as a new branch; `git ls-remote` shows aa4b1134, the same as the local head. Wrote `publication.yaml`; BL-041 done. Committed and pushed the record (a second push, requested). No PR was created.
 
 **State**: ready-for-handoff. Waiting for the human to open the PR and declare the sprint complete.
+
+## Request 36 (REQ-036)
+**Timestamp**: 2026-12-15T18:15:50Z
+**Prompt**: "Sprint complete. Finalize all required artifacts, use the MCP tool to complete the sprint, the commit and push any remaining changes."
+**Interpretation**: The human declares the sprint complete (normal mode). Record it, run the sprint MCP `complete-sprint`, then commit and push.
+
+**Actions**: `gh pr list` for the branch returned no PR. Ran `complete-sprint` (sprint-75-nblegy, normal); it validated verification-report.md, retro.md and key-learnings.md and set the manifest to `status: complete`, `completedAt: 2026-12-15T18:15:30.914Z`, `completionMode: normal`. Recorded the declaration in `publication.yaml`. The tool also updated `planning/sprint-index.yaml` and its backup in the main checkout, not in this worktree; those files were left uncommitted there for the human. Committed and pushed this record. Worktree cleanup is left to the human (after the PR merges).
+
+**State**: complete.
