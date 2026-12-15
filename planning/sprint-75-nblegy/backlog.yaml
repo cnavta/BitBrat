@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-15T14:19:33Z
+  updated_at: 2026-12-15T14:23:41Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1797,7 +1797,7 @@ items:
   - id: BL-037
     title: "Deploy the remaining changes to staging and check the serving paths"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: partnership
     work_package: WP-V1
@@ -1815,8 +1815,9 @@ items:
     verify:
       - "node tools/staging-check/tool-args-check.js --context staging --verify-logs"
       - "curl http://staging.bitbrat.lan:$P/healthz"
-    evidence: []
-    updated_at: 2026-12-11T23:33:42Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-037-staging-deploy.md"
+    updated_at: 2026-12-15T14:22:58Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1833,11 +1834,16 @@ items:
         to: todo
         reason: "Revised: the first deploy moved to BL-042; this item deploys what was added afterwards (REQ-007)."
         turn_id: REQ-007
+      - at: 2026-12-15T14:22:58Z
+        from: todo
+        to: done
+        reason: "Staging runs the final code (no src/web/tools change since dc23ebc1); counter check arguments arrived; tools/list 289/25/1 all with _meta; 30 own rows; llm-bot four servers connected."
+        turn_id: REQ-033
 
   - id: BL-038
     title: "Staging acceptance: walk AC-4, AC-9, AC-11 and AC-12 on the final head"
     priority: P0
-    status: todo
+    status: in_progress
     approval: approved
     owner: partnership
     work_package: WP-V1
@@ -1855,8 +1861,9 @@ items:
     verify:
       - "tools.compare / tools.inspect with context staging"
       - "human opens shareUrl"
-    evidence: []
-    updated_at: 2026-12-11T23:33:43Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-038-staging-acceptance.md"
+    updated_at: 2026-12-15T14:23:41Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1873,6 +1880,11 @@ items:
         to: todo
         reason: "The tool:inspect grant moved to BL-042 (REQ-007). Note from BL-001: no staging token row holds mcp:import, so the plan's wording about the row holding it was wrong; BL-042 identifies the dev MCP's token by hashing it locally."
         turn_id: REQ-007
+      - at: 2026-12-15T14:23:41Z
+        from: todo
+        to: in_progress
+        reason: "AC-4, AC-9, AC-12 walked on the final head (equal rows/summary/inspection, shareUrls recorded); AC-6 and AC-14 403 still test-only (D-27). Remaining: AC-11 (human opens the shareUrl)."
+        turn_id: REQ-033
 
   - id: BL-039
     title: "Real OAuth sign-in as the first operator"

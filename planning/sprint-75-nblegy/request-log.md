@@ -387,3 +387,12 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Actions**: Read-only checks of logs and `psql`. admin-ui started 23:07:15Z on 3028 with `providerSignIn: true` and no incomplete warning; oauth-flow has no misconfigured warning. Sign-in at 14:16:24 to 14:16:39Z as `twitch:91960688` through `http://localhost:3001/oauth/login/twitch/callback`; afterwards catalog and inspection answered 200. The bot token records were not written during the sign-in. Evidence in `evidence/bl-039-oauth-sign-in.md`. BL-035 done; BL-039 in progress; BL-033 note.
 
 **State**: in-progress. Remaining: Discord sign-in and the AC-13 no-access account (human), BL-037, BL-038, BL-040, BL-041.
+
+## Request 33 (REQ-033)
+**Timestamp**: 2026-12-15T14:20Z (approximate)
+**Prompt**: "Please continue"
+**Interpretation**: Proceed with the remaining items. The answer approves the one `@BitBrat` test chat proposed in the previous turn.
+
+**Actions**: Confirmed staging runs the final code (no src/web/tools change since dc23ebc1). Sent the one counter check through the dev MCP `message.send` (correlationId fed3362f…0044); tool-orchestrator logged `mcp:counter.get` success with the `name` argument. Read-only: tools/list probe (289/25/1, all with `_meta`), 30 own rows, llm-bot's four servers, the token row's `tool:inspect`. BL-037 done. Walked AC-4, AC-9 and AC-12 through the dev MCP and the API; results equal, shareUrls recorded. BL-038 in progress.
+
+**State**: in-progress. Waiting on the human: AC-11 (open the shareUrl), Discord sign-in and the no-access account (BL-039). Then BL-040 and BL-041.
