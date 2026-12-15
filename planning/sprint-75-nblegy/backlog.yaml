@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-15T14:23:41Z
+  updated_at: 2026-12-15T14:25:50Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1934,7 +1934,7 @@ items:
   - id: BL-040
     title: "Final validation run"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: gate
@@ -1949,8 +1949,9 @@ items:
       - "The output summary is saved in planning/sprint-75-nblegy/evidence/bl-040-validation.md."
     verify:
       - "planning/sprint-75-nblegy/validate_deliverable.sh --install; echo $?"
-    evidence: []
-    updated_at: 2026-12-14T23:03:23Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-040-validation.md"
+    updated_at: 2026-12-15T14:25:50Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1967,6 +1968,11 @@ items:
         to: todo
         reason: "Interim: pre-run 9/9 on 23feb877; on dc23ebc1 one uncaptured failure in oauth/routes.test.ts, then 3/3 alone and a clean full run; script now prints failing test blocks. Final run after BL-038/BL-039."
         turn_id: REQ-030
+      - at: 2026-12-15T14:25:50Z
+        from: todo
+        to: done
+        reason: "Final run on 6bb14f50 with --install: 9 passed, 0 failed; Jest 581 suites / 7027 tests passed; later commits are planning-only."
+        turn_id: REQ-033
 
   - id: BL-041
     title: "Verification report, learning artifacts and branch push"
