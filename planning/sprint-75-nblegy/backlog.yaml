@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-15T15:51:23Z
+  updated_at: 2026-12-15T15:56:13Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1994,7 +1994,7 @@ items:
   - id: BL-041
     title: "Verification report, learning artifacts and branch push"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: partnership
     work_package: WP-V1
@@ -2011,8 +2011,9 @@ items:
     verify:
       - "git ls-remote origin <branch>"
       - "git log --format=%s origin/main..HEAD"
-    evidence: []
-    updated_at: 2026-12-15T15:51:23Z
+    evidence:
+      - "planning/sprint-75-nblegy/publication.yaml"
+    updated_at: 2026-12-15T15:56:13Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -2029,3 +2030,8 @@ items:
         to: todo
         reason: "verification-report.md, retro.md and key-learnings.md written; push waits for the human's confirmation."
         turn_id: REQ-034
+      - at: 2026-12-15T15:56:13Z
+        from: todo
+        to: done
+        reason: "Report, retro and key learnings written; branch pushed once at aa4b1134 (git ls-remote matches); publication.yaml records it; no PR created."
+        turn_id: REQ-035

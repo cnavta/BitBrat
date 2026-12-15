@@ -1,0 +1,23 @@
+branch: feature/sprint-75-nblegy-sprint-75-tool-management-ui-t
+remote: origin
+headCommit: aa4b1134ac1bcb523858484c5b59b327a9bc167a # head on origin after the handoff push (git ls-remote, 2026-12-15T15:56:13Z); validation ran at 6bb14f50, planning-only changes since
+pushStatus: succeeded # handoff push 2026-12-15T15:56:13Z. A second push, requested by the human in REQ-035 ("commit and push all changes"), carries this record; its head is the commit that contains this line or a later one
+validation:
+  script: planning/sprint-75-nblegy/validate_deliverable.sh
+  result: "9 passed, 0 failed (--install, 2026-12-15 at 6bb14f50)"
+  fullJest: "581 suites passed, 38 skipped; 7027 tests passed, 0 failed, 317 skipped, 42 todo"
+  staging: "Final code on staging; AC-1, 2, 4, 5, 8 to 13 and AC-14 401 shown live; AC-3, AC-6, AC-7, AC-14 403 by tests only. See verification-report.md"
+  evidence: planning/sprint-75-nblegy/evidence/bl-040-validation.md
+branchNotes: "Includes the two sprint-base commits 6c02af3d and 42646efd (planning-only, by the human, not on origin/main); the human approved pushing them (REQ-035)."
+pr:
+  desired: true
+  owner: human # the human opens the PR; the LLM never creates one
+  timing: after handoff push
+  status: planned
+  url: null
+release:
+  decision: human
+completion:
+  declaredAt: null # only the human declares the sprint complete
+  completedAt: null
+  completionMode: null
