@@ -57,3 +57,7 @@ Pending. The human opens the inspect shareUrl above in their own browser.
 
 - AC-6 (an unasserted name stays its own row): still none on staging. All 289 root tools carry `_meta` (BL-037). Shown by tests only (TA D-27).
 - AC-14 403 (a principal without the permission): every token row holds `tool:inspect`. A non-operator OAuth sign-in would show the no-access path; that check is pending with the human (BL-039, AC-13). Otherwise it is shown by tests only (TA D-27).
+
+## Update 2026-12-15 (REQ-034): AC-11 done
+
+The human opened the inspect shareUrl in their own browser and reports it works. At 15:43:12Z admin-ui answered `/session`, `/configurations`, `/comparison` and `/inspection` with 200, so the page loaded the inquiry. Capture times are newer than the 14:23 walk, because the 15 s observation cache had long expired.

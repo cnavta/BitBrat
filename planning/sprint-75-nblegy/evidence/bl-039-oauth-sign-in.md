@@ -41,3 +41,13 @@ Neither was written during the sign-in (14:16:24 to 14:16:39). `auth_scopes` has
 
 - Discord sign-in. Discord is configured (`loginProviders` includes discord).
 - AC-13: an account that is not an operator and has no `admin` role sees the no-access page with its platform ID. Needs a second account.
+
+## Update 2026-12-15 (REQ-034): non-operator account, Discord
+
+- **Discord:** skipped by the human's decision. Discord is configured (`loginProviders` includes discord) but was not walked. Tests cover it (BL-030, BL-031).
+- **Non-operator sign-in (AC-13):** at 15:47:03 to 15:47:34Z the human signed in through Twitch with a second account, `twitch:1369021733`.
+  - oauth-flow logged `oauth.login.success` with client admin-ui; admin-ui logged `admin_ui.auth.login` with method `oauth:twitch`.
+  - The account is not in `ADMIN_UI_OPERATORS` and has no `auth_users` row (read-only count 0), so it has no role and no permission.
+  - The human reports the no-access page showed the correct messages. Afterwards admin-ui answered only `/session` (200, twice); no tools API call was made, and there were no warn or error lines.
+  - So the 403 path of AC-14 was not reached through the browser; the page decides from the session's empty permissions first. The 403 stays covered by tests only (TA D-27).
+- **Bot token records:** `twitch:bot` shows `updated_at` 14:39:20Z. That is outside both sign-in windows (14:16:24 to 14:16:39 and 15:47:03 to 15:47:34) and fits the routine token refresh. `twitch:broadcaster` is unchanged at 14:12:00. `auth_scopes` still has 0 rows. Neither sign-in wrote a token record.

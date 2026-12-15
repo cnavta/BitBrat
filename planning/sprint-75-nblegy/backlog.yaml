@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-15T14:25:50Z
+  updated_at: 2026-12-15T15:51:23Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -1718,7 +1718,7 @@ items:
   - id: BL-033
     title: "Human setup: register the sign-in redirect URIs with Twitch and Discord"
     priority: P2
-    status: todo
+    status: done
     approval: approved
     owner: human
     work_package: S1
@@ -1732,7 +1732,7 @@ items:
     verify:
       - "human statement recorded in request-log.md"
     evidence: []
-    updated_at: 2026-12-15T14:19:33Z
+    updated_at: 2026-12-15T15:49:05Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1754,6 +1754,11 @@ items:
         to: todo
         reason: "Twitch accepted http://localhost:3001/oauth/login/twitch/callback (the planned staging URI was replaced by the localhost URI and a manual host change, TA D-23); the code exchange used it. Discord registration not yet stated."
         turn_id: REQ-032
+      - at: 2026-12-15T15:49:05Z
+        from: todo
+        to: done
+        reason: "Twitch: http://localhost:3001/oauth/login/twitch/callback accepted and used (TA D-23). Discord: not registered or walked; the human chose to skip it."
+        turn_id: REQ-034
 
   - id: BL-036
     title: "Apply migration 036 on staging (approved, conditional)"
@@ -1843,7 +1848,7 @@ items:
   - id: BL-038
     title: "Staging acceptance: walk AC-4, AC-9, AC-11 and AC-12 on the final head"
     priority: P0
-    status: in_progress
+    status: done
     approval: approved
     owner: partnership
     work_package: WP-V1
@@ -1863,7 +1868,8 @@ items:
       - "human opens shareUrl"
     evidence:
       - "planning/sprint-75-nblegy/evidence/bl-038-staging-acceptance.md"
-    updated_at: 2026-12-15T14:23:41Z
+      - "planning/sprint-75-nblegy/evidence/bl-038-staging-acceptance.md"
+    updated_at: 2026-12-15T15:49:05Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1885,11 +1891,16 @@ items:
         to: in_progress
         reason: "AC-4, AC-9, AC-12 walked on the final head (equal rows/summary/inspection, shareUrls recorded); AC-6 and AC-14 403 still test-only (D-27). Remaining: AC-11 (human opens the shareUrl)."
         turn_id: REQ-033
+      - at: 2026-12-15T15:49:05Z
+        from: in_progress
+        to: done
+        reason: "AC-11: the human opened the shareUrl in their own browser and it works (inquiry loaded 15:43:12Z). AC-6 and AC-14 403 remain test-only (D-27)."
+        turn_id: REQ-034
 
   - id: BL-039
     title: "Real OAuth sign-in as the first operator"
     priority: P2
-    status: in_progress
+    status: done
     approval: approved
     owner: partnership
     work_package: WP-L2
@@ -1908,7 +1919,8 @@ items:
       - "GET /api/v1/session"
     evidence:
       - "planning/sprint-75-nblegy/evidence/bl-039-oauth-sign-in.md"
-    updated_at: 2026-12-15T14:19:33Z
+      - "planning/sprint-75-nblegy/evidence/bl-039-oauth-sign-in.md"
+    updated_at: 2026-12-15T15:49:05Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1930,6 +1942,11 @@ items:
         to: in_progress
         reason: "Twitch sign-in as twitch:91960688 succeeded on staging; catalog and inspection answered 200 afterwards; bot token records not written during sign-in. Remaining: Discord sign-in and the AC-13 no-access account."
         turn_id: REQ-032
+      - at: 2026-12-15T15:49:05Z
+        from: in_progress
+        to: done
+        reason: "Twitch sign-in as operator works; a non-operator Twitch account saw the no-access page (AC-13); token records not written by sign-in. Discord skipped by the human (tests only)."
+        turn_id: REQ-034
 
   - id: BL-040
     title: "Final validation run"
@@ -1995,7 +2012,7 @@ items:
       - "git ls-remote origin <branch>"
       - "git log --format=%s origin/main..HEAD"
     evidence: []
-    updated_at: 2026-12-11T23:00:45Z
+    updated_at: 2026-12-15T15:51:23Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -2007,3 +2024,8 @@ items:
         to: todo
         reason: "Human approved the execution plan (rev. 1, decisions P-1 to P-6 as proposed), the backlog and the technical architecture."
         turn_id: REQ-006
+      - at: 2026-12-15T15:51:23Z
+        from: todo
+        to: todo
+        reason: "verification-report.md, retro.md and key-learnings.md written; push waits for the human's confirmation."
+        turn_id: REQ-034

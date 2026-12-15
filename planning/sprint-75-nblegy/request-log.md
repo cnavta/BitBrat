@@ -396,3 +396,12 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Actions**: Confirmed staging runs the final code (no src/web/tools change since dc23ebc1). Sent the one counter check through the dev MCP `message.send` (correlationId fed3362f…0044); tool-orchestrator logged `mcp:counter.get` success with the `name` argument. Read-only: tools/list probe (289/25/1, all with `_meta`), 30 own rows, llm-bot's four servers, the token row's `tool:inspect`. BL-037 done. Walked AC-4, AC-9 and AC-12 through the dev MCP and the API; results equal, shareUrls recorded. BL-038 in progress.
 
 **State**: in-progress. Waiting on the human: AC-11 (open the shareUrl), Discord sign-in and the no-access account (BL-039). Then BL-040 and BL-041.
+
+## Request 34 (REQ-034)
+**Timestamp**: 2026-12-15T15:48Z (approximate)
+**Prompt**: "1. The link works 2. Skip Discord 3. Logged in with a non-operator account and got the correct errors"
+**Interpretation**: AC-11 is done by the human. Discord sign-in is skipped by the human's decision. AC-13 was shown with a real non-operator account. Close BL-033, BL-038 and BL-039, then write the closing artifacts (BL-041).
+
+**Actions**: Read-only logs. At 15:43:12Z admin-ui answered the shareUrl inquiry with 200s. At 15:47Z the non-operator Twitch sign-in succeeded and only `/session` was called afterwards. Token records were not written by either sign-in. Recorded the updates in `evidence/bl-038-…` and `evidence/bl-039-…`. BL-033, BL-038 and BL-039 are done. Wrote `verification-report.md`, `retro.md` and `key-learnings.md`; the manifest is `ready-for-handoff`. Found that the branch carries the two sprint-base commits `6c02af3d` and `42646efd` (planning-only, not on origin/main) and noted them in the report.
+
+**State**: ready-for-handoff. The push (BL-041) waits for the human's confirmation.
