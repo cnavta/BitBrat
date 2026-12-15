@@ -369,3 +369,21 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Actions**: Checked env names (no values) and startup logs. Both containers have `OPERATOR_LOGIN_SECRET`, but sign-in is off: admin-ui logs `oauth_sign_in_incomplete` (missing `OAUTH_FLOW_PUBLIC_URL`) and oauth-flow logs `oauth.login.misconfigured` (missing `OPERATOR_LOGIN_REDIRECT_BASE`, `OPERATOR_LOGIN_CLIENTS`); those keys were still commented in the untracked `env/staging/admin-ui.yaml`. Uncommented them and set the port to 3028 (admin-ui moved again); checked with the compiled loaders and fake secrets (no warnings, sign-in on, one valid client). Found that the startup log masked `oauthSignIn` (the logger masks keys containing "auth"); renamed it `providerSignIn` and added a test (dc23ebc1). Validation pre-run 9/9 passed; on the new head one uncaptured failure in `src/services/oauth/routes.test.ts`, which then passed 3/3 alone and in a full run; the validation script now prints failing test blocks (`evidence/bl-040-validation.md`). Found that `--all` deploys move admin-ui between 3027 and 3028 (PortManager keeps current ports only for single-service deploys).
 
 **State**: in-progress. Waiting on the human: redeploy admin-ui and oauth-flow with the updated overlay, then the Twitch sign-in walk (BL-039).
+
+## Request 31 (REQ-031)
+**Timestamp**: 2026-12-14T23:00Z (approximate)
+**Prompt**: "What redirect URL is the admin-ui assembling and passing?"
+**Interpretation**: Explain the URLs in the operator sign-in flow.
+
+**Actions**: Read `src/services/admin-ui/auth/oauth-login.ts` and `src/services/oauth/login-routes.ts`. admin-ui passes no redirect URL. It sends `${OAUTH_FLOW_PUBLIC_URL}/oauth/login/<provider>/start?request=<signed>`, and the signed request carries the client name, a nonce hash and a return path. oauth-flow builds the provider `redirect_uri` from `OPERATOR_LOGIN_REDIRECT_BASE` (staging: `http://localhost:3001/oauth/login/twitch/callback`). It hands back to the `admin-ui` entry in `OPERATOR_LOGIN_CLIENTS` (`http://staging.bitbrat.lan:3028/auth/callback`).
+
+**State**: in-progress. Answer only; no changes.
+
+## Request 32 (REQ-032)
+**Timestamp**: 2026-12-15T14:18Z (approximate)
+**Prompt**: "Alight, got logged in successfully via twitch in staging"
+**Interpretation**: The human redeployed admin-ui and oauth-flow and signed in through Twitch. Verify and record (BL-035, BL-039).
+
+**Actions**: Read-only checks of logs and `psql`. admin-ui started 23:07:15Z on 3028 with `providerSignIn: true` and no incomplete warning; oauth-flow has no misconfigured warning. Sign-in at 14:16:24 to 14:16:39Z as `twitch:91960688` through `http://localhost:3001/oauth/login/twitch/callback`; afterwards catalog and inspection answered 200. The bot token records were not written during the sign-in. Evidence in `evidence/bl-039-oauth-sign-in.md`. BL-035 done; BL-039 in progress; BL-033 note.
+
+**State**: in-progress. Remaining: Discord sign-in and the AC-13 no-access account (human), BL-037, BL-038, BL-040, BL-041.

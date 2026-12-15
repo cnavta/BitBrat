@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-75-nblegy-backlog
-  updated_at: 2026-12-14T23:03:23Z
+  updated_at: 2026-12-15T14:19:33Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-75-nblegy/execution-plan.md  # rev. 1, approved in REQ-006
@@ -888,7 +888,7 @@ items:
   - id: BL-035
     title: "Human setup: staging secrets and overlay keys"
     priority: P0
-    status: in_progress
+    status: done
     approval: approved
     owner: human
     work_package: S2
@@ -902,8 +902,9 @@ items:
       - "The LLM confirms the key names are present by name only (never values)."
     verify:
       - "grep of key names only in the staging overlay and secure file"
-    evidence: []
-    updated_at: 2026-12-14T23:00:33Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-039-oauth-sign-in.md"
+    updated_at: 2026-12-15T14:19:33Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -940,6 +941,11 @@ items:
         to: in_progress
         reason: "OPERATOR_LOGIN_SECRET present on admin-ui and oauth-flow (names checked); sign-in still off because OAUTH_FLOW_PUBLIC_URL, OPERATOR_LOGIN_REDIRECT_BASE, OPERATOR_LOGIN_CLIENTS were commented in the untracked staging overlay. Overlay updated (port 3028); needs a redeploy of admin-ui and oauth-flow. Startup log field renamed providerSignIn (was masked)."
         turn_id: REQ-030
+      - at: 2026-12-15T14:19:33Z
+        from: in_progress
+        to: done
+        reason: "Secrets and overlay keys are in place: admin-ui logs providerSignIn true with no incomplete warning and oauth-flow has no misconfigured warning. The port is not pinned (TA D-22)."
+        turn_id: REQ-032
 
   - id: BL-042
     title: "First staging deploy: tool-orchestrator identity changes, admin-ui read API, and the agent-token grant"
@@ -1726,7 +1732,7 @@ items:
     verify:
       - "human statement recorded in request-log.md"
     evidence: []
-    updated_at: 2026-12-11T23:34:10Z
+    updated_at: 2026-12-15T14:19:33Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1743,6 +1749,11 @@ items:
         to: todo
         reason: "Removed the localhost redirect URI criterion: no local stack to sign in on (REQ-007)."
         turn_id: REQ-007
+      - at: 2026-12-15T14:19:33Z
+        from: todo
+        to: todo
+        reason: "Twitch accepted http://localhost:3001/oauth/login/twitch/callback (the planned staging URI was replaced by the localhost URI and a manual host change, TA D-23); the code exchange used it. Discord registration not yet stated."
+        turn_id: REQ-032
 
   - id: BL-036
     title: "Apply migration 036 on staging (approved, conditional)"
@@ -1866,7 +1877,7 @@ items:
   - id: BL-039
     title: "Real OAuth sign-in as the first operator"
     priority: P2
-    status: todo
+    status: in_progress
     approval: approved
     owner: partnership
     work_package: WP-L2
@@ -1883,8 +1894,9 @@ items:
     verify:
       - "human sign-in in a browser"
       - "GET /api/v1/session"
-    evidence: []
-    updated_at: 2026-12-11T23:34:10Z
+    evidence:
+      - "planning/sprint-75-nblegy/evidence/bl-039-oauth-sign-in.md"
+    updated_at: 2026-12-15T14:19:33Z
     history:
       - at: 2026-12-11T22:23:25Z
         from: null
@@ -1901,6 +1913,11 @@ items:
         to: todo
         reason: "Fallback for a refused staging URI changed: no local sign-in (REQ-007)."
         turn_id: REQ-007
+      - at: 2026-12-15T14:19:33Z
+        from: todo
+        to: in_progress
+        reason: "Twitch sign-in as twitch:91960688 succeeded on staging; catalog and inspection answered 200 afterwards; bot token records not written during sign-in. Remaining: Discord sign-in and the AC-13 no-access account."
+        turn_id: REQ-032
 
   - id: BL-040
     title: "Final validation run"
