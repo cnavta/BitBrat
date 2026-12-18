@@ -82,6 +82,7 @@ Read from the code on 2026-12-18. File references are the source of each stateme
 | G4. No push channel | The platform cannot reach a user whose app is not open | Phase 2 |
 | G5. Tokens are long-lived, pasted, not device-bound | Acceptable for operators in Phase 1, not for a device that can be lost | Phase 2 |
 | G6. Plain frames accept any `type` | A device can publish `system.*` or `token.created.v1` shaped events. Downstream services that authorize on `ingress.principal` are safe; any that trust `type` alone are not. Needs an allowlist before the client base widens | Phase 2 |
+| G8. Replies reach the client as text only | `CandidateV1` already carries `kind` (`text`, `rich`, `action`), `format` (`plain`, `markdown`, `html`) and `metadata`, but `EgressManager` sends only `{text, channel}`. An image URL or any other structured part of a reply is dropped at the gateway | Phase 2 (section 7) |
 | G7. Identity mapping | Events carry `platform: 'api-gateway'` with the token owner's uid (for example `twitch:123`) as the external ID. Whether auth enrichment resolves that to the same `auth_users` row as the user's Twitch identity must be verified, or the phone and Twitch chat become two users | Phase 1 (verify) |
 
 ---
@@ -128,7 +129,7 @@ Three rules hold the design together:
 | Background ingress | Background `URLSession` upload tasks | The OS finishes the upload after the app is suspended or killed | Keeping a socket alive in the background (not possible) |
 | Secrets | Keychain, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, shared access group | Background tasks must read the token while the device is locked; never synced to iCloud | `UserDefaults`, files |
 | Push | APNs directly (token-based `.p8` auth on the server) | No third-party SDK or data processor | Firebase Cloud Messaging |
-| Dependencies | GRDB only, at the start | Fewer supply-chain and Swift 6 migration risks | |
+| Dependencies | GRDB, plus a Markdown parser or renderer (section 7.1, decision D8) | Fewer supply-chain and Swift 6 migration risks | |
 | Tooling | Swift Package Manager, Swift Testing + XCTest UI tests, Xcode Cloud or fastlane, TestFlight | | |
 
 ### 4.2 Modules
@@ -173,7 +174,7 @@ Outbox row states: `pending → sent → acknowledged`, or `failed` after the re
 - Reply: `chat.message.received` with the same `metadata.id` appends an assistant row. Several frames can share one ID (progress messages, then the answer); the transcript shows each and the last one clears the pending indicator. The exact shape of progress frames on the `api` connector should be confirmed against a live stack.
 - `chat.error` with the ID marks that message failed.
 - No token streaming exists on the platform. The pending indicator plus progress messages cover the wait. If streaming is added later it should be a new outbound frame type (`chat.message.delta`), which the frame decoder ignores until then.
-- Markdown rendering, copy, retry, and local search are app-side only.
+- Replies are rendered as Markdown (section 7.1). Copy, retry and local search are app-side only.
 
 ### 4.5 Servers and execution contexts
 
@@ -249,6 +250,7 @@ Delivery is at-least-once; the device dedupes on `(server, seq)` and on `correla
 | `POST /client/v1/events` | api-gateway | 2 |
 | Device tokens, `client:*` permissions, type allowlist, token exchange | api-gateway, oauth-flow, migration | 2 |
 | `client_devices`, `PushManager`, APNs credentials | api-gateway, architecture.yaml | 2 |
+| `format` and `parts` on chat frames; `client.part.action.v1` (section 7) | api-gateway, `src/types` | 2 |
 | `device.*` event types, schemas, routing rules | `src/types`, event-router rules | 3 |
 | Device capability registry available to Bits | api-gateway | 3 |
 
@@ -316,7 +318,96 @@ Once the device has a durable two-way channel and a capability registry, the dev
 
 ---
 
-## 7. Security
+## 7. Rich Content
+
+Markdown works from Phase 1 with no platform change. Anything richer than text (images, files, buttons) needs the gateway to stop flattening replies to a string, and is delivered as a fixed set of typed **parts**, not as server-defined UI.
+
+### 7.1 Markdown (Phase 1)
+
+| Topic | Design |
+|---|---|
+| Input | The `text` of `chat.message.received`. Treated as Markdown (CommonMark plus GitHub tables, task lists and strikethrough) unless a `format` says otherwise (7.2) |
+| Rendering | Native SwiftUI views per block: paragraphs, headings, lists, block quotes, tables (horizontal scroll), fenced code with a copy button and optional syntax colouring, links |
+| Why not built-in | `AttributedString(markdown:)` and `Text` cover inline styling only (bold, italic, links, inline code). Blocks need a parser and a renderer (decision D8) |
+| Raw HTML | Shown as literal text, never interpreted. No web view in the transcript |
+| Images in Markdown | Rendered as a link in Phase 1; inline once the image allowlist exists (7.4) |
+| Performance | A message is parsed once and the result cached by message ID and text hash; very long messages collapse with "Show more" |
+| Storage | The transcript stores the source text, so a better renderer improves old messages too |
+| Accessibility | Dynamic Type, VoiceOver reading order for lists and tables, code blocks announced as code |
+
+### 7.2 Typed content parts (Phase 2)
+
+`CandidateV1` already has what is needed (`kind`, `format`, `metadata`); only the gateway's outbound frame is too narrow (gap G8). The frame gains two optional fields and keeps `text`, so `brat chat`, dev MCP and any Phase 1 build keep working.
+
+```json
+{
+  "type": "chat.message.received",
+  "payload": {
+    "text": "Here is the poster. Want a second version?",
+    "format": "markdown",
+    "parts": [
+      { "type": "text",   "format": "markdown", "text": "Here is the poster." },
+      { "type": "image",  "url": "https://…", "blobId": "…", "mimeType": "image/png",
+        "width": 1024, "height": 1024, "alt": "Poster with a red fox" },
+      { "type": "actions", "id": "a1", "actions": [
+        { "id": "again", "label": "Second version" },
+        { "id": "done",  "label": "Looks good", "style": "primary" } ] }
+    ],
+    "channel": "default"
+  },
+  "metadata": { "id": "<correlationId>", "seq": 412, "timestamp": "…", "source": "llm-bot" }
+}
+```
+
+| Part type | Fields | Rendering |
+|---|---|---|
+| `text` | `text`, `format` (`plain`, `markdown`) | The Markdown renderer from 7.1 |
+| `image` | `url` or `blobId`, `mimeType`, `width`, `height`, `alt` | Inline, tap to zoom, save and share |
+| `file` | `url` or `blobId`, `name`, `mimeType`, `size` | Row with icon; opens in Quick Look |
+| `link` | `url`, optional `title`, `description`, `imageUrl` | Preview card; metadata comes from the platform, the device does not fetch the page |
+| `actions` | `id`, `actions[]` of `{id, label, style}` | Buttons under the message; disabled after one is used |
+| `status` | `label`, optional `progress` (0 to 1) | Replaces the pending indicator; the natural shape for Sprint 36 progress messages |
+
+Rules:
+
+- **`text` is always present** and is a complete plain-language fallback. A client that does not understand `parts` loses formatting, never meaning.
+- **Unknown part types are skipped**; if every part is unknown the client renders `text`.
+- **The device declares what it renders** in `client.hello` (`capabilities: ["parts:image", "parts:actions", …]`). The gateway removes parts the device did not declare, so a producing Bit does not need to know the client.
+- **Parts come from the selected candidate**: `format` from `candidate.format`, `parts` from `candidate.metadata.parts` when a Bit sets it. As a bridge for existing producers, the gateway maps known metadata (for example `metadata.imageUrl`) to a part. The schema lives in `src/types/client-protocol.ts` with the other frame contracts.
+- **`html` is not a supported format** for this client. A candidate with `format: 'html'` is delivered as its `text` fallback.
+
+### 7.3 Actions
+
+Pressing a button sends an ordinary client event through the same outbox as everything else:
+
+```json
+{ "type": "client.part.action.v1",
+  "payload": { "correlationId": "<message's correlationId>", "partId": "a1", "actionId": "again", "channel": "default" },
+  "metadata": { "id": "<new UUID>" } }
+```
+
+It needs the `client:chat` permission, is routed by `event-router` like any other type, and reaches the Bit that offered the action through the routing rule for that type. The app marks the buttons as used locally at once and reconciles from the reply. Forms and free-text inputs are deliberately not in the first set: a follow-up chat message does the same job.
+
+### 7.4 Media
+
+| Topic | Design |
+|---|---|
+| Source | Prefer `blobId`: the device fetches `GET /client/v1/blobs/<id>` with its bearer token, and the gateway reads claim-check (`claim.blob.retrieve`). Claim-check's TTL is minutes, so the device downloads on receipt and keeps its own copy; media meant to stay available for days needs longer-lived storage, to be decided with the producing service |
+| Remote URLs | Loaded only from a per-server allowlist of hosts delivered in `connection.ready`; any other URL is shown as a link. This stops a reply from making the phone call an arbitrary host (tracking, internal addresses) |
+| Cache | On-disk, size-capped, keyed by `blobId` or URL, in the App Group so the Notification Service Extension can attach an image to the notification |
+| Upload (user to platform) | Phase 3, with the Share extension: blob upload, then an event that carries the `blobId` (section 6.2) |
+
+### 7.5 What is out of scope
+
+| Not proposed | Reason |
+|---|---|
+| Server-driven UI (layouts or view trees sent by the platform) | Large attack and compatibility surface; every new layout becomes a protocol version. Typed parts cover the cases that exist |
+| HTML or web views in the transcript | Script and tracking risk with untrusted content; breaks Dynamic Type and native selection |
+| Token-by-token streaming | The platform does not stream (section 4.4). When it does, `chat.message.delta` frames append to a `text` part and the same renderer applies |
+
+---
+
+## 8. Security
 
 | Risk | Control |
 |---|---|
@@ -326,12 +417,13 @@ Once the device has a durable two-way channel and a capability registry, the dev
 | Forged event types from a client | `client:*` permissions plus the type allowlist (5.3); `ingress.principal` is always gateway-stamped |
 | Message content in push | Generic push body; content fetched over TLS by the Notification Service Extension |
 | Lost device | Revoke the device row; outbox access ends with the token |
+| Untrusted content in replies | Replies can contain text the LLM took from tools or other users. Markdown is rendered natively with raw HTML shown as text; no web view. Links open only on a tap and show their destination; remote images load only from an allowlist (section 7.4). Action buttons send an event back to the platform and never run anything on the device by themselves |
 | Anonymous access | `API_GATEWAY_ALLOW_ANONYMOUS_WS` stays unset outside local development |
 | Local data at rest | Database file protection `completeUntilFirstUserAuthentication`; optional Face ID gate on the UI |
 
 ---
 
-## 8. Contracts and Testing
+## 9. Contracts and Testing
 
 | Topic | Approach |
 |---|---|
@@ -346,13 +438,13 @@ Once the device has a durable two-way channel and a capability registry, the dev
 
 ---
 
-## 9. Delivery Plan
+## 10. Delivery Plan
 
 | Phase | Outcome | App | Platform | Exit criteria |
 |---|---|---|---|---|
 | **0. Foundations** | Decisions closed, skeleton builds | Repository, CI, TestFlight, `BitBratKit` skeleton, contract generation | Decide D1 to D5; verify G7; public TLS route | A build on a device connects and receives `connection.ready` |
-| **1. Chat** | Usable chat while the app is open | Servers, pairing, chat, local history, offline outbox, reconnect | `brat client pair` | A user holds a conversation, kills and reopens the app, and sees history; a message typed offline sends on reconnect |
-| **2. Reliable delivery** | Nothing is lost; the user is notified | `client.hello`/resume, push registration, Notification Service Extension, sign-in | 5.1 to 5.4 | A reply to a backgrounded app arrives as a notification and is in the transcript on open; a gateway restart mid-request loses nothing; a device can be revoked |
+| **1. Chat** | Usable chat while the app is open | Servers, pairing, chat with Markdown rendering, local history, offline outbox, reconnect | `brat client pair` | A user holds a conversation, kills and reopens the app, and sees history; a message typed offline sends on reconnect |
+| **2. Reliable delivery** | Nothing is lost; the user is notified | `client.hello`/resume, push registration, Notification Service Extension, sign-in, typed content parts | 5.1 to 5.4, section 7 | A reply to a backgrounded app arrives as a notification and is in the transcript on open; a gateway restart mid-request loses nothing; a device can be revoked; a generated image shows inline in the transcript |
 | **3. Event gateway** | Device events in, typed responses out | Event-source framework, Shortcuts intent, Share extension, then location and others; response handlers; event log and consent UI | `device.*` schemas, routing rules, capability registry | A Shortcut automation produces an event that a routing rule turns into a notification on the phone, with the app never opened |
 | **4. Options** | Decide when Phase 3 is in use | Device tools (6.5), Live Activities for long operations, widgets, watchOS, iPad layouts | `tool-orchestrator` registration | |
 
@@ -360,7 +452,7 @@ Phase 1 is deliberately independent of platform work so the app and the Phase 2 
 
 ---
 
-## 10. Open Decisions
+## 11. Open Decisions
 
 | # | Decision | Recommendation | Why it matters |
 |---|---|---|---|
@@ -371,6 +463,7 @@ Phase 1 is deliberately independent of platform work so the app and the Phase 2 
 | D5 | Minimum iOS version | Current minus one | Lower versions cost testing time and block newer App Intents and Observation features |
 | D6 | Conversation model: one thread per server, or many channels | One per server in Phase 1 | Multiple threads need a platform notion of conversation that `payload.channel` only approximates |
 | D7 | Outbox retention and size limits | 7 days, capped per user | Storage growth versus how long a phone may stay offline |
+| D8 | Markdown rendering: third-party SwiftUI renderer, or Apple's `swift-markdown` parser with an in-house renderer | Evaluate at Phase 0; prefer the in-house renderer over an unmaintained library | The renderer also draws the `text` part in section 7.2, handles untrusted input and must cope with long code blocks and tables; replacing it later touches every transcript row |
 
 ---
 
@@ -382,4 +475,4 @@ Phase 1 is deliberately independent of platform work so the app and the Phase 2 
 - `documentation/services/admin-ui.md`: sign-in through `oauth-flow`
 - `documentation/guides/claim-check.md`: blob storage for large payloads
 - `documentation/guides/adding-ingress-platform.md`: `ConnectorMetadata`, which device capabilities mirror
-- `documentation/guides/dev-mcp-messaging.md`: test tooling used in section 8
+- `documentation/guides/dev-mcp-messaging.md`: test tooling used in section 9
