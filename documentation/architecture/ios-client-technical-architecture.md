@@ -45,7 +45,8 @@
 Assumptions (correct them if wrong; they change the design):
 
 - iOS and iPadOS only for now. No Android, watchOS or macOS requirement, but nothing below blocks them.
-- Minimum OS: current major release minus one.
+- Minimum OS: current major release minus one, built with the current SDK (required for iPhone Duo, section 4.6).
+- iPhone Duo (Apple's folding iPhone) is a first-class target from the first build, not a later adaptation.
 - One user per device; a user may have several devices and several BitBrat servers.
 - The first users are the platform's operators, on deployments they control. Public App Store distribution to third-party self-hosters is a later question (it changes push delivery, section 5.4).
 
@@ -132,7 +133,8 @@ Three rules hold the design together:
 | Secrets | Keychain, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, shared access group | Background tasks must read the token while the device is locked; never synced to iCloud | `UserDefaults`, files |
 | Push | APNs directly (token-based `.p8` auth on the server) | No third-party SDK or data processor | Firebase Cloud Messaging |
 | Dependencies | GRDB, plus a Markdown parser or renderer (section 7.1, decision D8) | Fewer supply-chain and Swift 6 migration risks | |
-| Tooling | Swift Package Manager, Swift Testing + XCTest UI tests, Xcode Cloud or fastlane, TestFlight | | |
+| Layout | Size-class driven: `NavigationStack` in compact width, `NavigationSplitView` in regular width (section 4.6) | One layout system covers ordinary iPhones, both iPhone Duo displays and iPad | Device checks, orientation checks, fixed widths |
+| Tooling | Swift Package Manager, Swift Testing + XCTest UI tests, Xcode Cloud or fastlane, TestFlight. Xcode and SDK version that supports the full iPhone Duo inner display | | |
 
 ### 4.2 Modules
 
@@ -190,6 +192,64 @@ Adding a server:
 |---|---|
 | 1 | Scan a QR code or paste: `bitbrat://pair?url=<gateway>&token=<api token>`. A small `brat` command (`brat client pair`) prints the QR code for the current context |
 | 2 | Sign in (section 5.3); the app receives a device-bound token and never sees a long-lived one |
+
+---
+
+### 4.6 Adaptive layout and iPhone Duo
+
+iPhone Duo has two displays: a narrow outer display used folded and a much larger inner display used unfolded. The app treats this as a layout problem solved once, with size classes, so the same code serves every iPhone, both Duo displays and iPad.
+
+**Verify before building.** The device shipped after the material this document's author can vouch for, and Apple's own documentation was not available when this section was written. The facts below come from third-party developer write-ups that disagree on some numbers (for example the inner display's size in points). Confirm each against Apple's documentation and a real device in Phase 0. The design deliberately depends on none of the numbers.
+
+| Reported fact | Design consequence |
+|---|---|
+| Outer display is compact width; inner display is regular width | Layout switches on horizontal size class only |
+| Apps built with an older SDK run in a smaller window on the inner display | Build with the SDK that supports the full inner display from the first commit |
+| The inner display does not honour an app's supported interface orientations | Never branch on orientation; support all orientations |
+| `UIScreen.main` can report the outer display while the app is on the inner one | Never read screen size; use the container's size (`GeometryReader`, `containerRelativeFrame`, `ViewThatFits`) |
+| Part of the display is reserved (status and camera area) and exposed through the safe area | Content always respects the safe area; only backgrounds extend under it |
+| The fold is reported to the app as a region | Read it at runtime behind one `FoldEnvironment` wrapper; keep text and controls off it |
+
+**Layout**
+
+| Width class | Where | Structure |
+|---|---|---|
+| Compact | Ordinary iPhones, Duo folded, iPad slide-over | `NavigationStack`: conversations → transcript; trace and details as sheets |
+| Regular | Duo unfolded, iPad | `NavigationSplitView`: sidebar (servers, conversations) + transcript, with an optional inspector column |
+
+- **Inspector column (regular width).** The debug trace (section 8.3), message details and, in Phase 3, the event log open beside the transcript, not over it. Watching a trace while the conversation continues is the main thing the inner display adds for operators.
+- **Readable width.** The transcript column caps its line length; extra width goes to margins and the inspector, not to longer lines.
+- **Rich content (section 7).** Images, tables and code blocks size to their column, never to the screen. The media viewer uses the whole inner display.
+- **The fold.** When a column boundary can sit on the fold, it does. Nothing interactive and no single line of text is placed across it. The composer and its keyboard stay on one side.
+- **No device checks.** No code asks "is this an iPhone Duo". Everything keys on size class, container size, safe area and the fold region, so future sizes work unchanged.
+
+**Fold and unfold continuity**
+
+Folding or unfolding mid-task must lose nothing. This falls out of rules the design already has, plus one more:
+
+| State | Where it lives | Result |
+|---|---|---|
+| Messages, traces, outbox | SQLite (section 3, rule 1) | Unaffected by any layout change |
+| Selected server, conversation, open inspector | One `NavigationModel` owned above both layouts | Stack and split view render the same selection; switching containers does not reset it |
+| Composer draft | Persisted per conversation on every change | Survives the transition and app termination |
+| Scroll position | Anchored to a message ID, not an offset | The same message stays in view after the width changes |
+| Keyboard focus, in-flight send | Focus state in the model; sends are outbox rows | Typing continues; a send in progress is not tied to a view |
+
+The socket is not affected by a fold; the scene stays active.
+
+**Other surfaces**
+
+- Share extension (Phase 3) and notification content use the same size-class rules.
+- Live Activities, widgets and anything shown on the outer display while folded are Phase 4 options and should be evaluated for the outer display specifically.
+
+**iPhone Duo checklist (applies to every screen, every phase)**
+
+1. Correct in compact and regular width, in every orientation.
+2. Fold and unfold with the screen open: selection, scroll anchor, draft and focus preserved.
+3. No content under reserved areas or across the fold.
+4. No fixed widths, screen-size reads, orientation branches or device checks (enforced by a lint rule where possible).
+5. UI tests and snapshot tests run on both Duo displays in the simulator; release candidates are checked on a real device, because the simulator and published sizes are reported to differ.
+6. App Store screenshots for iPhone Duo are produced from the first submission.
 
 ---
 
@@ -509,7 +569,7 @@ Twitch also has a legacy `!trace` prefix that sets `qos.tracer` without debug fe
 | Compatibility | Decoders ignore unknown fields and unknown frame types; `client.hello.protocol` lets the gateway refuse or adapt to old builds |
 | Gateway tests | Jest unit tests beside `src/services/api-gateway/`; outbox, resume and dedupe get integration tests with two instances |
 | Platform validation | Agent-dev context per change, driven by dev MCP `message.send` / `event.send` with `platform: 'api'` |
-| App tests | Swift Testing for Sync, Store and Transport against a scripted fake gateway; a small UI test suite for the chat path |
+| App tests | Swift Testing for Sync, Store and Transport against a scripted fake gateway; a small UI test suite for the chat path, run in compact and regular width and across a fold and unfold (section 4.6) |
 | End-to-end | The app's debug build points at a local or agent-dev stack; `fleet.trace` on the message's `correlationId` |
 | Reference client | Extend `brat chat` to speak `client.hello`/resume first: it proves the protocol without Xcode in the loop |
 
@@ -519,8 +579,8 @@ Twitch also has a legacy `!trace` prefix that sets `qos.tracer` without debug fe
 
 | Phase | Outcome | App | Platform | Exit criteria |
 |---|---|---|---|---|
-| **0. Foundations** | Decisions closed, skeleton builds | Repository, CI, TestFlight, `BitBratKit` skeleton, contract generation | Decide D1 to D5; verify G7; public TLS route | A build on a device connects and receives `connection.ready` |
-| **1. Chat** | Usable chat while the app is open | Servers, pairing, chat with Markdown rendering, local history, offline outbox, reconnect, debug toggle and trace view | `brat client pair`; debug mode in `api-gateway` (section 8) | A user holds a conversation, kills and reopens the app, and sees history; a message typed offline sends on reconnect; an operator sends `!debug hello` and sees the trace under the message |
+| **0. Foundations** | Decisions closed, skeleton builds | Repository, CI, TestFlight, `BitBratKit` skeleton, contract generation | Decide D1 to D5; verify G7; public TLS route | A build on a device connects and receives `connection.ready`; the empty app shell uses the full inner display of an iPhone Duo and survives fold and unfold |
+| **1. Chat** | Usable chat while the app is open | Servers, pairing, chat with Markdown rendering, local history, offline outbox, reconnect, debug toggle and trace view | `brat client pair`; debug mode in `api-gateway` (section 8) | A user holds a conversation, kills and reopens the app, and sees history; a message typed offline sends on reconnect; an operator sends `!debug hello` and sees the trace under the message; every Phase 1 screen passes the iPhone Duo checklist in section 4.6 |
 | **2. Reliable delivery** | Nothing is lost; the user is notified | `client.hello`/resume, push registration, Notification Service Extension, sign-in, typed content parts | 5.1 to 5.4, section 7 | A reply to a backgrounded app arrives as a notification and is in the transcript on open; a gateway restart mid-request loses nothing; a device can be revoked; a generated image shows inline in the transcript |
 | **3. Event gateway** | Device events in, typed responses out | Event-source framework, Shortcuts intent, Share extension, then location and others; response handlers; event log and consent UI | `device.*` schemas, routing rules, capability registry | A Shortcut automation produces an event that a routing rule turns into a notification on the phone, with the app never opened |
 | **4. Options** | Decide when Phase 3 is in use | Device tools (6.5), Live Activities for long operations, widgets, watchOS, iPad layouts | `tool-orchestrator` registration | |
@@ -537,7 +597,7 @@ Chat in Phase 1 needs no platform work, so the app and the Phase 2 gateway chang
 | D2 | Distribution: operators' own deployments, or public App Store for any self-hoster | Start with the former | Decides whether a push relay is needed (5.4) and how much review-driven privacy work Phase 3 carries |
 | D3 | Sign-in providers for mobile | Twitch and Discord through `oauth-flow` first; Sign in with Apple is required by App Store rules once third-party sign-in is offered to the public | Needs a mapping from an Apple ID to an `auth_users` row |
 | D4 | Extend `api-gateway` or add a `device-gateway` Bit | Extend `api-gateway` | The outbox and resume fix G1 and G2 for every client, and webhook egress already lives there. Split later only if APNs or HTTP load argues for it |
-| D5 | Minimum iOS version | Current minus one | Lower versions cost testing time and block newer App Intents and Observation features |
+| D5 | Minimum iOS version | Current minus one, built with the current SDK | Lower versions cost testing time and block newer App Intents and Observation features. The SDK, not the deployment target, decides whether the app fills the iPhone Duo inner display; fold-specific APIs are used behind availability checks |
 | D6 | Conversation model: one thread per server, or many channels | One per server in Phase 1 | Multiple threads need a platform notion of conversation that `payload.channel` only approximates |
 | D7 | Outbox retention and size limits | 7 days, capped per user | Storage growth versus how long a phone may stay offline |
 | D9 | Who may use debug mode through the gateway | A `debug:trace` token permission, not a `DEBUG_USERS_API` list | Sprint 72 made the token the only source of gateway permissions; a second mechanism would have to be kept consistent with it |
@@ -554,3 +614,4 @@ Chat in Phase 1 needs no platform work, so the app and the Phase 2 gateway chang
 - `documentation/guides/claim-check.md`: blob storage for large payloads
 - `documentation/guides/adding-ingress-platform.md`: `ConnectorMetadata`, which device capabilities mirror
 - `documentation/guides/dev-mcp-messaging.md`: test tooling used in section 10
+- iPhone Duo (section 4.6), third-party and unverified: [dev.to: what changes in your Swift code](https://dev.to/arshtechpro/iphone-duo-for-ios-developers-what-actually-changes-in-your-swift-code-5gc5), [dev.to: what broke when my SwiftUI app met the iPhone Duo](https://dev.to/olivierbernal/what-broke-when-my-swiftui-app-met-the-iphone-duo-and-what-apples-checklist-missed-5fgb), [heynavid: sizes, hinge, fold and outer screen](https://heynavid.com/duo/developers/)
