@@ -36,9 +36,9 @@ describe('image-gen-mcp', () => {
     expect(response.body.status).toBe('ok');
   });
 
-  it('generate_image tool is registered', async () => {
+  it('image.generate tool is registered', async () => {
     const registeredTools = (server as any).registeredTools;
-    expect(registeredTools.has('generate_image')).toBe(true);
+    expect(registeredTools.has('image.generate')).toBe(true);
   });
 
   it('uploads image using storage driver abstraction', async () => {
@@ -73,7 +73,7 @@ describe('image-gen-mcp', () => {
         json: async () => ({ results: [{ flagged: false, categories: {} }] }),
       } as any);
 
-    const tool = (server as any).registeredTools.get('generate_image');
+    const tool = (server as any).registeredTools.get('image.generate');
     const res = await tool.handler({ prompt: 'a tiny test image', aspect_ratio: '1:1' }, {});
 
     expect(res.isError).toBeFalsy();

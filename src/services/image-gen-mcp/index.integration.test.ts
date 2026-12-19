@@ -74,7 +74,7 @@ describe.skip('Image Generation Integration Tests', () => {
       } as any);
 
       // Execute tool
-      const tool = (server as any).registeredTools.get('generate_image');
+      const tool = (server as any).registeredTools.get('image.generate');
       const res = await tool.handler(
         { prompt: 'a test image for filesystem', aspect_ratio: '1:1' },
         {}
@@ -133,7 +133,7 @@ describe.skip('Image Generation Integration Tests', () => {
         json: async () => ({ results: [{ flagged: false, categories: {} }] }),
       } as any);
 
-      const tool = (server as any).registeredTools.get('generate_image');
+      const tool = (server as any).registeredTools.get('image.generate');
 
       // Generate 3 images concurrently
       const promises = [
@@ -188,7 +188,7 @@ describe.skip('Image Generation Integration Tests', () => {
         json: async () => ({ results: [{ flagged: false, categories: {} }] }),
       } as any);
 
-      const tool = (server as any).registeredTools.get('generate_image');
+      const tool = (server as any).registeredTools.get('image.generate');
       const res = await tool.handler(
         { prompt: 'a test image for GCS', aspect_ratio: '1:1' },
         {}
@@ -240,7 +240,7 @@ describe.skip('Image Generation Integration Tests', () => {
         json: async () => ({ results: [{ flagged: false, categories: {} }] }),
       } as any);
 
-      const tool = (server as any).registeredTools.get('generate_image');
+      const tool = (server as any).registeredTools.get('image.generate');
       const res = await tool.handler({ prompt: 'failing image', aspect_ratio: '1:1' }, {});
 
       // Verify error response
@@ -260,7 +260,7 @@ describe.skip('Image Generation Integration Tests', () => {
         json: async () => ({ results: [{ flagged: false, categories: {} }] }),
       } as any);
 
-      const tool = (server as any).registeredTools.get('generate_image');
+      const tool = (server as any).registeredTools.get('image.generate');
       const res = await tool.handler({ prompt: 'no storage', aspect_ratio: '1:1' }, {});
 
       // Verify error response

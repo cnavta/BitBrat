@@ -23,9 +23,9 @@ describe('StoryEngineMcpServer', () => {
   
   it('should have registered MCP tools', () => {
       const tools = (server as any).registeredTools;
-      expect(tools.has('start_story')).toBe(true);
-      expect(tools.has('get_current_scene')).toBe(true);
-      expect(tools.has('process_action')).toBe(true);
-      expect(tools.has('update_world_state')).toBe(true);
+      expect(tools.has('story.start')).toBe(true);
+      expect(tools.has('story.get_scene')).toBe(true);
+      expect(tools.has('story.take_action')).toBe(true);
+      expect(tools.has('story.update_world')).toBe(true);
   });
 });

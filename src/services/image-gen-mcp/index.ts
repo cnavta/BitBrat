@@ -39,7 +39,7 @@ export class ImageGenMcpServer extends Bit {
 
   private setupMcpTools() {
     this.registerTool(
-      'generate_image',
+      'image.generate',
       'Generate an image based on a prompt using GPT Image 2.5 and persist it to storage.',
       z.object({
         prompt: z.string().describe('The descriptive prompt for the image.'),
@@ -270,7 +270,7 @@ export class ImageGenMcpServer extends Bit {
   }
 
   /**
-   * Fire-and-forget prompt logging for each generate_image invocation.
+   * Fire-and-forget prompt logging for each image.generate invocation.
    * Mirrors llm-bot / query-analyzer: gated by the existing `llm.promptLogging.enabled`
    * flag, writes to services/image-gen-mcp/prompt_logs/{auto-id}, redacts free-text fields,
    * and never throws into the tool result. (TA §5.5)

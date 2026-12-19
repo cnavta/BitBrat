@@ -524,9 +524,9 @@ export class UtilityService extends Bit {
       }
     );
 
-    // bid.getMax - Get highest bid
+    // bid.highest - Get highest bid
     this.registerTool(
-      'bid.getMax',
+      'bid.highest',
       'Get the highest bid in a session',
       z.object({
         session: z.string().describe('Session ID or name'),
@@ -554,9 +554,9 @@ export class UtilityService extends Bit {
       }
     );
 
-    // bid.getMin - Get lowest bid
+    // bid.lowest - Get lowest bid
     this.registerTool(
-      'bid.getMin',
+      'bid.lowest',
       'Get the lowest bid in a session',
       z.object({
         session: z.string().describe('Session ID or name'),
@@ -584,9 +584,9 @@ export class UtilityService extends Bit {
       }
     );
 
-    // bid.getClosest - Get bid closest to target
+    // bid.closest - Get bid closest to target
     this.registerTool(
-      'bid.getClosest',
+      'bid.closest',
       'Get the bid closest to the target value',
       z.object({
         session: z.string().describe('Session ID or name'),
@@ -719,9 +719,9 @@ export class UtilityService extends Bit {
       tools: [
         'bid.create',
         'bid.submit',
-        'bid.getMax',
-        'bid.getMin',
-        'bid.getClosest',
+        'bid.highest',
+        'bid.lowest',
+        'bid.closest',
         'bid.close',
         'bid.list',
         'bid.results',
