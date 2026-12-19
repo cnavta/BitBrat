@@ -1,0 +1,437 @@
+meta:
+  backlog_id: sprint-381-td8yje-backlog
+  updated_at: 2026-12-19T05:00:00Z
+  status_values: [todo, in-progress, blocked, done, deferred, cancelled]
+  approval_values: [not-required, pending, approved]
+  plan: planning/sprint-381-td8yje/execution-plan.md  # rev. 1, approved (REQ-005)
+  architecture: planning/sprint-381-td8yje/technical-architecture.md  # "TA", rev. 4
+  order: "Items are listed in planned execution order. Work the first item whose dependencies are done."
+  priority_meaning:
+    P0: "Gates the sprint: baseline, validation script, staging rollout and acceptance, closeout."
+    P1: "The TA's path: contract, resolver, registry and name mechanics, renames, migration, consumer profile, docs."
+    P2: "Decided additions the P1 path does not depend on (Q3 drift display). In scope; deferred only by the human."
+  turn_ids: "REQ-00N is \"Request N\" in request-log.md."
+  evidence_dir: planning/sprint-381-td8yje/evidence
+  estimate_note: "estimate_hours is a rough size for ordering, not a measured duration."
+
+sprint:
+  id: sprint-381-td8yje
+  goal: "Replace the proof-of-concept tool namespaces with purpose-targeted views (TA rev. 4): capability namespaces plus purpose views defined in architecture.yaml, the bit.* control plane confined to fleet/<service>, advertised names independent of membership, simple <noun>.<verb> tool names, and llm-bot served a purpose-selected tool set."
+  status: in-progress
+  wip_limit: 1
+
+items:
+  # ---------------------------------------------------------------- M0 gate
+  - id: BL-001
+    title: "Record the build, lint, test and staging baseline on base b146af01 and export the golden fixture"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: gate
+    refs: ["AGENTS.md §2.6", "TA §1"]
+    estimate_hours: 1.5
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - "npm run build, npm run lint, `npm run brat -- config validate` and full `npx jest` are run on the unchanged branch; results (suite/test counts, existing lint errors with file:line) are recorded as the regression reference."
+      - "Read-only staging snapshot recorded (PGOPTIONS default_transaction_read_only=on): registry row count by source and by namespace; platform_tool_namespaces rows; llm-bot `namespaces_connected` total; reflexes, compositions, schedules and routing_rules that name a tool, with the tool names."
+      - "Golden fixture exported: one line per registry row with id, canonicalName, source and origin server only (no descriptions, schemas or user data), saved for BL-005."
+      - "Evidence file evidence/bl-001-baseline.md exists and is cited here."
+    verify: ["npm run build", "npm run lint", "npm run brat -- config validate", "npx jest"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+
+  - id: BL-002
+    title: "Write validate_deliverable.sh for this sprint"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: gate
+    refs: ["AGENTS.md §2.6", "plan §7"]
+    estimate_hours: 0.5
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "planning/sprint-381-td8yje/validate_deliverable.sh runs build, lint (fails on any error outside the BL-001 baseline), config validate, full Jest, web build/test/lint; supports --install and --quick; exits non-zero on any failure."
+      - "Header states that local-runtime steps are replaced by staging checks BL-016 – BL-018 (plan P-6)."
+      - "`validate_deliverable.sh --quick` passes on the baseline."
+    verify: ["planning/sprint-381-td8yje/validate_deliverable.sh --quick"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+
+  # ---------------------------------------------------------------- M1 contract
+  - id: BL-003
+    title: "Add the toolNamespaces schema and its validation rules to brat config validate"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: contract
+    refs: ["TA §2", "TA §5.2", "D6"]
+    estimate_hours: 3
+    dependencies: [BL-002]
+    blocked_reason: null
+    acceptance:
+      - "ArchitectureSchema (tools/brat/src/config/schema.ts) accepts an optional top-level `toolNamespaces` map: path → {kind: capability|view|holding, description, audience[], tools[]}, tools entries are `<service>:<canonicalName glob>` strings or {match, as}."
+      - "Validation rejects, each with a specific message naming the entry: invalid path (NAMESPACE_PATTERN); unknown service; a tool pattern that is `bit.*`; `as:` on a non-external tool; two capability entries matching the same pattern; a view entry whose tools match no capability entry; a view without description."
+      - "Unit tests cover every rule with one passing and one failing case; architecture.yaml without the section still validates."
+    verify: ["npx jest tools/brat/src/config", "npm run brat -- config validate"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+
+  - id: BL-004
+    title: "Build the pure namespace resolver"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: contract
+    refs: ["TA §2", "TA §5.1", "TA §5.2", "plan P-4"]
+    estimate_hours: 3
+    dependencies: [BL-003]
+    blocked_reason: null
+    acceptance:
+      - "src/common/tool-namespaces/resolver.ts exports resolve({originService, canonicalName, source}) → {namespaces, advertisedName?, unassigned}; no I/O, no Node-only imports (usable by admin-ui contracts)."
+      - "Rules: bit.* → [fleet/<originService>]; tool-orchestrator own rows use originService `tool-orchestrator`; compositions use originService `composition`; capability + all matching views, unordered and de-duplicated; external tools without a match → [external/<server>]; anything else without a match → [unassigned/<originService>] with unassigned=true."
+      - "Unit tests cover each rule, glob matching, the `as:` override and determinism (same input, same output order)."
+    verify: ["npx jest src/common/tool-namespaces"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+
+  - id: BL-005
+    title: "Author the toolNamespaces section in architecture.yaml and prove it with the golden test"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: contract
+    refs: ["TA §3", "TA §4", "D5", "Q4", "Q5"]
+    estimate_hours: 2.5
+    dependencies: [BL-004]
+    blocked_reason: null
+    acceptance:
+      - "architecture.yaml declares the 16 capability namespaces (incl. reserved automation/stream with `obs-mcp:*`), the 3 views (chat/moderation, chat/memory, admin/diagnostics) and the holding kinds, each with description and audience as in TA §3.1/§3.2."
+      - "Golden test: every row of the BL-001 fixture, with the TA §4.1 renames applied, resolves to exactly its TA §4 namespaces; 0 unassigned; all advertised names unique across the fixture; bit.* rows land only in fleet/<service>."
+      - "`npm run brat -- config validate` passes."
+    verify: ["npx jest src/common/tool-namespaces", "npm run brat -- config validate"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+
+  # ---------------------------------------------------------------- M2 mechanics
+  - id: BL-006
+    title: "Make advertised names independent of namespaces"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: mechanics
+    refs: ["TA §5.1", "D2", "plan P-5"]
+    estimate_hours: 4
+    dependencies: [BL-005]
+    blocked_reason: null
+    acceptance:
+      - "advertisement-builder derives names as: bit.* → `<origin service>.<canonicalName>`; otherwise `advertisedName` if set, else canonicalName; the 128-character abbreviation/truncation path remains only as a guard."
+      - "The same tool has the same name on root and on every namespace endpoint (test with a tool in a capability and a view)."
+      - "explain.ts, the tool-workbench contracts (src/types/tool-workbench.ts) and web/admin-ui why-absent use the new rule; their tests are updated."
+      - "Registering a functional row whose advertised name equals an existing row's is refused with `tool_registry.name_collision` (error) and the row is not written."
+    verify: ["npx jest src/apps/tool-orchestrator-service", "npx jest src/services/admin-ui", "npm run test:web"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+
+  - id: BL-007
+    title: "Route every registry writer through the resolver and add the namespace sync (off/report/apply)"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: mechanics
+    refs: ["TA §5.2", "TA §6", "Q3", "plan P-1", "plan P-3", "plan P-4"]
+    estimate_hours: 5
+    dependencies: [BL-006]
+    blocked_reason: null
+    acceptance:
+      - "registerTool, the tool-orchestrator discovery adapter, own-tool-rows (no longer forced to `tool-orchestrator`), external import (registerDiscoveredExternalTool), registerComposition (keeps namespaces, fixing the replace-mode loss noted by sprint 380), importFromBit and scripts/migrate-tool-canonical-names.ts all take namespaces and advertisedName from the resolver."
+      - "`assignNamespaces` and its Sprint 67 heuristic are deleted; grep finds no caller."
+      - "TOOL_NAMESPACE_SYNC (off|report|apply, default report) is read once at startup, listed as optional with a code default (not under architecture.yaml env:), and documented. report logs `tool_registry.namespace_drift` {toolId, actual, expected}; apply rewrites drifted rows that carry no `namespaceAssignment` marker and logs each change; off does nothing."
+      - "Unmapped tools are written to unassigned/<origin> with `tool_registry.namespace_unassigned` at warn."
+      - "Tests: each writer, each sync mode, marker skip, unassigned path."
+    verify: ["npx jest src/apps/tool-orchestrator-service"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+
+  - id: BL-008
+    title: "Rebuild platform_tool_namespaces from architecture.yaml and compute tool counts on read"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: mechanics
+    refs: ["TA §1.2", "TA §4.4"]
+    estimate_hours: 2.5
+    dependencies: [BL-007]
+    blocked_reason: null
+    acceptance:
+      - "At startup tool-orchestrator upserts one row per YAML namespace, per implied parent and per fleet/<service> of a known service, with path, parent, displayName, description, audience and kind; it deletes rows not in that set unless a registry row still uses the path (kept as kind `unlisted`, logged at warn)."
+      - "toolCount is no longer stored; every reader (admin-ui catalog facets, tool-workbench namespaces list) gets counts computed from the registry; VERIFY which readers use the stored value and list them in evidence."
+      - "updateNamespaceToolCount's per-registration writes are removed."
+      - "Tests for upsert, delete, keep-if-used and computed counts."
+    verify: ["npx jest src/apps/tool-orchestrator-service", "npx jest src/services/admin-ui"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+
+  # ---------------------------------------------------------------- M3 renames
+  - id: BL-009
+    title: "Rename the chat-facing tools: image-gen-mcp, story-engine-mcp, utility (9 tools)"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: renames
+    refs: ["TA §4.1", "TA §4.3", "Q2"]
+    estimate_hours: 2
+    dependencies: [BL-008]
+    blocked_reason: null
+    acceptance:
+      - "image.generate; story.start, story.get_scene, story.take_action, story.save_scene, story.update_world; bid.highest, bid.lowest, bid.closest are the registered names; behaviour and schemas unchanged."
+      - "Tests referencing the old names updated; affected suites green."
+    verify: ["npx jest src/apps src/services/image-gen-mcp src/services/llm-bot"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+
+  - id: BL-010
+    title: "Rename the data and automation tools: state-engine, scheduler, event-router, event-stream-analyzer (17 tools)"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: renames
+    refs: ["TA §4.1", "TA §4.3", "Q2"]
+    estimate_hours: 2
+    dependencies: [BL-009]
+    blocked_reason: null
+    acceptance:
+      - "state.get, state.list, state.propose; schedule.create/get/list/update/delete; rule.create/get/list; observer.create/update/remove/list/status, observer.metrics are the registered names; behaviour and schemas unchanged."
+      - "Tests updated; affected suites green."
+    verify: ["npx jest src/apps"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+
+  - id: BL-011
+    title: "Rename the admin tools: tool-orchestrator own tools and auth (9 tools) and their callers"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: renames
+    refs: ["TA §4.1", "Q2", "Q6"]
+    estimate_hours: 2.5
+    dependencies: [BL-010]
+    blocked_reason: null
+    acceptance:
+      - "tool.trace, tool.health, tool.invocations, tool.configure, tool.explain, model.metrics; user.ban, user.update, token.create are the registered names."
+      - "Callers follow: admin-ui explanation route and contracts, dev MCP tools.explain (tools/brat/src/dev-mcp), advertisement-builder references, workbench web app."
+      - "Own-tool-row startup sync replaces the old own rows (old internal:tool-orchestrator/* ids removed by the sync, logged)."
+      - "Tests updated; affected suites and web tests green."
+    verify: ["npx jest src/apps/tool-orchestrator-service src/services/admin-ui tools/brat/src/dev-mcp", "npm run test:web"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+
+  - id: BL-012
+    title: "Update every text that names tools, and write the tool-namespaces guide"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: renames
+    refs: ["TA §5.3", "CLAUDE.md Documentation Philosophy"]
+    estimate_hours: 3
+    dependencies: [BL-011]
+    blocked_reason: null
+    acceptance:
+      - "Scheduler guide context pack (src/common/context/packs.ts), composition-register guidance (tool-orchestrator-service.ts, tool-gateway.ts), documentation/ and CLAUDE.md use the new names and namespaces."
+      - "A scripted grep (evidence/bl-012-old-names.sh) for the 38 old names over src/, tools/, web/, documentation/, CLAUDE.md finds only allowlisted history notes and migration 037."
+      - "documentation/guides/tool-namespaces.md: model (capability, view, fleet), tree, how to add a tool or a view, consumer profiles, sync modes; tool-workbench.md examples use the new namespaces."
+      - "npm run build and full Jest green."
+    verify: ["bash planning/sprint-381-td8yje/evidence/bl-012-old-names.sh", "npm run build", "npx jest"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+
+  # ---------------------------------------------------------------- M4 data and consumers
+  - id: BL-013
+    title: "Write migration 037 to retire the old-name registry rows, and prove it on a local Postgres"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: data
+    refs: ["TA §5.3", "plan P-2", "migrations/036-normalize-tool-namespaces.sql"]
+    estimate_hours: 3
+    dependencies: [BL-012]
+    blocked_reason: null
+    acceptance:
+      - "migrations/037-retire-renamed-tools.sql: explicit list of the 38 old IDs mapped to their replacement IDs; dry-run mode (-v dry_run=1) lists and rolls back; copies rows into platform_tool_registry_backup_037 before deleting; deletes an old row only if its replacement exists; fails (rolls back) if any listed replacement is missing unless the old row is already gone; idempotent; documented rollback."
+      - "evidence/bl-013-migration-check.sh runs it against a throwaway Postgres container with fixture rows: dry-run changes nothing; apply removes exactly the old rows; re-run changes nothing; missing-replacement case fails and changes nothing."
+    verify: ["bash planning/sprint-381-td8yje/evidence/bl-013-migration-check.sh"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+
+  - id: BL-014
+    title: "Set the llm-bot consumer profile to the purpose-selected chat views"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: consumers
+    refs: ["TA §5.4", "Q1"]
+    estimate_hours: 0.5
+    dependencies: [BL-013]
+    blocked_reason: null
+    acceptance:
+      - "env/local/llm-bot.yaml documents and exemplifies TOOL_ORCHESTRATOR_NAMESPACES=chat/creative,chat/story,chat/bidding,chat/counters,chat/memory and notes that `chat` would include chat/moderation."
+      - "The staging overlay change (env/staging/llm-bot.yaml, untracked, main checkout and worktree) is prepared as a diff in evidence and applied only in BL-016 under its approval."
+    verify: ["npm run brat -- config validate"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+
+  - id: BL-015
+    title: "Show expected (architecture.yaml) next to actual namespaces in the admin-ui tool inspector"
+    priority: P2
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: consumers
+    refs: ["TA §5.2", "Q3"]
+    estimate_hours: 3
+    dependencies: [BL-014]
+    blocked_reason: null
+    acceptance:
+      - "The admin-ui inspection API returns `expectedNamespaces` (from the resolver) with each record; the shared Zod contract carries it."
+      - "The inspector shows a drift badge when actual ≠ expected, listing additions and removals."
+      - "Tests (API and web) cover equal and drifted cases; npm run test:web, build:web, lint:web pass."
+    verify: ["npx jest src/services/admin-ui", "npm run test:web", "npm run build:web", "npm run lint:web"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+
+  # ---------------------------------------------------------------- M5 staging
+  - id: BL-016
+    title: "Roll out to staging under one human approval: deploy (report), sync apply, migration 037"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: partnership
+    work_package: staging
+    refs: ["plan §8", "plan P-1", "plan P-2", "plan P-7"]
+    estimate_hours: 2.5
+    dependencies: [BL-015]
+    blocked_reason: null
+    acceptance:
+      - "Before asking: `validate_deliverable.sh` passes; gcloud token checked; the list of staging writes is presented once and approved by the human (recorded turn)."
+      - "Deploy with TOOL_NAMESPACE_SYNC=report and the new llm-bot profile; the drift log lists exactly the rewrites the golden test predicts (count and sample recorded)."
+      - "A full backup table of platform_tool_registry is taken; then TOOL_NAMESPACE_SYNC=apply on tool-orchestrator; drift log afterwards is empty."
+      - "Migration 037 dry-run output recorded, then applied; re-run changes nothing."
+      - "Deployed code verified (hash of a changed file on host vs worktree, or grep in /workspace/dist)."
+    verify: ["see evidence/bl-016-rollout.md"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+
+  - id: BL-017
+    title: "Replace the grockle composition with image.generate_with_notes on staging"
+    priority: P1
+    status: todo
+    approval: approved
+    owner: partnership
+    work_package: staging
+    refs: ["TA §4.1", "Q7", "plan P-7"]
+    estimate_hours: 1
+    dependencies: [BL-016]
+    blocked_reason: null
+    acceptance:
+      - "The composition definition (same steps, calls mcp:state.get and mcp:image.generate) is kept in evidence and registered via composition.register under the BL-016 approval."
+      - "The new registry row resolves to chat/creative; the grockle composition and its registry row are removed (backup kept)."
+      - "A test call of image.generate_with_notes returns an image URL (recorded, URL only)."
+    verify: ["see evidence/bl-017-composition.md"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+
+  - id: BL-018
+    title: "Run the staging acceptance checks"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: staging
+    refs: ["plan §6 criterion 8", "TA §5.4"]
+    estimate_hours: 2
+    dependencies: [BL-017]
+    blocked_reason: null
+    acceptance:
+      - "SQL (read-only): every registry row's namespaces equal the resolver's; 0 rows in unassigned/; the 38 old IDs absent; platform_tool_namespaces equals the YAML set."
+      - "tools/list on each capability and view endpoint returns the expected names; no advertised name contains a namespace path; no name collision errors in tool-orchestrator logs since deploy."
+      - "llm-bot logs `namespaces_connected` with the 5 namespaces and 22 tools, 0 bit.*."
+      - "`node tools/staging-check/tool-args-check.js --context staging --verify-logs` exits 0."
+      - "Chat checks via message_send (@BitBrat): one request that uses a renamed tool (e.g. counter or bid) and one that uses image.generate_with_notes; reply read from llm_bot.llm_call.finish and toolArgsKeys from tool-orchestrator logs."
+      - "Reflexes !crash (counter.increment) and !bid (bid.submit) still execute (reflex logs)."
+      - "Evidence file evidence/bl-018-staging-acceptance.md."
+    verify: ["see evidence/bl-018-staging-acceptance.md"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+
+  # ---------------------------------------------------------------- M6 closeout
+  - id: BL-019
+    title: "Write the verification report, retro and key learnings; push the branch for the human's PR"
+    priority: P0
+    status: todo
+    approval: approved
+    owner: llm
+    work_package: closeout
+    refs: ["AGENTS.md §2.7", "AGENTS.md §2.8", "plan §9"]
+    estimate_hours: 1.5
+    dependencies: [BL-018]
+    blocked_reason: null
+    acceptance:
+      - "verification-report.md reconciles every backlog item, deviations and evidence; retro.md and key-learnings.md written."
+      - "validate_deliverable.sh passes on the final commit."
+      - "Branch pushed once; no PR created by the LLM; handoff recorded in request-log.md."
+    verify: ["planning/sprint-381-td8yje/validate_deliverable.sh"]
+    evidence: []
+    updated_at: 2026-12-19T04:30:00Z
+    history:
+      - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}

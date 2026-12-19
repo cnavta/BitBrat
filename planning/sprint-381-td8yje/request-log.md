@@ -1,0 +1,68 @@
+# Request Log – sprint-381-td8yje
+
+## Request 1
+**Timestamp**: 2026-12-17T22:00:54.789Z
+**Prompt**: Start sprint
+**Interpretation**: User initiated sprint via MCP start-sprint tool (unified worktree model)
+
+**Details**:
+- Title: Sprint: Tool Namespace Rework
+- Goal: Rework the current proof-of-concept tool namespace implementation into a more effective, production-grade design. Scope to be defined by the human's next task.
+- Owner: castiron-cnavta
+- Base: origin/main @ b146af0145a5ecca1052bdcea9555ccaaac4d4c8
+- Other active sprints at start: sprint-380-b9gt37
+- Depends on: none
+
+**Actions**:
+- Created git worktree: .worktrees/sprint-381-td8yje/
+- Created feature branch: feature/sprint-381-td8yje-sprint-tool-namespace-rework (from origin/main)
+- Created planning directory in worktree: .worktrees/sprint-381-td8yje/planning/sprint-381-td8yje/
+- Created sprint-manifest.yaml in worktree
+
+**Artifacts** (all in worktree, on feature branch):
+- .worktrees/sprint-381-td8yje/planning/sprint-381-td8yje/sprint-manifest.yaml
+- .worktrees/sprint-381-td8yje/planning/sprint-381-td8yje/request-log.md
+
+**Note**: This sprint uses the unified worktree model where ALL sprint work (code + planning artifacts)
+happens in the worktree. After PR merge, planning artifacts will be in main repo at planning/sprint-381-td8yje/
+
+**Worktree verification (§2.2 step 9)** — 2026-12-17:
+- `pwd`: /Users/christophernavta/IdeaProjects/BitBratPlatform/.worktrees/sprint-381-td8yje
+- `git branch --show-current`: feature/sprint-381-td8yje-sprint-tool-namespace-rework
+- `git status --short --branch`: clean apart from `?? planning/sprint-381-td8yje/`
+- HEAD = baseCommit b146af0145a5ecca1052bdcea9555ccaaac4d4c8
+- Concurrent sprint: sprint-380-b9gt37 (Tool Management UI & Toolset - Phase 2, planning, no changes yet). Likely overlap: tool-orchestrator namespace code, migration numbering, admin-ui `ns:` configurations, tool workbench docs. To be named in this sprint's "Concurrent Sprints" plan section.
+- Prior related work: sprint-75-nblegy BL-028 (namespace normalisation at every writer, migration 036).
+- Status: planning. Awaiting the human's next task to define scope.
+
+## Request 2
+**Timestamp**: 2026-12-17
+**Prompt**: Examine platform_tool_namespaces and platform_tool_registry (staging Postgres via IntelliJ tooling); create a document with a revised list of namespaces and assignments, targeting efficient groupings for agent use and token usage.
+**Interpretation**: Read-only analysis of staging registry + namespace tables and the namespace mechanics in code; produce a design document. No code or data changes.
+**Actions**: Read-only SQL against staging; read namespace-endpoints.ts, advertisement-builder.ts, tool-registry.ts, own-tool-rows.ts, import-policy.ts; read sprint-380 TA for overlap.
+**Artifacts**: planning/sprint-381-td8yje/technical-architecture.md (originally namespace-redesign.md) (revision 1)
+
+## Request 3
+**Timestamp**: 2026-12-18
+**Prompt**: Decisions D1–D6 on revision 1 (D1 keep multi-membership as purpose-targeted views; D2 rename as needed, simple names; D3 tavily → research/web; D4 ban_user in both admin and chat; D5 top-level names approved; D6 mapping in architecture.yaml). Update and ask additional questions.
+**Interpretation**: Revise the design to capability namespaces + purpose views, a membership-independent name rule and a rename list; ask the open questions.
+**Actions**: Verified llm-bot dedupe across namespace connections (client-manager.ts:302); inventoried name references in staging reflexes/compositions (read-only); found obs-mcp inactive while 5 reflexes call its tools. Asked Q1–Q4; human chose: list chat leaves (no default user.ban), rename in source, YAML seeds / manual edit wins, reserve automation/stream for OBS.
+**Artifacts**: planning/sprint-381-td8yje/technical-architecture.md (originally namespace-redesign.md) (revision 3)
+
+## Request 4
+**Timestamp**: 2026-12-19T04:30:00Z
+**Prompt**: Decisions Q5 approved, Q6 approved, Q7 approved, Q8 known issue. Update the document, then as Lead Implementor create a sprint execution plan and a trackable, prioritized YAML backlog of accomplishable, verifiable tasks, based on the technical architecture and the current state of data and code.
+**Interpretation**: Finalize the TA (rev. 4), then planning-phase artifacts per AGENTS.md §2.4. No implementation until the human approves.
+**Actions**:
+- TA renamed namespace-redesign.md → technical-architecture.md; rev. 4 records Q5–Q8, adds the chat/memory view, refines the name rule (bit.* always qualified, functional collisions refused, external `as:` override), lists the text references to update, and adds the follow-ups.
+- Read-only code survey: live discovery writer is the tool-orchestrator adapter (`tool-orchestrator-service.ts:2626`), which falls to the Sprint 67 `assignNamespaces` heuristic for new rows; the server-name namespaces on staging came from `scripts/migrate-tool-canonical-names.ts`; `Bit.loadArchitectureYaml()` and the base image make architecture.yaml readable at runtime; discovery never deletes rows (hence migration 037); old-name references inventoried (9 services, context pack, composition guidance, ~25 docs).
+- Read-only staging check: env/staging/llm-bot.yaml holds TOOL_ORCHESTRATOR_NAMESPACES (main checkout, untracked); sprint 380 still planning with no code.
+**Artifacts**: technical-architecture.md (rev. 4), execution-plan.md (rev. 1, draft), backlog.yaml (BL-001 – BL-019, all `approval: pending`), sprint-manifest.yaml goal and notes updated.
+**Status**: Awaiting human approval of the execution plan (decisions P-1 – P-7) and backlog.
+
+## Request 5
+**Timestamp**: 2026-12-19T05:00:00Z
+**Prompt**: "Approved"
+**Interpretation**: The human approves execution-plan.md rev. 1 (decisions P-1 – P-7) and backlog.yaml BL-001 – BL-019. Implementation may start (AGENTS.md §2.4).
+**Actions**: Plan header, backlog meta and all item approvals set to approved; planning artifacts committed; BL-001 started.
+**Commit**: staged `planning/sprint-381-td8yje/` only (TA rev. 4, execution plan, backlog, manifest, request log). Validation: backlog.yaml parses (js-yaml); no code changed. Command: `git add planning/sprint-381-td8yje && git commit -m "sprint(sprint-381-td8yje): record the approved namespace design, execution plan and backlog"`.
