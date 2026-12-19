@@ -441,7 +441,7 @@ items:
   - id: BL-019
     title: "Write the verification report, retro and key learnings; push the branch for the human's PR"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: closeout
@@ -454,7 +454,8 @@ items:
       - "validate_deliverable.sh passes on the final commit."
       - "Branch pushed once; no PR created by the LLM; handoff recorded in request-log.md."
     verify: ["planning/sprint-381-td8yje/validate_deliverable.sh"]
-    evidence: []
-    updated_at: 2026-12-19T04:30:00Z
+    evidence: ["verification-report.md", "retro.md", "key-learnings.md", "publication.yaml", "evidence/bl-019-validate-final.out.txt"]
+    updated_at: 2026-12-19T23:30:00Z
     history:
       - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+      - {at: 2026-12-19T23:30:00Z, from: todo, to: done, reason: "validate_deliverable.sh 7 passed, 0 failed (588 suites / 7095 tests); verification-report, retro, key-learnings, publication.yaml written; branch pushed once for the human's PR.", turn_id: REQ-007}

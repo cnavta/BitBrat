@@ -1,0 +1,17 @@
+== Sprint 381 validation in /Users/christophernavta/IdeaProjects/BitBratPlatform/.worktrees/sprint-381-td8yje ==
+  PASS  root build (npm run build)
+  PASS  config validate (brat config validate)
+    4 accepted baseline error(s), 0 unexpected
+  PASS  ESLint (root; accepted baseline only)
+    Test Suites: 38 skipped, 588 passed, 588 of 626 total
+    Tests:       317 skipped, 42 todo, 7095 passed, 7454 total
+  PASS  full Jest
+  PASS  web build (npm run build:web)
+  PASS  web tests (npm run test:web)
+  PASS  web lint (npm run lint:web)
+== working tree after the run (informational) ==
+    ?? planning/sprint-381-td8yje/key-learnings.md
+    ?? planning/sprint-381-td8yje/retro.md
+    ?? planning/sprint-381-td8yje/verification-report.md
+== 7 passed, 0 failed ==
+exit=0

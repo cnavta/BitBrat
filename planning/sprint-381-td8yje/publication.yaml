@@ -1,0 +1,11 @@
+branch: feature/sprint-381-td8yje-sprint-tool-namespace-rework
+# Last commit before the closeout commit that adds this file; the pushed head is that closeout commit,
+# reported to the human in the handoff message (a file cannot name the commit that contains it).
+headCommit: f5e4439d
+pushStatus: pending   # set at push time; the result is reported in the handoff (pushed once, no later commit)
+pr:
+  desired: true
+  owner: human        # the human always creates PRs; the LLM never opens one
+  timing: after the human reviews the pushed branch
+  status: not-planned
+  url: null
