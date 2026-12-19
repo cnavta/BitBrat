@@ -4,6 +4,8 @@
  */
 
 import { ToolRegistry } from './tool-registry';
+import { ToolNamespacesSchema } from '../../../../common/tool-namespaces/contract';
+import { createNamespaceResolver } from '../../../../common/tool-namespaces/resolver';
 import { IDocumentStore } from '../../../../common/persistence/interfaces';
 import { ToolRegistryDocument, ToolQueryFilters } from '../types';
 import { Logger } from 'pino';
@@ -222,8 +224,15 @@ describe('ToolRegistry', () => {
         importedAt: new Date(),
         lastUpdatedAt: new Date(),
       };
+      // The override comes from the resolver (architecture.yaml `as:`), not from the writer.
+      registry.setNamespaceResolver(
+        createNamespaceResolver(
+          ToolNamespacesSchema.parse({ 'research/web': { kind: 'capability', description: 'd', tools: [{ match: 'ext-a:ext-a.search', as: 'web.search' }] } }),
+          { services: [] },
+        ),
+      );
       await registry.registerTool({ ...base, id: 'mcp:web.search', canonicalName: 'web.search' });
-      await expect(registry.registerTool({ ...base, id: 'mcp:ext-a.search', canonicalName: 'ext-a.search', advertisedName: 'web.search' })).rejects.toThrow(
+      await expect(registry.registerTool({ ...base, id: 'mcp:ext-a.search', canonicalName: 'ext-a.search' })).rejects.toThrow(
         /already exists on "mcp:web.search"/,
       );
     });

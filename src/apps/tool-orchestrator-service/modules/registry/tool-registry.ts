@@ -25,6 +25,8 @@ import { IModelRegistry } from '../models/interfaces';
 import { RbacValidator } from '../gateway/rbac-validator';
 import { NAMESPACE_PATTERN, normalizeNamespaceList, normalizeNamespacePath } from '../../../../common/mcp/namespace-endpoints';
 import { advertisedName } from '../advertisement/advertisement-builder';
+import { createNamespaceResolver, type NamespaceResolver } from '../../../../common/tool-namespaces/resolver';
+import { applyAssignment, syncNamespaces, type NamespaceSyncMode, type NamespaceSyncResult } from './namespace-sync';
 
 const COLLECTION_NAME = 'platform_tool_registry';
 
@@ -34,6 +36,12 @@ const COLLECTION_NAME = 'platform_tool_registry';
 export class ToolRegistry implements IToolRegistry {
   /** Sprint 71 (BL-009): notified after each successful delete (tool lifecycle events, cache). */
   private removalObserver?: ToolRemovalObserver;
+  /**
+   * Sprint 381 (BL-007): decides the namespaces and advertised name of every row this registry writes. Until the
+   * service sets the architecture.yaml resolver, nothing is mapped: bit.* goes to fleet/<origin>, functional tools
+   * to unassigned/<origin> (or external/<server>), so an unconfigured registry fails closed.
+   */
+  private namespaceResolver: NamespaceResolver = createNamespaceResolver(undefined, { services: [] });
 
   constructor(
     private readonly store: IDocumentStore,
@@ -47,12 +55,49 @@ export class ToolRegistry implements IToolRegistry {
     this.removalObserver = observer;
   }
 
+  /** Sprint 381: the resolver built from architecture.yaml `toolNamespaces` (see src/common/tool-namespaces/load.ts). */
+  setNamespaceResolver(resolver: NamespaceResolver): void {
+    this.namespaceResolver = resolver;
+  }
+
+  getNamespaceResolver(): NamespaceResolver {
+    return this.namespaceResolver;
+  }
+
   /**
-   * Register a new tool in the registry
-   * Sprint 67: Auto-assigns namespaces if not provided
+   * Sprint 381 (plan P-1): compares every row's namespaces and advertised name with the resolver and, by `mode`,
+   * reports (`tool_registry.namespace_drift`) or rewrites them; rows with `namespaceAssignment: 'manual'` are only
+   * reported. `rows` limits the check to those rows (a rediscovered row); default every row in the store.
+   */
+  async syncNamespaces(mode: NamespaceSyncMode, rows?: ToolRegistryDocument[]): Promise<NamespaceSyncResult> {
+    const all = rows ?? (await this.store.getAll<ToolRegistryDocument>(COLLECTION_NAME));
+    return syncNamespaces({
+      mode,
+      rows: all,
+      resolver: this.namespaceResolver,
+      logger: this.logger,
+      write: (id, updates) => this.updateTool(id, updates as Partial<ToolRegistryDocument>),
+    });
+  }
+
+  /** Sets a new row's namespaces and advertised name from the resolver, then makes sure every namespace is valid. */
+  private applyNamespaceAssignment(tool: ToolRegistryDocument): void {
+    applyAssignment(this.namespaceResolver, tool, this.logger);
+    tool.namespaces = this.normalizeNamespaces(tool.id, tool.namespaces ?? []);
+    this.validateNamespacePaths(tool.namespaces);
+  }
+
+  /**
+   * Register a new tool in the registry.
+   * Sprint 381: namespaces and advertised name from the toolNamespaces resolver; refused on a name collision.
    */
   async registerTool(tool: ToolRegistryDocument): Promise<void> {
     this.logger.debug('tool_registry.register_tool', { toolId: tool.id, source: tool.source });
+
+    // Sprint 381 (BL-007, TA 5.2): namespaces and the advertised-name override come from architecture.yaml
+    // toolNamespaces, whatever the writer passed (a manually assigned row keeps its namespaces). Before the name
+    // check, because the override is part of the name.
+    this.applyNamespaceAssignment(tool);
 
     // Sprint 381 (TA 5.1, plan P-5): advertised names are unique without a namespace qualifier, so a row whose
     // advertised name another row already has is refused and not written. `bit.*` rows are qualified by their
@@ -70,22 +115,6 @@ export class ToolRegistry implements IToolRegistry {
       );
     }
 
-    // Sprint 67: Auto-assign namespaces if not provided
-    if (!tool.namespaces || tool.namespaces.length === 0) {
-      tool.namespaces = this.assignNamespaces(tool);
-      this.logger.debug('tool_registry.namespaces_auto_assigned', {
-        toolId: tool.id,
-        canonicalName: tool.canonicalName,
-        namespaces: tool.namespaces,
-      });
-    }
-
-    // Sprint 75 (BL-028, TA 5.5): make every namespace valid before it is stored (lower-case, `-` for anything
-    // outside a-z0-9-, no empty segments, no duplicates), so a name such as "Tavily Web Search" cannot reach the registry.
-    tool.namespaces = this.normalizeNamespaces(tool.id, tool.namespaces);
-
-    // Sprint 67: Validate namespace paths (after normalising this cannot fail; it guards the invariant)
-    this.validateNamespacePaths(tool.namespaces);
 
     // Register the tool
     await this.store.set(COLLECTION_NAME, tool.id, tool);
@@ -518,7 +547,8 @@ export class ToolRegistry implements IToolRegistry {
             toolId: toolDoc.id,
           });
         } else {
-          // Register new tool
+          // Register new tool (Sprint 381: namespaces from the resolver)
+          this.applyNamespaceAssignment(toolDoc);
           await this.store.set(COLLECTION_NAME, toolDoc.id, toolDoc);
           this.logger.debug('tool_registry.import_mcp_registered', {
             toolId: toolDoc.id,
@@ -597,20 +627,6 @@ export class ToolRegistry implements IToolRegistry {
         canonicalName = sanitizedId;
       }
 
-      // Sprint 68: Clean namespace array (remove slashes, deduplicate)
-      // Extract namespace from originServer and ID structure
-      // Sprint 75 (BL-028): the origin server's name is made a valid namespace ("Tavily Web Search" gives
-      // "tavily-web-search"). This method writes rows straight to the store, so registerTool's check does not apply.
-      const namespaces: string[] = [];
-      if (bitTool.source === 'mcp' && bitTool.originServer) {
-        // Use originServer as primary namespace component
-        const originNamespace = normalizeNamespacePath(bitTool.originServer);
-        if (originNamespace !== null) namespaces.push(originNamespace);
-      }
-
-      // Additional namespaces can be derived from ID structure
-      // For now, keep it simple with just the origin server
-
       const toolDoc: ToolRegistryDocument = {
         id: sanitizedId,
         canonicalName,
@@ -618,7 +634,6 @@ export class ToolRegistry implements IToolRegistry {
         source: bitTool.source,
         sourceMetadata,
         inputSchema: bitTool.inputSchema,
-        namespaces, // Sprint 68: Clean namespace array
         rbac: {
           userRoles: {
             required: bitTool.requiredRoles || [],
@@ -677,7 +692,8 @@ export class ToolRegistry implements IToolRegistry {
             toolId: sanitizedId,
           });
         } else {
-          // Register new tool
+          // Register new tool (Sprint 381: namespaces from the resolver)
+          this.applyNamespaceAssignment(toolDoc);
           await this.store.set(COLLECTION_NAME, sanitizedId, toolDoc);
           this.logger.debug('tool_registry.import_bit_registered', {
             toolId: sanitizedId,
@@ -849,7 +865,14 @@ export class ToolRegistry implements IToolRegistry {
       lastUpdatedAt: new Date(),
     };
 
-    // Step 6: Store composition in registry
+    // Step 6: Store composition in registry. Sprint 381: namespaces from the resolver, so re-registering (a full
+    // replace) keeps them instead of dropping them; a manually assigned existing row keeps its own.
+    const previous = await this.getTool(compositionId);
+    if (previous?.namespaceAssignment === 'manual') {
+      compositionTool.namespaceAssignment = 'manual';
+      compositionTool.namespaces = previous.namespaces;
+    }
+    this.applyNamespaceAssignment(compositionTool);
     await this.store.set(COLLECTION_NAME, compositionId, compositionTool);
 
     this.logger.info('tool_registry.register_composition_success', {
@@ -1304,172 +1327,5 @@ export class ToolRegistry implements IToolRegistry {
         return segment.charAt(0).toUpperCase() + segment.slice(1);
       })
       .join(' ');
-  }
-
-  /**
-   * Auto-assign namespaces based on tool naming conventions and source metadata
-   * Sprint 67: Tool Namespacing Foundation
-   *
-   * Returns hierarchical namespace paths for a tool based on:
-   * - Tool name prefix (bit.*, tool.*, model.*, composition.*)
-   * - Tool source (internal, mcp, composition)
-   * - Semantic categorization (keywords in name/description)
-   *
-   * @param tool - Tool document to categorize
-   * @returns Array of namespace paths (e.g., ['platform/admin', 'platform', 'admin'])
-   */
-  private assignNamespaces(tool: ToolRegistryDocument): string[] {
-    const namespaces: string[] = [];
-    const name = tool.canonicalName || '';
-    const nameLower = name.toLowerCase();
-    const description = tool.description?.toLowerCase() || '';
-
-    // Defensive validation: Handle missing canonicalName
-    if (!name || name.trim() === '') {
-      this.logger.warn('tool_registry.namespace_assignment_invalid_name', {
-        toolId: tool.id,
-        source: tool.source,
-        fallback: 'uncategorized',
-      });
-      return ['uncategorized'];
-    }
-
-    // ========================================
-    // Rule 1: Platform tools (bit.* prefix)
-    // ========================================
-    if (name.startsWith('bit.')) {
-      namespaces.push('platform/admin', 'platform', 'admin');
-
-      // Specialized sub-namespaces based on function area
-      if (name.startsWith('bit.config.')) {
-        namespaces.push('platform/config', 'configuration');
-      } else if (name.startsWith('bit.flags.')) {
-        namespaces.push('platform/flags', 'feature-flags');
-      } else if (name.startsWith('bit.log.')) {
-        namespaces.push('platform/logging', 'logging');
-      } else if (['bit.info', 'bit.health', 'bit.readiness'].includes(name)) {
-        namespaces.push('platform/monitoring', 'monitoring');
-      } else if (['bit.drain', 'bit.shutdown', 'bit.restart'].includes(name)) {
-        namespaces.push('platform/lifecycle');
-      }
-    }
-
-    // ========================================
-    // Rule 2: Tool registry admin (tool.* prefix)
-    // ========================================
-    else if (name.startsWith('tool.')) {
-      namespaces.push('platform/tools', 'platform/admin', 'admin', 'tooling');
-    }
-
-    // ========================================
-    // Rule 3: Model registry admin (model.* prefix)
-    // ========================================
-    else if (name.startsWith('model.')) {
-      namespaces.push('platform/models', 'platform/admin', 'admin', 'ai/models');
-    }
-
-    // ========================================
-    // Rule 4: Composition admin (composition.* prefix)
-    // ========================================
-    else if (name.startsWith('composition.')) {
-      namespaces.push('platform/compositions', 'platform/admin', 'admin', 'tooling');
-    }
-
-    // ========================================
-    // Rule 5: Domain tools (MCP or composition source)
-    // ========================================
-    else if (tool.source === 'mcp' || tool.source === 'composition') {
-      namespaces.push('domain');
-
-      // Semantic categorization based on keywords
-
-      // Creative tools: image generation, art, design
-      const isCreativeImage =
-        nameLower.includes('image') ||
-        nameLower.includes('generate') ||
-        nameLower.includes('create') ||
-        description.includes('image') ||
-        description.includes('generate');
-
-      if (isCreativeImage) {
-        namespaces.push('domain/creative', 'domain/image', 'creative/image', 'ai/generation');
-      }
-
-      // Streaming tools: OBS, scenes, video production
-      const isStreaming =
-        nameLower.includes('obs') ||
-        nameLower.includes('scene') ||
-        nameLower.includes('stream') ||
-        description.includes('obs') ||
-        description.includes('scene');
-
-      if (isStreaming) {
-        namespaces.push('domain/streaming', 'platforms/obs', 'video/production');
-      }
-
-      // Video tools: video processing, encoding
-      const isVideo =
-        nameLower.includes('video') ||
-        description.includes('video');
-
-      if (isVideo && !isStreaming) {
-        // Don't duplicate if already categorized as streaming
-        namespaces.push('domain/video', 'creative/video');
-      }
-
-      // Story/narrative tools: writing, storytelling, plot
-      const isStory =
-        nameLower.includes('story') ||
-        nameLower.includes('narrative') ||
-        nameLower.includes('plot') ||
-        nameLower.includes('character') ||
-        description.includes('story') ||
-        description.includes('narrative');
-
-      if (isStory) {
-        namespaces.push('domain/creative', 'domain/storytelling', 'creative/writing');
-      }
-
-      // Data/analytics tools: queries, analytics, data processing
-      const isData =
-        nameLower.includes('data') ||
-        nameLower.includes('analytics') ||
-        nameLower.includes('query') ||
-        nameLower.includes('analyze') ||
-        description.includes('data') ||
-        description.includes('analytics');
-
-      if (isData) {
-        namespaces.push('domain/data', 'domain/analytics');
-      }
-
-      // If no semantic match, keep just 'domain'
-      // This is acceptable - not all domain tools need subcategories
-    }
-
-    // ========================================
-    // Fallback: Uncategorized
-    // ========================================
-    if (namespaces.length === 0) {
-      this.logger.warn('tool_registry.namespace_assignment_no_match', {
-        toolId: tool.id,
-        canonicalName: name,
-        source: tool.source,
-        fallback: 'uncategorized',
-      });
-      namespaces.push('uncategorized');
-    }
-
-    // Remove duplicates and return
-    const uniqueNamespaces = Array.from(new Set(namespaces));
-
-    this.logger.debug('tool_registry.namespaces_assigned', {
-      toolId: tool.id,
-      canonicalName: name,
-      source: tool.source,
-      namespaces: uniqueNamespaces,
-    });
-
-    return uniqueNamespaces;
   }
 }

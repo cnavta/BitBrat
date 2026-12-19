@@ -47,7 +47,7 @@ describe('tool-orchestrator external registry adapter (BL-006)', () => {
       expect(written.map((r) => r.id).sort()).toEqual(['mcp:ext-fixture/add', 'mcp:ext-fixture/echo']); // invalid schema skipped
       const echo = written.find((r) => r.id === 'mcp:ext-fixture/echo');
       expect(echo).toMatchObject({
-        canonicalName: 'ext-fixture.echo', namespaces: ['external'], source: 'mcp',
+        canonicalName: 'ext-fixture.echo', namespaces: ['external/ext-fixture'], source: 'mcp',
         sourceMetadata: { mcpServer: { name: 'ext-fixture' }, external: { remoteName: 'echo', importedVia: 'discovery', correlationId: 'req-1', requestedBy: lastImport.requestedBy } },
         rbac: { userRoles: { required: ['admin'] } },
         inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'Text to echo' } }, required: ['text'] },

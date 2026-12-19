@@ -44,7 +44,10 @@ export const EXTERNAL_SECRET_REF_PATTERN = /^EXTERNAL_MCP_[A-Z0-9_]+$/;
 export const EXTERNAL_TOOL_NAME_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/;
 export const EXTERNAL_TOOL_SCHEMA_MAX_BYTES = 16 * 1024;
 export const EXTERNAL_TOOL_DESCRIPTION_MAX_CHARS = 1024;
-/** Namespace every imported tool is registered under; its exposed name is `external.<server>.<tool>` (D5). */
+/**
+ * Holding namespace of imported tools: `external/<server>` (sprint 381; was `external`). The architecture.yaml
+ * toolNamespaces mapping can move a tool into a capability namespace instead.
+ */
 export const EXTERNAL_TOOL_NAMESPACE = 'external';
 /** Value of service_registry `kind` for imported servers. */
 export const EXTERNAL_SERVER_KIND = 'external';
@@ -384,7 +387,10 @@ export interface ValidatedTool {
   id: string;
   /** `<server>.<tool>`. */
   canonicalName: string;
-  /** `external.<server>.<tool>`: the name MCP clients and the LLM see. */
+  /**
+   * The name MCP clients and the LLM see: the canonical name `<server>.<tool>` (sprint 381), unless the
+   * toolNamespaces mapping gives the tool an `as:` name.
+   */
   exposedName: string;
   namespaces: string[];
   description: string;
@@ -403,8 +409,8 @@ export function externalToolIdentity(serverName: string, toolName: string): Pick
   return {
     id: `mcp:${serverName}/${toolName}`,
     canonicalName,
-    exposedName: `${EXTERNAL_TOOL_NAMESPACE}.${canonicalName}`,
-    namespaces: [EXTERNAL_TOOL_NAMESPACE],
+    exposedName: canonicalName,
+    namespaces: [`${EXTERNAL_TOOL_NAMESPACE}/${serverName}`],
   };
 }
 

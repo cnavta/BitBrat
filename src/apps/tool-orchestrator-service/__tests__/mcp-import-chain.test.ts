@@ -98,7 +98,7 @@ describe('external MCP import, gateway to egress and execution (BL-007 chain)', 
       summary: { registered: 2, updated: 0, skipped: 1, removed: 0 },
       requestedBy: { principal: 'importer', connectionUserId: 'brat-cli:import', clientSource: 'brat-cli' },
     });
-    expect(frame.payload.tools.map((t: any) => t.exposedName).filter(Boolean)).toEqual(['external.ext-fixture.echo', 'external.ext-fixture.add']);
+    expect(frame.payload.tools.map((t: any) => t.exposedName).filter(Boolean)).toEqual(['ext-fixture.echo', 'ext-fixture.add']);
 
     // 5. execution through ToolGateway with metrics on
     features.setOverride(FF_TOOL_EXECUTION_METRICS, 'true');

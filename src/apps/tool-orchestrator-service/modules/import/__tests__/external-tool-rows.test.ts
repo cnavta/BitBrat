@@ -34,14 +34,14 @@ describe('upsertExternalToolRow', () => {
     registry = new ToolRegistry(store as any, logger);
   });
 
-  it('registers a new row with the D5 identity (namespaces set, heuristics not run)', async () => {
+  it('registers a new row with the D5 identity (namespaces from the resolver: external/<server>)', async () => {
     const outcome = await upsertExternalToolRow(registry, input(), NOW);
     expect(outcome.status).toBe('registered');
     const row = store.peek(TOOL_REGISTRY_COLLECTION, 'mcp:ext-fixture/echo');
     expect(row).toMatchObject({
       id: 'mcp:ext-fixture/echo',
       canonicalName: 'ext-fixture.echo',
-      namespaces: ['external'],
+      namespaces: ['external/ext-fixture'],
       source: 'mcp',
       status: 'active',
       sourceMetadata: {

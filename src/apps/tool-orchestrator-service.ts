@@ -57,7 +57,9 @@ import type { IDocumentStore } from '../common/persistence/interfaces';
 import { BitLifecycleCoordinator, TOOL_REGISTRY_COLLECTION, type ToolTransitionBatch } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
 import { isToolUnavailableError } from './tool-orchestrator-service/modules/gateway/tool-unavailable-error';
 import { isServableTool } from './tool-orchestrator-service/modules/lifecycle/tool-status-policy';
-import { OWN_TOOL_NAMESPACE, ownToolGatewayHandler, ownToolRowId, rootPlanInputs, syncOwnToolRows, isOwnToolRow } from './tool-orchestrator-service/modules/registry/own-tool-rows';
+import { loadToolNamespaces } from '../common/tool-namespaces/load';
+import { DEFAULT_NAMESPACE_SYNC_MODE, parseNamespaceSyncMode, TOOL_NAMESPACE_SYNC_ENV, type NamespaceSyncMode } from './tool-orchestrator-service/modules/registry/namespace-sync';
+import { ownToolGatewayHandler, ownToolRowId, rootPlanInputs, syncOwnToolRows, isOwnToolRow } from './tool-orchestrator-service/modules/registry/own-tool-rows';
 import { RegistryWatcher } from '../common/mcp/registry-watcher';
 import {
   createMcpServerStore,
@@ -144,6 +146,8 @@ type CompositionListToolsArgs = z.infer<typeof CompositionListToolsSchema>;
 
 export class ToolOrchestratorServer extends Bit {
   private toolRegistry?: ToolRegistry;
+  /** Sprint 381 (plan P-1): TOOL_NAMESPACE_SYNC, read once at startup. */
+  private namespaceSyncMode: NamespaceSyncMode = DEFAULT_NAMESPACE_SYNC_MODE;
   private modelRegistry?: ModelRegistry;
   private toolObserver?: ToolObserver;
   private healthUpdater?: HealthUpdater;
@@ -216,6 +220,7 @@ export class ToolOrchestratorServer extends Bit {
       // every publish, so `bit.flags.set` can turn events on or off at runtime.
       this.toolEvents = this.createToolEventPublisher();
       this.toolRegistry.setRemovalObserver((removed, ctx) => this.handleToolRemoved(removed, ctx));
+      this.configureToolNamespaces(this.toolRegistry);
       this.getLogger().info('tool_orchestrator.tool_registry_initialized');
 
       // Initialize ModelRegistry module
@@ -426,6 +431,9 @@ export class ToolOrchestratorServer extends Bit {
       // Sprint 75 (BL-029, TA 5.4): every own tool gets a registry row (and a gateway handler under that row's ID).
       // After the tools are registered and before the first cache load, so the first tools/list already sees them.
       await this.syncOwnToolRowsAtStartup();
+
+      // Sprint 381 (BL-007, plan P-1): bring existing rows' namespaces in line with architecture.yaml (by mode).
+      await this.syncToolNamespacesAtStartup();
 
       // Sprint 62: Task 1.4 - Load tools from PostgreSQL BEFORE starting MCP server
       // CRITICAL: This must happen before MCP server initialization so aggregated tools
@@ -1352,6 +1360,42 @@ Returns composition metadata (id, name, version, contentHash).`,
   }
 
   /**
+   * Sprint 381 (BL-007, TA 5.2): the namespace resolver from architecture.yaml `toolNamespaces`, and the
+   * TOOL_NAMESPACE_SYNC mode (off | report | apply; default report). A missing or invalid section is logged at error
+   * and maps nothing (fail closed: functional tools go to unassigned/<service>); the service still starts.
+   */
+  private configureToolNamespaces(registry: ToolRegistry): void {
+    const logger = this.getLogger();
+    const loaded = loadToolNamespaces(Bit.loadArchitectureYaml());
+    registry.setNamespaceResolver(loaded.resolver);
+    if (loaded.status === 'ok') {
+      logger.info('tool_orchestrator.tool_namespaces_loaded', { namespaces: Object.keys(loaded.section ?? {}).length, services: loaded.services.length });
+    } else {
+      logger.error('tool_orchestrator.tool_namespaces_unavailable', {
+        status: loaded.status,
+        issues: loaded.issues.slice(0, 20),
+        effect: 'nothing is mapped: new functional tools go to unassigned/<service>; run `brat config validate`',
+      });
+    }
+    const parsed = parseNamespaceSyncMode(process.env[TOOL_NAMESPACE_SYNC_ENV]);
+    if (parsed.invalid !== undefined) {
+      logger.warn('tool_orchestrator.namespace_sync_mode_invalid', { value: parsed.invalid, using: parsed.mode, allowed: ['off', 'report', 'apply'] });
+    }
+    this.namespaceSyncMode = parsed.mode;
+    logger.info('tool_orchestrator.namespace_sync_mode', { mode: this.namespaceSyncMode });
+  }
+
+  /** Sprint 381 (plan P-1): runs the namespace sync over every row once at startup. Fail-open. */
+  private async syncToolNamespacesAtStartup(): Promise<void> {
+    if (!this.toolRegistry || this.namespaceSyncMode === 'off') return;
+    try {
+      await this.toolRegistry.syncNamespaces(this.namespaceSyncMode);
+    } catch (err) {
+      this.getLogger().error('tool_orchestrator.namespace_sync_failed', { error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  /**
    * Sprint 75 (BL-029, TA 5.4): give every own tool a registry row, `internal:tool-orchestrator/<name>`.
    *
    * - Rows are written through the document store, never `ToolRegistry.registerTool` (its duplicate check is by
@@ -1373,6 +1417,7 @@ Returns composition metadata (id, name, version, contentHash).`,
       const result = await syncOwnToolRows({
         tools: registered.map(([name, tool]) => [name, { description: tool.description, schema: tool.schema }] as const),
         serviceVersion: this.ownServiceVersion(),
+        resolver: registry.getNamespaceResolver(),
         store: {
           listOwn: async () => (await registry.queryTools({ source: ['internal'] })).filter((row) => isOwnToolRow(row)),
           put: (row) => documentStore.set(TOOL_REGISTRY_COLLECTION, row.id, row),
@@ -1390,7 +1435,7 @@ Returns composition metadata (id, name, version, contentHash).`,
 
       if (result.created.length > 0) {
         try {
-          await registry.refreshNamespaceMetadata(OWN_TOOL_NAMESPACE);
+          for (const ns of new Set(result.created.flatMap((row) => row.namespaces ?? []))) await registry.refreshNamespaceMetadata(ns);
         } catch (err) {
           logger.warn('tool_orchestrator.own_tool_rows.namespace_metadata_failed', { error: err instanceof Error ? err.message : String(err) });
         }
@@ -2711,6 +2756,9 @@ Returns composition metadata (id, name, version, contentHash).`,
             await this.toolRegistry!.updateTool(registryDoc.id, {
               lastUpdatedAt: now,
             });
+            // Sprint 381 (plan P-1): in apply mode a rediscovered row is brought in line with architecture.yaml too
+            // (report mode reports once, at startup, rather than on every Bit restart).
+            if (this.namespaceSyncMode === 'apply') await this.toolRegistry!.syncNamespaces('apply', [existing]);
             return;
           }
 

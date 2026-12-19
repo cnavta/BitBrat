@@ -4,7 +4,9 @@
  * the in-memory document store; only the namespace-prefix query is replaced (the fake store has no prefix operator).
  *
  * - root serves each own tool under its advertised name, names each row in `_meta`, and does not advertise the rows twice;
- * - `/mcp/tool-orchestrator` advertises the same names and a call through it executes;
+ * - sprint 381: the rows' namespaces come from architecture.yaml toolNamespaces (the real file, loaded by the
+ *   service): `bit.*` in fleet/tool-orchestrator, `tool.*` in admin/tools, and so on. Those namespace endpoints
+ *   advertise the same names and a call through them executes;
  * - sprint 381 (planning/sprint-381-td8yje/technical-architecture.md §5.1): names do not depend on namespaces, so an own
  *   tool has one name everywhere: `bit.*` is `tool-orchestrator.bit.*` (qualified), anything else its bare name;
  * - each row's inputSchema equals what a client receives from tools/list for the same tool;
@@ -24,7 +26,7 @@ import { readRegistryMeta } from '../../../common/mcp/registry-meta';
 import { isServableTool } from '../modules/lifecycle/tool-status-policy';
 
 const underPrefix = (ns: string, prefix: string) => ns === prefix || ns.startsWith(`${prefix}/`);
-/** Sprint 381: the name an own tool is advertised under, on root and on /mcp/tool-orchestrator alike. */
+/** Sprint 381: the name an own tool is advertised under, on root and on its namespace endpoints alike. */
 const advertised = (name: string) => (name.startsWith('bit.') ? `tool-orchestrator.${name}` : name);
 /** Derivation on root (own tools) and on a namespace endpoint (registry rows). */
 const rootDerivation = (name: string) => (name.startsWith('bit.') ? 'qualified' : 'bare');
@@ -69,6 +71,7 @@ describe('registry rows for tool-orchestrator\'s own tools (BL-029)', () => {
     publishRegistered = jest.fn().mockResolvedValue(true);
     s.toolEvents = { publishRegistered };
     s.getLogger = () => log;
+    s.configureToolNamespaces(registry); // Sprint 381: the resolver from the repository's architecture.yaml
 
     // Another Bit's rows, one with the same canonical name as an own tool (the reason rows bypass registerTool).
     fake.seed(TOOL_REGISTRY_COLLECTION, 'mcp:scheduler/bit.info', otherBitRow('mcp:scheduler/bit.info', 'bit.info', 'scheduler'));
@@ -101,7 +104,7 @@ describe('registry rows for tool-orchestrator\'s own tools (BL-029)', () => {
   describe('rows', () => {
     beforeEach(() => startServer());
 
-    it('one row per own tool, with the fields of TA 5.4', async () => {
+    it('one row per own tool, with the fields of TA 5.4 and the namespaces architecture.yaml gives it', async () => {
       const names = ownNames();
       expect(names.length).toBeGreaterThan(25); // bit.* control plane + tool.*, model.*, composition.*
       for (const name of ['tool.list', 'bit.info', 'tool.advertisement.explain', 'tool.metrics', 'composition.list_tools']) expect(names).toContain(name);
@@ -112,12 +115,16 @@ describe('registry rows for tool-orchestrator\'s own tools (BL-029)', () => {
         const r = await row(ownToolRowId(name));
         expect(r).toMatchObject({
           id: `internal:tool-orchestrator/${name}`, canonicalName: name, source: 'internal', status: 'active',
-          namespaces: ['tool-orchestrator'], sourceMetadata: { bit: { name: 'tool-orchestrator', version: expect.any(String) } },
+          sourceMetadata: { bit: { name: 'tool-orchestrator', version: expect.any(String) } },
           rbac: { userRoles: { required: [], denied: [] } }, config: { timeoutMs: 30000 }, health: { status: 'healthy' },
         });
+        expect(r.namespaces).toEqual(registry.getNamespaceResolver().resolve({ originService: 'tool-orchestrator', canonicalName: name, source: 'internal' }).namespaces);
+        expect(r.namespaces.some((ns: string) => ns.startsWith('unassigned/'))).toBe(false);
         expect(r.description).toBe(s.registeredTools.get(name).description);
         expect(r.sourceMetadata.mcpServer).toBeUndefined();
       }
+      expect((await row(ownToolRowId('bit.info'))).namespaces).toEqual(['fleet/tool-orchestrator']);
+      expect((await row(ownToolRowId('tool.list'))).namespaces).toEqual(['admin/tools']);
     });
 
     it('the rows did not touch other Bits\' rows, including the one with the same canonical name', async () => {
@@ -126,9 +133,14 @@ describe('registry rows for tool-orchestrator\'s own tools (BL-029)', () => {
         .toEqual(['internal:tool-orchestrator/bit.info', 'mcp:scheduler/bit.info']);
     });
 
-    it('the namespace has its metadata row, counting the own tools', async () => {
-      const ns = await fake.get<any>('platform_tool_namespaces', 'tool-orchestrator');
-      expect(ns).toMatchObject({ path: 'tool-orchestrator', toolCount: ownNames().length });
+    it('each namespace of the new rows has its metadata row, counting its tools', async () => {
+      const rows = await allRows();
+      const namespaces = new Set(rows.filter((r) => isOwnToolRow(r)).flatMap((r) => r.namespaces as string[]));
+      expect([...namespaces]).toEqual(expect.arrayContaining(['fleet/tool-orchestrator', 'admin/tools']));
+      for (const path of namespaces) {
+        const count = rows.filter((r) => (r.namespaces ?? []).includes(path)).length;
+        expect(await fake.get<any>('platform_tool_namespaces', path)).toMatchObject({ path, toolCount: count });
+      }
     });
 
     it('each row\'s inputSchema equals the inputSchema a real client receives from tools/list for the same tool', async () => {
@@ -243,27 +255,32 @@ describe('registry rows for tool-orchestrator\'s own tools (BL-029)', () => {
       const c = await connect('/mcp');
       const ask = async (toolId: string, endpoint: string) => textOf(await c.callTool({ name: 'tool.advertisement.explain', arguments: { toolId, endpoint } }));
       expect(await ask('internal:tool-orchestrator/tool.list', 'root')).toMatchObject({ outcome: 'advertised', advertisedName: 'tool.list', derivation: 'bare' });
-      expect(await ask('internal:tool-orchestrator/tool.list', 'ns:tool-orchestrator')).toMatchObject({ outcome: 'advertised', advertisedName: 'tool.list', derivation: 'canonical' });
+      expect(await ask('internal:tool-orchestrator/tool.list', 'ns:admin/tools')).toMatchObject({ outcome: 'advertised', advertisedName: 'tool.list', derivation: 'canonical' });
       expect(await ask('internal:tool-orchestrator/bit.info', 'root')).toMatchObject({ outcome: 'advertised', advertisedName: 'tool-orchestrator.bit.info', derivation: 'qualified' });
-      expect(await ask('internal:tool-orchestrator/bit.info', 'ns:tool-orchestrator')).toMatchObject({ outcome: 'advertised', advertisedName: 'tool-orchestrator.bit.info', derivation: 'qualified' });
+      expect(await ask('internal:tool-orchestrator/bit.info', 'ns:fleet/tool-orchestrator')).toMatchObject({ outcome: 'advertised', advertisedName: 'tool-orchestrator.bit.info', derivation: 'qualified' });
       expect(await ask('internal:tool-orchestrator/tool.list', 'ns:scheduler')).toMatchObject({ outcome: 'omitted', reason: 'not-in-namespace' });
     });
   });
 
-  describe('/mcp/tool-orchestrator', () => {
+  // Sprint 381: the own rows live in their architecture.yaml namespaces (was /mcp/tool-orchestrator).
+  describe('/mcp/fleet/tool-orchestrator and /mcp/admin', () => {
     beforeEach(() => startServer());
 
-    it('advertises every own tool under its root name, with the row in _meta, and nothing else', async () => {
-      const tools = await list('/mcp/tool-orchestrator');
-      expect(tools.map((t) => t.name).sort()).toEqual(ownNames().map(advertised).sort());
+    it('advertise every own tool under its root name, with the row in _meta, and nothing else', async () => {
+      const fleet = await list('/mcp/fleet/tool-orchestrator');
+      const admin = await list('/mcp/admin');
+      const bits = ownNames().filter((n) => n.startsWith('bit.'));
+      const rest = ownNames().filter((n) => !n.startsWith('bit.'));
+      expect(fleet.map((t) => t.name).sort()).toEqual(bits.map(advertised).sort());
+      expect(admin.map((t) => t.name).sort()).toEqual(rest.map(advertised).sort());
       for (const name of ownNames()) {
-        const t = tools.find((x) => x.name === advertised(name))!;
+        const t = [...fleet, ...admin].find((x) => x.name === advertised(name))!;
         expect(readRegistryMeta(t._meta)).toEqual({ toolId: ownToolRowId(name), derivation: namespaceDerivation(name) });
       }
     });
 
     it('a call to tool.list executes: it lists the registry', async () => {
-      const c = await connect('/mcp/tool-orchestrator');
+      const c = await connect('/mcp/admin/tools');
       const res: any = await c.callTool({ name: 'tool.list', arguments: { source: ['internal'] } });
       expect(res.isError).toBeFalsy();
       const body = textOf(res);
@@ -272,14 +289,14 @@ describe('registry rows for tool-orchestrator\'s own tools (BL-029)', () => {
     });
 
     it('a call with arguments executes with them (tool.get returns the row asked for)', async () => {
-      const c = await connect('/mcp/tool-orchestrator');
+      const c = await connect('/mcp/admin/tools');
       const res: any = await c.callTool({ name: 'tool.get', arguments: { toolId: 'mcp:scheduler/bit.info' } });
       expect(res.isError).toBeFalsy();
       expect(JSON.stringify(textOf(res))).toContain('mcp:scheduler/bit.info');
     });
 
     it('invalid arguments are refused with an error result, as on root (the handler does not run)', async () => {
-      const c = await connect('/mcp/tool-orchestrator');
+      const c = await connect('/mcp/admin/tools');
       const res: any = await c.callTool({ name: 'tool.get', arguments: {} });
       expect(res.isError).toBe(true);
       expect(textOf(res)).toMatchObject({ error: 'Invalid arguments', issues: [{ path: 'toolId' }] });
@@ -305,7 +322,7 @@ describe('registry rows for tool-orchestrator\'s own tools (BL-029)', () => {
     it('a disabled own-tool row leaves the namespace endpoint and fails fast, while root still serves the own tool', async () => {
       await registry.updateTool('internal:tool-orchestrator/bit.info', { status: 'disabled' });
       await s.loadToolsFromRegistry();
-      expect((await list('/mcp/tool-orchestrator')).map((t) => t.name)).not.toContain('tool-orchestrator.bit.info');
+      expect((await list('/mcp/fleet/tool-orchestrator')).map((t) => t.name)).not.toContain('tool-orchestrator.bit.info');
       expect((await list('/mcp')).map((t) => t.name)).toContain('tool-orchestrator.bit.info');
       expect(isServableTool(await row('internal:tool-orchestrator/bit.info'))).toBe(false);
     });

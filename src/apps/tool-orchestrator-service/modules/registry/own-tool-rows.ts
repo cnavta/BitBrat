@@ -3,25 +3,33 @@
  *
  * tool-orchestrator serves its own tools (`tool.list`, `bit.info`, ...) bare on root, and until now they had no
  * registry row, so the catalog could not find them and `_meta` could not name them. Each own tool now has one row:
- *   id `internal:tool-orchestrator/<registered name>`, source `internal`, namespaces `['tool-orchestrator']`,
+ *   id `internal:tool-orchestrator/<registered name>`, source `internal`,
  *   sourceMetadata.bit = { name: 'tool-orchestrator', version }.
+ * Sprint 381: a new row's namespaces (and advertised name) come from the architecture.yaml toolNamespaces resolver
+ * (e.g. `tool.trace` → admin/tools + admin/diagnostics, `bit.info` → fleet/tool-orchestrator); without a resolver,
+ * `bit.*` goes to fleet/tool-orchestrator and anything else to unassigned/tool-orchestrator. An existing row's
+ * namespaces are left to the namespace sync (TOOL_NAMESPACE_SYNC), so `report` never writes them here.
  *
- * Rows are written here, at startup, and never through `ToolRegistry.registerTool`: its duplicate check is by
- * canonical name and other Bits' rows already use `bit.info`. They carry no `sourceMetadata.mcpServer`, which is
- * what the heartbeat monitor and the lifecycle coordinator select rows by, so neither can ever change them.
+ * Rows are written here, at startup, and never through `ToolRegistry.registerTool`. They carry no
+ * `sourceMetadata.mcpServer`, which is what the heartbeat monitor and the lifecycle coordinator select rows by, so
+ * neither can ever change them.
  *
  * A refresh rewrites only what is derived from the code (description, input schema, identity fields). `status`,
- * `rbac`, `config`, `health`, `tags` and `importedAt` belong to whoever changed them last and are kept.
+ * `rbac`, `config`, `health`, `tags`, `importedAt` and the namespaces are kept.
  *
  * Pure except for the store passed to {@link syncOwnToolRows}: no logger, no clock of its own.
  */
 import { z } from 'zod';
 import type { ToolRegistryDocument } from '../types';
 import { sameJson } from '../import/external-tool-rows';
+import { createNamespaceResolver, type NamespaceResolver } from '../../../../common/tool-namespaces/resolver';
+import { assignmentFor } from './namespace-sync';
 
-/** Name of the service whose own tools these rows describe, and the namespace of those rows. */
+/** Name of the service whose own tools these rows describe. */
 export const OWN_TOOL_SERVICE = 'tool-orchestrator';
-export const OWN_TOOL_NAMESPACE = OWN_TOOL_SERVICE;
+
+/** Resolver used when none is given: maps nothing (bit.* to fleet/<service>, the rest to unassigned/<service>). */
+const EMPTY_RESOLVER = createNamespaceResolver(undefined, { services: [OWN_TOOL_SERVICE] });
 
 /** Registry ID of an own tool's row. */
 export function ownToolRowId(name: string, service: string = OWN_TOOL_SERVICE): string {
@@ -83,7 +91,9 @@ export function buildOwnToolRow(
   serviceVersion: string,
   now: Date,
   service: string = OWN_TOOL_SERVICE,
+  resolver: NamespaceResolver = EMPTY_RESOLVER,
 ): ToolRegistryDocument {
+  const assignment = assignmentFor(resolver, { canonicalName: name, source: 'internal', sourceMetadata: { bit: { name: service } } });
   return {
     id: ownToolRowId(name, service),
     canonicalName: name,
@@ -101,7 +111,8 @@ export function buildOwnToolRow(
     status: 'active',
     tags: [],
     relatedTools: [],
-    namespaces: [service === OWN_TOOL_SERVICE ? OWN_TOOL_NAMESPACE : service],
+    namespaces: assignment.namespaces,
+    ...(assignment.advertisedName !== undefined ? { advertisedName: assignment.advertisedName } : {}),
     importedAt: now,
     lastUpdatedAt: now,
   };
@@ -115,7 +126,6 @@ function derivedChanges(existing: ToolRegistryDocument, wanted: ToolRegistryDocu
   if (existing.source !== wanted.source) changes.source = wanted.source;
   if (!sameJson(existing.inputSchema, wanted.inputSchema)) changes.inputSchema = wanted.inputSchema;
   if (!sameJson(existing.sourceMetadata, wanted.sourceMetadata)) changes.sourceMetadata = wanted.sourceMetadata; // whole object: stores merge shallowly
-  if (!sameJson(existing.namespaces ?? [], wanted.namespaces ?? [])) changes.namespaces = wanted.namespaces;
   return changes;
 }
 
@@ -156,6 +166,8 @@ export async function syncOwnToolRows(input: {
   store: OwnToolRowStore;
   now?: Date;
   service?: string;
+  /** Sprint 381: assigns the namespaces of rows created here. */
+  resolver?: NamespaceResolver;
 }): Promise<OwnToolSyncResult> {
   const service = input.service ?? OWN_TOOL_SERVICE;
   const now = input.now ?? new Date();
@@ -168,7 +180,7 @@ export async function syncOwnToolRows(input: {
     registered.add(ownToolRowId(name, service));
     let wanted: ToolRegistryDocument;
     try {
-      wanted = buildOwnToolRow(name, tool, input.serviceVersion, now, service);
+      wanted = buildOwnToolRow(name, tool, input.serviceVersion, now, service, input.resolver);
     } catch (err) {
       result.skipped.push({ name, reason: 'schema', error: err instanceof Error ? err.message : String(err) });
       continue;

@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-381-td8yje-backlog
-  updated_at: 2026-12-19T08:30:00Z
+  updated_at: 2026-12-19T09:30:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-381-td8yje/execution-plan.md  # rev. 1, approved (REQ-005)
@@ -162,7 +162,7 @@ items:
   - id: BL-007
     title: "Route every registry writer through the resolver and add the namespace sync (off/report/apply)"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: mechanics
@@ -177,10 +177,12 @@ items:
       - "Unmapped tools are written to unassigned/<origin> with `tool_registry.namespace_unassigned` at warn."
       - "Tests: each writer, each sync mode, marker skip, unassigned path."
     verify: ["npx jest src/apps/tool-orchestrator-service"]
-    evidence: []
-    updated_at: 2026-12-19T04:30:00Z
+    evidence: ["src/common/tool-namespaces/load.ts", "src/apps/tool-orchestrator-service/modules/registry/namespace-sync.ts", "src/apps/tool-orchestrator-service/modules/registry/__tests__/namespace-sync.test.ts"]
+    updated_at: 2026-12-19T09:30:00Z
     history:
       - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+      - {at: 2026-12-19T08:35:00Z, from: todo, to: in-progress, reason: "Started: namespace-sync module, resolver loader and own-tool rows done; registry writers and service wiring next.", turn_id: REQ-005}
+      - {at: 2026-12-19T09:30:00Z, from: in-progress, to: done, reason: "All writers (registerTool, discovery adapter via registerTool, own-tool rows, external import, registerComposition incl. manual-marker keep, importFromMcp/importFromBit) take namespaces + advertisedName from the architecture.yaml resolver (configureToolNamespaces at startup; missing/invalid section \u2192 error log, maps nothing). Sprint 67 assignNamespaces deleted (no source match). TOOL_NAMESPACE_SYNC off|report|apply (default report), read once, documented in environment-variables.md, not in architecture.yaml env: \u2014 startup sync; apply also on rediscovery; manual rows only reported. Unassigned \u2192 unassigned/<origin> + tool_registry.namespace_unassigned (warn). External identity now <server>.<tool> in external/<server>. Deviation: scripts/backfill-tool-namespaces.ts and scripts/migrate-tool-canonical-names.ts (one-off Sprint 67/68 migrations with the old logic) deleted instead of ported; apply sync replaces them. Validation: tsc; 181 suites / 3111 tests; eslint.", turn_id: REQ-005}
 
   - id: BL-008
     title: "Rebuild platform_tool_namespaces from architecture.yaml and compute tool counts on read"

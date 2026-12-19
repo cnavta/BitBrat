@@ -248,7 +248,7 @@ describe('selectTools (D5, D6)', () => {
 
   it('builds the D5 identity', () => {
     expect(externalToolIdentity('ext-fixture', 'echo')).toEqual({
-      id: 'mcp:ext-fixture/echo', canonicalName: 'ext-fixture.echo', exposedName: 'external.ext-fixture.echo', namespaces: ['external'],
+      id: 'mcp:ext-fixture/echo', canonicalName: 'ext-fixture.echo', exposedName: 'ext-fixture.echo', namespaces: ['external/ext-fixture'],
     });
     expect(externalToolIdentity(`ext-${'a'.repeat(41)}`, 'x'.repeat(64)).exposedName.length).toBeLessThanOrEqual(128);
   });

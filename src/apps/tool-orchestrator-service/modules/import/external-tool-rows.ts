@@ -3,7 +3,8 @@
  *
  * One function writes an external tool row, used by both the import handler (with the request's
  * provenance) and the McpClientManager discovery path through the registry adapter (reconnects):
- * - identity (D5): id `mcp:<server>/<tool>`, canonicalName `<server>.<tool>`, namespaces ['external']
+ * - identity (D5): id `mcp:<server>/<tool>`, canonicalName `<server>.<tool>`; namespaces from the toolNamespaces
+ *   resolver when registered (sprint 381: `external/<server>` unless architecture.yaml maps the tool)
  *   (set explicitly, so the registry's keyword heuristics never run), source 'mcp',
  *   sourceMetadata.mcpServer.name = <server> (status gate, metrics and tool events work unchanged),
  *   sourceMetadata.external = { remoteName, correlationId?, requestedBy?, importedVia, importedAt };
