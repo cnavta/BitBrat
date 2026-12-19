@@ -1233,6 +1233,151 @@ services:
     secrets:
       - MCP_AUTH_TOKEN
       - ADMIN_UI_SESSION_SECRET
+# Sprint 381 — tool namespaces (planning/sprint-381-td8yje/technical-architecture.md; guide: documentation/guides/tool-namespaces.md).
+# capability: every functional tool is in exactly one. view: a purpose-targeted set of tools a capability already covers.
+# group: a top-level parent. holding: generated children (fleet/<service>, external/<server>, unassigned/<server>).
+# Tool entries are "<service>:<canonicalName glob>"; an external server uses { match, as? } (`as` renames it for agents).
+# bit.* tools are never listed: they always go to fleet/<origin service> and are advertised as <service>.bit.*.
+# A functional tool no entry matches goes to unassigned/<service>, which no consumer profile includes (fail closed).
+toolNamespaces:
+  chat:
+    kind: group
+    description: Audience-facing interaction
+    audience: [chat]
+  chat/creative:
+    kind: capability
+    description: Generate images for chat users
+    audience: [chat]
+    tools: ["image-gen-mcp:image.*", "composition:image.generate_with_notes"]
+  chat/story:
+    kind: capability
+    description: Run interactive choose-your-own-adventure stories
+    audience: [chat]
+    tools: ["story-engine-mcp:story.*"]
+  chat/bidding:
+    kind: capability
+    description: Run audience bidding sessions and read results
+    audience: [chat]
+    tools: ["utility:bid.*"]
+  chat/counters:
+    kind: capability
+    description: Create and update audience counters
+    audience: [chat]
+    tools: ["utility:counter.*"]
+  chat/moderation:
+    kind: view
+    description: Let a chat agent act on abusive users
+    audience: [chat]
+    tools: ["auth:user.ban"]
+  chat/memory:
+    kind: view
+    description: Let a chat agent read stored user notes and world state, without write access
+    audience: [chat]
+    tools: ["state-engine:state.get"]
+  research:
+    kind: group
+    description: Find and read information outside the platform
+    audience: [chat, operator]
+  research/web:
+    kind: capability
+    description: Search the web and extract page content
+    audience: [chat, operator]
+    tools:
+      - { match: "tavily-web-search:tavily-search", as: web.search }
+      - { match: "tavily-web-search:tavily-extract", as: web.extract }
+  data:
+    kind: group
+    description: Platform state and stored events
+    audience: [chat, operator, platform]
+  data/state:
+    kind: capability
+    description: Read state keys and propose state mutations
+    audience: [chat, operator]
+    tools: ["state-engine:state.*"]
+  data/claims:
+    kind: capability
+    description: Retrieve event snapshots and temporary blobs by claim
+    audience: [platform]
+    tools: ["claim-check:claim.*"]
+  automation:
+    kind: group
+    description: Scheduled, reactive and routed platform behaviour
+    audience: [operator]
+  automation/schedules:
+    kind: capability
+    description: Create and manage scheduled events
+    audience: [operator]
+    tools: ["scheduler:schedule.*"]
+  automation/reflexes:
+    kind: capability
+    description: Create, test and manage reflexes
+    audience: [operator]
+    tools: ["reflex:reflex.*"]
+  automation/routing:
+    kind: capability
+    description: Create and inspect routing rules
+    audience: [operator]
+    tools: ["event-router:rule.*"]
+  automation/observers:
+    kind: capability
+    description: Manage event-stream observers and read their metrics
+    audience: [operator]
+    tools: ["event-stream-analyzer:observer.*"]
+  automation/stream:
+    kind: capability
+    description: Control stream production (OBS scenes, sources, media); reserved while obs-mcp is inactive
+    audience: [operator, reflexes]
+    tools: ["obs-mcp:*"]
+  admin:
+    kind: group
+    description: Administer the tool registry, compositions, models and identities
+    audience: [admin]
+  admin/tools:
+    kind: capability
+    description: Inspect, configure and trace registry tools
+    audience: [admin]
+    tools: ["tool-orchestrator:tool.*"]
+  admin/compositions:
+    kind: capability
+    description: Register and manage tool compositions
+    audience: [admin]
+    tools: ["tool-orchestrator:composition.*"]
+  admin/models:
+    kind: capability
+    description: Register models and read model metrics
+    audience: [admin]
+    tools: ["tool-orchestrator:model.*"]
+  admin/identity:
+    kind: capability
+    description: Manage users, bans and API tokens (restricted)
+    audience: [admin]
+    tools: ["auth:user.*", "auth:token.*"]
+  admin/diagnostics:
+    kind: view
+    description: Read-only troubleshooting of a request or a misbehaving tool, without any write tool
+    audience: [admin, operator]
+    tools:
+      - "tool-orchestrator:tool.trace"
+      - "tool-orchestrator:tool.health"
+      - "tool-orchestrator:tool.metrics"
+      - "tool-orchestrator:tool.invocations"
+      - "tool-orchestrator:model.metrics"
+      - "claim-check:claim.event.status"
+      - "claim-check:claim.event.retrieve"
+      - "reflex:reflex.stats"
+      - "event-stream-analyzer:observer.metrics"
+  fleet:
+    kind: holding
+    description: Control plane (bit.*) of one Bit, as fleet/<service>
+    audience: [ops]
+  external:
+    kind: holding
+    description: Imported external MCP tools awaiting review, as external/<server>
+    audience: [admin]
+  unassigned:
+    kind: holding
+    description: Tools with no mapping, as unassigned/<service>; no consumer profile includes them
+    audience: [admin]
 executionContexts:
   local:
     description: Local Docker development environment

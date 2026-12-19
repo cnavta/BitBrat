@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-381-td8yje-backlog
-  updated_at: 2026-12-19T07:00:00Z
+  updated_at: 2026-12-19T07:30:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-381-td8yje/execution-plan.md  # rev. 1, approved (REQ-005)
@@ -116,7 +116,7 @@ items:
   - id: BL-005
     title: "Author the toolNamespaces section in architecture.yaml and prove it with the golden test"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: contract
@@ -129,10 +129,11 @@ items:
       - "Golden test: every row of the BL-001 fixture, with the TA §4.1 renames applied, resolves to exactly its TA §4 namespaces; 0 unassigned; all advertised names unique across the fixture; bit.* rows land only in fleet/<service>."
       - "`npm run brat -- config validate` passes."
     verify: ["npx jest src/common/tool-namespaces", "npm run brat -- config validate"]
-    evidence: []
-    updated_at: 2026-12-19T04:30:00Z
+    evidence: ["architecture.yaml", "src/common/tool-namespaces/__tests__/golden.test.ts"]
+    updated_at: 2026-12-19T07:30:00Z
     history:
       - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+      - {at: 2026-12-19T07:30:00Z, from: todo, to: done, reason: "architecture.yaml toolNamespaces: 16 capabilities (incl. reserved automation/stream = obs-mcp:*), 3 views, 5 groups, 3 holdings, descriptions and audiences from TA \u00a73. Golden test: 289 fixture rows after the 36 source renames \u2192 215 bit.* only in fleet/<service> (19 services), 74 functional rows exactly as TA \u00a74.1, 0 unassigned/external, Tavily advertised as web.search/web.extract, all advertised names unique. A deliberate YAML mutation makes it fail. config validate passes.", turn_id: REQ-005}
 
   # ---------------------------------------------------------------- M2 mechanics
   - id: BL-006
