@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-381-td8yje-backlog
-  updated_at: 2026-12-19T07:30:00Z
+  updated_at: 2026-12-19T08:30:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-381-td8yje/execution-plan.md  # rev. 1, approved (REQ-005)
@@ -139,7 +139,7 @@ items:
   - id: BL-006
     title: "Make advertised names independent of namespaces"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: mechanics
@@ -153,10 +153,11 @@ items:
       - "explain.ts, the tool-workbench contracts (src/types/tool-workbench.ts) and web/admin-ui why-absent use the new rule; their tests are updated."
       - "Registering a functional row whose advertised name equals an existing row's is refused with `tool_registry.name_collision` (error) and the row is not written."
     verify: ["npx jest src/apps/tool-orchestrator-service", "npx jest src/services/admin-ui", "npm run test:web"]
-    evidence: []
-    updated_at: 2026-12-19T04:30:00Z
+    evidence: ["src/apps/tool-orchestrator-service/modules/advertisement/advertisement-builder.ts", "src/apps/tool-orchestrator-service/modules/registry/tool-registry.ts", "src/types/tool-workbench.ts", "documentation/guides/tool-orchestrator.md"]
+    updated_at: 2026-12-19T08:30:00Z
     history:
       - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+      - {at: 2026-12-19T08:30:00Z, from: todo, to: done, reason: "Name rule in advertisement-builder: bit.* \u2192 <origin>.<canonical> (qualified, incl. own bit.* on root as tool-orchestrator.bit.*), registry advertisedName \u2192 override, else canonical; 128-char truncation kept as guard; abbreviation removed. Derivations now qualified/override/canonical/truncated/bare (tool-workbench contract, registry-meta). registerTool refuses an advertised-name collision (tool_registry.name_collision, row not written), replacing the canonical-name duplicate check that blocked a new Bit's bit.* rows. explain.ts follows via planAdvertisements; why-absent shows the new derivation. Tests: 159 suites / 2788 tests (tool-orchestrator, admin-ui, common, types) + web 236; tsc and eslint clean. Docs: tool-orchestrator guide name table, workbench guide.", turn_id: REQ-005}
 
   - id: BL-007
     title: "Route every registry writer through the resolver and add the namespace sync (off/report/apply)"

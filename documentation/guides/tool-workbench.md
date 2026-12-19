@@ -63,7 +63,7 @@ With `differencesOnly: false`, `tools.compare` returns the same rows, summary an
 | Badge | `difference` | Meaning |
 |---|---|---|
 | Same | `same` | Advertised on both sides under the same name |
-| Different spelling | `spelling` | Advertised on both, under different names (e.g. namespaced vs abbreviated) |
+| Different spelling | `spelling` | Advertised on both, under different names (e.g. one side truncated, or an older build) |
 | Only on A / Only on B | `only-a` / `only-b` | Advertised on one side; the other side was captured completely and does not have it |
 | Indeterminate | `indeterminate` | At least one side is **unknown** (see below), so no difference can be claimed |
 
@@ -82,7 +82,7 @@ The workbench never guesses. A value that could not be established is shown as u
 | Why absent here? | "Cause: Unknown." (`outcome: unknown`) | tool-orchestrator could not be asked or answered in an unexpected form; no reason is invented |
 | `registry.available: false` | registry-derived columns empty | The registry snapshot could not be read; observations are still shown |
 
-**Identity evidence**: tool-orchestrator puts the registry ID of each advertised tool in `tools/list` `_meta` under `bitbrat.ai/registry` as `{ toolId, derivation }` (Sprint 75). That assertion is how the workbench knows that `utility.web_search` on one endpoint and `web_search` on another are the same tool. See [tool-orchestrator: advertised names and `_meta`](./tool-orchestrator.md#advertised-names-_meta-and-the-explanation-read-sprint-75).
+**Identity evidence**: tool-orchestrator puts the registry ID of each advertised tool in `tools/list` `_meta` under `bitbrat.ai/registry` as `{ toolId, derivation }` (Sprint 75). That assertion is how the workbench knows that two differently spelled names (for example, one truncated) are the same tool. See [tool-orchestrator: advertised names and `_meta`](./tool-orchestrator.md#advertised-names-_meta-and-the-explanation-read-sprint-75).
 
 ---
 

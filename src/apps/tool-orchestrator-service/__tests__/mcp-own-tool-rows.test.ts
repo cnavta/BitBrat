@@ -3,11 +3,13 @@
  * real MCP SDK clients over HTTP. The startup path (register own tools, sync rows, load the cache) runs for real over
  * the in-memory document store; only the namespace-prefix query is replaced (the fake store has no prefix operator).
  *
- * - root keeps the bare names, names each row in `_meta` with derivation `bare`, and does not advertise the rows twice;
- * - `/mcp/tool-orchestrator` advertises `tool-orchestrator.<name>` and a call through it executes;
+ * - root serves each own tool under its advertised name, names each row in `_meta`, and does not advertise the rows twice;
+ * - `/mcp/tool-orchestrator` advertises the same names and a call through it executes;
+ * - sprint 381 (planning/sprint-381-td8yje/technical-architecture.md §5.1): names do not depend on namespaces, so an own
+ *   tool has one name everywhere: `bit.*` is `tool-orchestrator.bit.*` (qualified), anything else its bare name;
  * - each row's inputSchema equals what a client receives from tools/list for the same tool;
  * - `tool.registered.v2` goes out for newly created rows only; rows of vanished tools are deleted;
- * - a failing sync leaves root as it was (bare names, no `_meta`).
+ * - a failing sync leaves root as it was (the same names, no `_meta`).
  */
 import type { Server } from 'http';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
@@ -22,6 +24,11 @@ import { readRegistryMeta } from '../../../common/mcp/registry-meta';
 import { isServableTool } from '../modules/lifecycle/tool-status-policy';
 
 const underPrefix = (ns: string, prefix: string) => ns === prefix || ns.startsWith(`${prefix}/`);
+/** Sprint 381: the name an own tool is advertised under, on root and on /mcp/tool-orchestrator alike. */
+const advertised = (name: string) => (name.startsWith('bit.') ? `tool-orchestrator.${name}` : name);
+/** Derivation on root (own tools) and on a namespace endpoint (registry rows). */
+const rootDerivation = (name: string) => (name.startsWith('bit.') ? 'qualified' : 'bare');
+const namespaceDerivation = (name: string) => (name.startsWith('bit.') ? 'qualified' : 'canonical');
 const logger = () => ({ debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() });
 
 const otherBitRow = (id: string, canonicalName: string, bit: string) => ({
@@ -128,9 +135,9 @@ describe('registry rows for tool-orchestrator\'s own tools (BL-029)', () => {
       const tools = await list('/mcp');
       let compared = 0;
       for (const name of ownNames()) {
-        const advertised = tools.find((t) => t.name === name);
-        expect(advertised).toBeDefined();
-        expect((await row(ownToolRowId(name))).inputSchema).toEqual(advertised!.inputSchema);
+        const tool = tools.find((t) => t.name === advertised(name));
+        expect(tool).toBeDefined();
+        expect((await row(ownToolRowId(name))).inputSchema).toEqual(tool!.inputSchema);
         compared++;
       }
       expect(compared).toBe(ownNames().length);
@@ -190,50 +197,55 @@ describe('registry rows for tool-orchestrator\'s own tools (BL-029)', () => {
   describe('root /mcp', () => {
     beforeEach(() => startServer());
 
-    it('keeps the bare names and names each row in _meta with derivation bare', async () => {
+    it('serves own tools under their advertised names (bit.* qualified, others bare) and names each row in _meta', async () => {
       const tools = await list('/mcp');
       for (const name of ownNames()) {
-        const t = tools.find((x) => x.name === name)!;
+        const t = tools.find((x) => x.name === advertised(name))!;
         expect(t).toBeDefined();
-        expect(readRegistryMeta(t._meta)).toEqual({ toolId: ownToolRowId(name), derivation: 'bare' });
+        expect(readRegistryMeta(t._meta)).toEqual({ toolId: ownToolRowId(name), derivation: rootDerivation(name) });
       }
     });
 
     it('does not advertise the rows a second time', async () => {
       const tools = await list('/mcp');
-      expect(tools.filter((t) => t.name.startsWith('tool-orchestrator.'))).toEqual([]);
+      const names = tools.map((t) => t.name);
+      expect(new Set(names).size).toBe(names.length); // no name twice
       const metaIds = tools.map((t) => { const m = readRegistryMeta(t._meta); return typeof m === 'object' ? m.toolId : undefined; }).filter(Boolean);
       expect(new Set(metaIds).size).toBe(metaIds.length); // one name per row
-      // own tools (bare) + the other Bit's two tools, namespaced
-      expect(tools.map((t) => t.name).sort()).toEqual([...ownNames(), 'scheduler.bit.info', 'scheduler.create_schedule'].sort());
+      // own tools + the other Bit's two tools (its bit.* qualified with its service, its functional tool by canonical name)
+      expect(names.sort()).toEqual([...ownNames().map(advertised), 'scheduler.bit.info', 'create_schedule'].sort());
     });
 
     it('registry tools are advertised as before', async () => {
       const tools = await list('/mcp');
-      expect(readRegistryMeta(tools.find((t) => t.name === 'scheduler.bit.info')!._meta)).toEqual({ toolId: 'mcp:scheduler/bit.info', derivation: 'namespaced' });
+      expect(readRegistryMeta(tools.find((t) => t.name === 'scheduler.bit.info')!._meta)).toEqual({ toolId: 'mcp:scheduler/bit.info', derivation: 'qualified' });
+      expect(readRegistryMeta(tools.find((t) => t.name === 'create_schedule')!._meta)).toEqual({ toolId: 'mcp:scheduler/create_schedule', derivation: 'canonical' });
     });
 
     it('own tools stay outside the cap', async () => {
       process.env.MCP_MAX_TOOLS_LIST = '1';
       try {
         const names = (await list('/mcp')).map((t) => t.name);
-        expect(names.filter((n) => ownNames().includes(n)).sort()).toEqual([...ownNames()].sort());
-        expect(names.filter((n) => n.startsWith('scheduler.'))).toHaveLength(1); // the cap applies to registry tools only
+        const own = ownNames().map(advertised);
+        expect(names.filter((n) => own.includes(n)).sort()).toEqual([...own].sort());
+        expect(names.filter((n) => n === 'scheduler.bit.info' || n === 'create_schedule')).toHaveLength(1); // the cap applies to registry tools only
       } finally { delete process.env.MCP_MAX_TOOLS_LIST; }
     });
 
-    it('a call to a bare own tool still executes on root', async () => {
+    it('a call to an own tool still executes on root', async () => {
       const c = await connect('/mcp');
-      const res: any = await c.callTool({ name: 'bit.info', arguments: {} });
+      const res: any = await c.callTool({ name: 'tool-orchestrator.bit.info', arguments: {} });
       expect(res.isError).toBeFalsy();
       expect(textOf(res)).toMatchObject({ name: expect.any(String) });
     });
 
-    it('explanation: an own-tool row is advertised bare on root and as tool-orchestrator.<name> on its namespace', async () => {
+    it('explanation: an own-tool row has the same name on root and on its namespace', async () => {
       const c = await connect('/mcp');
       const ask = async (toolId: string, endpoint: string) => textOf(await c.callTool({ name: 'tool.advertisement.explain', arguments: { toolId, endpoint } }));
       expect(await ask('internal:tool-orchestrator/tool.list', 'root')).toMatchObject({ outcome: 'advertised', advertisedName: 'tool.list', derivation: 'bare' });
-      expect(await ask('internal:tool-orchestrator/tool.list', 'ns:tool-orchestrator')).toMatchObject({ outcome: 'advertised', advertisedName: 'tool-orchestrator.tool.list', derivation: 'namespaced' });
+      expect(await ask('internal:tool-orchestrator/tool.list', 'ns:tool-orchestrator')).toMatchObject({ outcome: 'advertised', advertisedName: 'tool.list', derivation: 'canonical' });
+      expect(await ask('internal:tool-orchestrator/bit.info', 'root')).toMatchObject({ outcome: 'advertised', advertisedName: 'tool-orchestrator.bit.info', derivation: 'qualified' });
+      expect(await ask('internal:tool-orchestrator/bit.info', 'ns:tool-orchestrator')).toMatchObject({ outcome: 'advertised', advertisedName: 'tool-orchestrator.bit.info', derivation: 'qualified' });
       expect(await ask('internal:tool-orchestrator/tool.list', 'ns:scheduler')).toMatchObject({ outcome: 'omitted', reason: 'not-in-namespace' });
     });
   });
@@ -241,18 +253,18 @@ describe('registry rows for tool-orchestrator\'s own tools (BL-029)', () => {
   describe('/mcp/tool-orchestrator', () => {
     beforeEach(() => startServer());
 
-    it('advertises tool-orchestrator.<name> for every own tool, with the row in _meta, and nothing else', async () => {
+    it('advertises every own tool under its root name, with the row in _meta, and nothing else', async () => {
       const tools = await list('/mcp/tool-orchestrator');
-      expect(tools.map((t) => t.name).sort()).toEqual(ownNames().map((n) => `tool-orchestrator.${n}`).sort());
+      expect(tools.map((t) => t.name).sort()).toEqual(ownNames().map(advertised).sort());
       for (const name of ownNames()) {
-        const t = tools.find((x) => x.name === `tool-orchestrator.${name}`)!;
-        expect(readRegistryMeta(t._meta)).toEqual({ toolId: ownToolRowId(name), derivation: 'namespaced' });
+        const t = tools.find((x) => x.name === advertised(name))!;
+        expect(readRegistryMeta(t._meta)).toEqual({ toolId: ownToolRowId(name), derivation: namespaceDerivation(name) });
       }
     });
 
-    it('a call to tool-orchestrator.tool.list executes: it lists the registry', async () => {
+    it('a call to tool.list executes: it lists the registry', async () => {
       const c = await connect('/mcp/tool-orchestrator');
-      const res: any = await c.callTool({ name: 'tool-orchestrator.tool.list', arguments: { source: ['internal'] } });
+      const res: any = await c.callTool({ name: 'tool.list', arguments: { source: ['internal'] } });
       expect(res.isError).toBeFalsy();
       const body = textOf(res);
       expect(body.count).toBe(ownNames().length);
@@ -261,14 +273,14 @@ describe('registry rows for tool-orchestrator\'s own tools (BL-029)', () => {
 
     it('a call with arguments executes with them (tool.get returns the row asked for)', async () => {
       const c = await connect('/mcp/tool-orchestrator');
-      const res: any = await c.callTool({ name: 'tool-orchestrator.tool.get', arguments: { toolId: 'mcp:scheduler/bit.info' } });
+      const res: any = await c.callTool({ name: 'tool.get', arguments: { toolId: 'mcp:scheduler/bit.info' } });
       expect(res.isError).toBeFalsy();
       expect(JSON.stringify(textOf(res))).toContain('mcp:scheduler/bit.info');
     });
 
     it('invalid arguments are refused with an error result, as on root (the handler does not run)', async () => {
       const c = await connect('/mcp/tool-orchestrator');
-      const res: any = await c.callTool({ name: 'tool-orchestrator.tool.get', arguments: {} });
+      const res: any = await c.callTool({ name: 'tool.get', arguments: {} });
       expect(res.isError).toBe(true);
       expect(textOf(res)).toMatchObject({ error: 'Invalid arguments', issues: [{ path: 'toolId' }] });
     });
@@ -290,24 +302,24 @@ describe('registry rows for tool-orchestrator\'s own tools (BL-029)', () => {
       expect((await call({})).status).toBe(404);
     });
 
-    it('a disabled own-tool row leaves the namespace endpoint and fails fast, while root still serves the bare tool', async () => {
+    it('a disabled own-tool row leaves the namespace endpoint and fails fast, while root still serves the own tool', async () => {
       await registry.updateTool('internal:tool-orchestrator/bit.info', { status: 'disabled' });
       await s.loadToolsFromRegistry();
       expect((await list('/mcp/tool-orchestrator')).map((t) => t.name)).not.toContain('tool-orchestrator.bit.info');
-      expect((await list('/mcp')).map((t) => t.name)).toContain('bit.info');
+      expect((await list('/mcp')).map((t) => t.name)).toContain('tool-orchestrator.bit.info');
       expect(isServableTool(await row('internal:tool-orchestrator/bit.info'))).toBe(false);
     });
   });
 
   describe('fail-open and self-import', () => {
-    it('when the sync fails, root still serves every own tool bare, without a registry key', async () => {
+    it('when the sync fails, root still serves every own tool under the same name, without a registry key', async () => {
       await startServer({ sync: false });
       registry.queryTools = jest.fn().mockRejectedValue(new Error('registry is down'));
       await s.syncOwnToolRowsAtStartup();
       expect(log.warn).toHaveBeenCalledWith('tool_orchestrator.own_tool_rows.sync_failed', expect.objectContaining({ error: 'registry is down' }));
       s.toolCache = [];
       const tools = await list('/mcp');
-      expect(tools.map((t) => t.name).sort()).toEqual([...ownNames()].sort());
+      expect(tools.map((t) => t.name).sort()).toEqual(ownNames().map(advertised).sort());
       expect(tools.every((t) => readRegistryMeta(t._meta) === 'absent')).toBe(true);
     });
 

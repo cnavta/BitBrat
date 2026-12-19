@@ -4,7 +4,7 @@ import { createApiHarness, type ApiHarness } from './support/api-harness';
 import { jsonToolResult, StubMcpServer, type StubReply, type StubRequest } from './support/stub-mcp-server';
 
 const ADVERTISED = {
-  toolId: 'mcp:alpha', endpoint: 'ns:utility', outcome: 'advertised', advertisedName: 'utility.alpha', derivation: 'namespaced',
+  toolId: 'mcp:alpha', endpoint: 'ns:utility', outcome: 'advertised', advertisedName: 'utility.alpha', derivation: 'canonical',
   evaluatedAt: '2026-12-12T03:00:00.000Z',
 };
 const OMITTED = {

@@ -143,6 +143,16 @@ export interface ToolRegistryDocument {
   category?: string;
   relatedTools: string[];
   namespaces?: string[]; // Sprint 67: Hierarchical namespace paths for tool categorization
+  /**
+   * Sprint 381: advertised-name override from the toolNamespaces mapping (`as:`, external tools only).
+   * Absent or null (a cleared override): the name is the canonical name (`bit.*`: `<service>.<canonicalName>`).
+   */
+  advertisedName?: string | null;
+  /**
+   * Sprint 381 / sprint 380: `manual` when a person set this row's namespaces; the namespace sync then leaves
+   * them alone (TA Q3: YAML seeds, a manual edit wins). Absent: namespaces follow architecture.yaml.
+   */
+  namespaceAssignment?: 'manual';
   lifecycle?: ToolLifecycleInfo; // Sprint 70: Bit lifecycle bookkeeping (see ToolLifecycleInfo)
   importedAt: Date;
   lastHealthCheckAt?: Date;

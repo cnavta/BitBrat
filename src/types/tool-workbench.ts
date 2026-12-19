@@ -14,8 +14,12 @@ import { z } from 'zod';
 /** A valid namespace path. Same rule as `NAMESPACE_PATTERN` in src/common/mcp/namespace-endpoints.ts (a test keeps them equal). */
 export const NAMESPACE_PATH_PATTERN = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/;
 
-/** How an advertised name was derived from a registry tool (technical-architecture.md section 5.1). */
-export const DERIVATIONS = ['namespaced', 'abbreviated', 'truncated', 'bare'] as const;
+/**
+ * How an advertised name was derived (sprint 381, planning/sprint-381-td8yje/technical-architecture.md §5.1).
+ * `qualified`: `bit.*` as `<service>.bit.*`; `override`: the registry `advertisedName` (external `as:`);
+ * `canonical`: the canonical name; `truncated`: cut to the 128-character limit; `bare`: an own tool without a row rule.
+ */
+export const DERIVATIONS = ['qualified', 'override', 'canonical', 'truncated', 'bare'] as const;
 export const derivationSchema = z.enum(DERIVATIONS);
 export type Derivation = z.infer<typeof derivationSchema>;
 

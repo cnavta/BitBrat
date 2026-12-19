@@ -121,7 +121,7 @@ describe('the catalog view', () => {
     serve(() => ({
       body: catalog({
         observedNames: [
-          { name: 'utility.get_state', endpoint: 'ns:utility', capturedAt: AT, identity: { kind: 'endpoint-asserted', toolId: 'mcp:get_state', derivation: 'namespaced', registryRecord: 'found' } },
+          { name: 'utility.get_state', endpoint: 'ns:utility', capturedAt: AT, identity: { kind: 'endpoint-asserted', toolId: 'mcp:get_state', derivation: 'canonical', registryRecord: 'found' } },
           { name: 'mystery', endpoint: 'root', capturedAt: AT, identity: { kind: 'unresolved', reason: 'no-assertion' } },
         ],
       }),

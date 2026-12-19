@@ -22,7 +22,7 @@ const obs = (endpoint: string) => ({ endpoint, path: endpoint === 'root' ? '/mcp
 const GROCKLE: Inspection = {
   selection: 'tool:composition:grockle',
   resolution: 'registry-tool',
-  identityEvidence: { kind: 'endpoint-asserted', toolId: 'composition:grockle', derivation: 'namespaced', registryRecord: 'found' },
+  identityEvidence: { kind: 'endpoint-asserted', toolId: 'composition:grockle', derivation: 'canonical', registryRecord: 'found' },
   tool: {
     id: 'composition:grockle',
     canonicalName: 'grockle',

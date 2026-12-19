@@ -121,3 +121,21 @@ export function createNamespaceResolver(section: ToolNamespaces | undefined, opt
     },
   };
 }
+
+/** The parts of a registry row that say where it came from. */
+export interface ToolOriginFields {
+  source: ToolSource;
+  sourceMetadata?: { mcpServer?: { name?: string }; bit?: { name?: string } } | null;
+}
+
+/**
+ * Origin service of a registry row, as a namespace segment: `composition` for compositions, otherwise the MCP
+ * server (or Bit) that serves it; tool-orchestrator's own rows carry `bit.name = tool-orchestrator`. `unknown`
+ * when nothing usable is recorded.
+ */
+export function toolOrigin(row: ToolOriginFields): string {
+  if (row.source === 'composition') return COMPOSITION_ORIGIN;
+  const meta = row.sourceMetadata ?? {};
+  const raw = row.source === 'internal' ? (meta.bit?.name ?? meta.mcpServer?.name) : (meta.mcpServer?.name ?? meta.bit?.name);
+  return raw ? originSegment(raw) : UNKNOWN_ORIGIN;
+}

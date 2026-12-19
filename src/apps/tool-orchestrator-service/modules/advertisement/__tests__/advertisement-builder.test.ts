@@ -12,8 +12,8 @@ import {
   type ToolGroup,
 } from '../advertisement-builder';
 
-const tool = (id: string, canonicalName: string | undefined, namespaces?: string[]): ToolRegistryDocument =>
-  ({ id, canonicalName, namespaces, status: 'active', source: 'mcp' }) as unknown as ToolRegistryDocument;
+const tool = (id: string, canonicalName: string | undefined, namespaces?: string[], origin = 'svc'): ToolRegistryDocument =>
+  ({ id, canonicalName, namespaces, status: 'active', source: 'mcp', sourceMetadata: { mcpServer: { name: origin } } }) as unknown as ToolRegistryDocument;
 
 /** The hash exactly as tool-orchestrator-service.ts has computed it since Sprint 68. */
 const legacyHash = (id: string): string =>
@@ -29,59 +29,51 @@ describe('toolNameHash', () => {
   });
 });
 
+// Sprint 381 (TA 5.1): the name never depends on namespaces.
 describe('advertisedName', () => {
-  it('joins every namespace with "." before the canonical name', () => {
-    expect(advertisedName(tool('t', 'bit.health', ['platform/admin', 'platform']))).toEqual({ name: 'platform/admin.platform.bit.health', derivation: 'namespaced' });
-    expect(advertisedName(tool('t', 'grockle', ['domain', 'domain/creative', 'domain/image', 'creative/image', 'ai/generation']))).toEqual({
-      name: 'domain.domain/creative.domain/image.creative/image.ai/generation.grockle',
-      derivation: 'namespaced',
+  const row = (over: Partial<ToolRegistryDocument> & { id: string; canonicalName?: string }): ToolRegistryDocument =>
+    ({ status: 'active', source: 'mcp', sourceMetadata: { mcpServer: { name: 'utility' } }, ...over }) as unknown as ToolRegistryDocument;
+
+  it('qualifies bit.* with the origin service, whatever its namespaces', () => {
+    expect(advertisedName(row({ id: 't', canonicalName: 'bit.health', namespaces: ['fleet/utility'] }))).toEqual({ name: 'utility.bit.health', derivation: 'qualified' });
+    expect(advertisedName(row({ id: 't', canonicalName: 'bit.health', namespaces: ['a', 'b'] }))).toEqual({ name: 'utility.bit.health', derivation: 'qualified' });
+    expect(
+      advertisedName(row({ id: 't', canonicalName: 'bit.info', source: 'internal', sourceMetadata: { bit: { name: 'tool-orchestrator' } } })),
+    ).toEqual({ name: 'tool-orchestrator.bit.info', derivation: 'qualified' });
+    expect(advertisedName(row({ id: 't', canonicalName: 'bit.info', sourceMetadata: { mcpServer: { name: 'Tavily Web Search' } } }))).toEqual({
+      name: 'tavily-web-search.bit.info',
+      derivation: 'qualified',
     });
   });
 
-  it('uses the canonical name alone when there is no namespace', () => {
-    expect(advertisedName(tool('t', 'plain.tool'))).toEqual({ name: 'plain.tool', derivation: 'namespaced' });
-    expect(advertisedName(tool('t', 'plain.tool', []))).toEqual({ name: 'plain.tool', derivation: 'namespaced' });
+  it('uses the canonical name for a functional tool, with any namespaces', () => {
+    expect(advertisedName(row({ id: 't', canonicalName: 'bid.create' }))).toEqual({ name: 'bid.create', derivation: 'canonical' });
+    expect(advertisedName(row({ id: 't', canonicalName: 'state.get', namespaces: ['data/state', 'chat/memory'] }))).toEqual({
+      name: 'state.get',
+      derivation: 'canonical',
+    });
+  });
+
+  it('uses the registry advertisedName override when set', () => {
+    expect(advertisedName(row({ id: 't', canonicalName: 'tavily-search', advertisedName: 'web.search' }))).toEqual({ name: 'web.search', derivation: 'override' });
   });
 
   it('omits a tool without a canonical name', () => {
-    expect(advertisedName(tool('t', undefined, ['x']))).toEqual({ omitted: 'missing-canonical-name' });
-    expect(advertisedName(tool('t', '', ['x']))).toEqual({ omitted: 'missing-canonical-name' });
+    expect(advertisedName(row({ id: 't', canonicalName: undefined, namespaces: ['x'] }))).toEqual({ omitted: 'missing-canonical-name' });
+    expect(advertisedName(row({ id: 't', canonicalName: '' }))).toEqual({ omitted: 'missing-canonical-name' });
   });
 
-  it('keeps a name of exactly 128 characters, abbreviates one of 129, and truncates when abbreviating is not enough', () => {
-    const exact = advertisedName(tool('t', 'c'.repeat(126), ['n']));
-    expect(exact).toEqual({ name: `n.${'c'.repeat(126)}`, derivation: 'namespaced' });
-    expect((exact as { name: string }).name).toHaveLength(MAX_TOOL_NAME_LENGTH);
-
-    const over = advertisedName(tool('t', 'c'.repeat(126), ['nn'])); // 'nn.' + 126 = 129
-    expect(over).toEqual({ name: `n.${'c'.repeat(126)}`, derivation: 'abbreviated' });
-    expect((over as { name: string }).name).toHaveLength(MAX_TOOL_NAME_LENGTH);
-
-    const stillOver = advertisedName(tool('t', 'c'.repeat(127), ['nn'])); // abbreviated is 'n.' + 127 = 129
-    expect(stillOver).toMatchObject({ derivation: 'truncated' });
-  });
-
-  it('abbreviates each namespace to its first character when the full name is too long', () => {
-    const r = advertisedName(tool('x', 'c'.repeat(100), ['alpha-namespace-segment-one/beta-two', 'gamma-namespace-segment-three/delta-four', 'epsilon-namespace-seg-five/zeta']));
-    expect(r).toEqual({ name: `a.g.e.${'c'.repeat(100)}`, derivation: 'abbreviated' });
-  });
-
-  it('cuts the abbreviated name to 120 characters and appends "_" and the hash when it is still too long', () => {
-    const r = advertisedName(tool('long-truncated', 'd'.repeat(125), ['alpha', 'beta'])) as { name: string; derivation: string };
-    expect(r.derivation).toBe('truncated');
-    expect(r.name).toBe(`a.b.${'d'.repeat(116)}_gi3kq5`);
-    expect(r.name.length).toBeLessThanOrEqual(MAX_TOOL_NAME_LENGTH);
-  });
-
-  it('cuts the canonical name when there is no namespace', () => {
-    const r = advertisedName(tool('long-bare', 'e'.repeat(130))) as { name: string; derivation: string };
-    expect(r).toEqual({ name: `${'e'.repeat(120)}_1cgodf`, derivation: 'truncated' });
+  it('keeps a name of exactly 128 characters and cuts a longer one to 120 plus "_" and the hash of the ID', () => {
+    expect(advertisedName(row({ id: 't', canonicalName: 'c'.repeat(128) }))).toEqual({ name: 'c'.repeat(128), derivation: 'canonical' });
+    expect(advertisedName(row({ id: 'long-bare', canonicalName: 'e'.repeat(130) }))).toEqual({ name: `${'e'.repeat(120)}_1cgodf`, derivation: 'truncated' });
+    const q = advertisedName(row({ id: 'long-truncated', canonicalName: `bit.${'d'.repeat(125)}` })) as { name: string; derivation: string };
+    expect(q).toEqual({ name: `utility.bit.${'d'.repeat(108)}_gi3kq5`, derivation: 'truncated' });
   });
 
   it('never exceeds 128 characters', () => {
     for (const len of [1, 60, 120, 126, 127, 128, 129, 140, 500]) {
-      for (const namespaces of [undefined, ['a'], ['alpha', 'beta'], ['x/y/z', 'long-namespace-name']]) {
-        const r = advertisedName(tool(`id-${len}`, 'k'.repeat(len), namespaces));
+      for (const canonicalName of ['k'.repeat(len), `bit.${'k'.repeat(len)}`]) {
+        const r = advertisedName(row({ id: `id-${len}`, canonicalName }));
         if ('name' in r) expect(r.name.length).toBeLessThanOrEqual(MAX_TOOL_NAME_LENGTH);
       }
     }
@@ -179,17 +171,32 @@ describe('selectForScope', () => {
 });
 
 describe('planAdvertisements', () => {
-  it('registers registry tools in selection order, then own tools bare', () => {
+  it('a tool has the same name on root and on every namespace endpoint (capability and view)', () => {
+    const t = tool('mcp:state.get', 'state.get', ['data/state', 'chat/memory'], 'state-engine');
+    const b = tool('mcp:state-engine/bit.info', 'bit.info', ['fleet/state-engine'], 'state-engine');
+    const names = (scope: Parameters<typeof planAdvertisements>[0]['scope']) =>
+      planAdvertisements({ scope, registryTools: [t, b], ownTools: [] }).advertised.map((a) => a.name);
+    expect(names({ kind: 'root', cap: 10 })).toEqual(['state.get', 'state-engine.bit.info']);
+    expect(names({ kind: 'namespace', paths: ['data/state'] })).toEqual(['state.get', 'state-engine.bit.info']);
+    expect(names({ kind: 'namespace', paths: ['chat/memory'] })).toEqual(['state.get', 'state-engine.bit.info']);
+  });
+
+  it('own tools are qualified with ownService when given', () => {
+    const plan = planAdvertisements({ scope: { kind: 'root', cap: 10 }, registryTools: [], ownTools: [{ name: 'bit.info' }], ownService: 'tool-gateway' });
+    expect(plan.advertised.map((x) => x.name)).toEqual(['tool-gateway.bit.info']);
+  });
+
+  it('registers registry tools in selection order, then own tools (bit.* qualified with tool-orchestrator)', () => {
     const plan = planAdvertisements({
       scope: { kind: 'root', cap: 200 },
       registryTools: [tool('t1', 'counter.get', ['utility']), tool('t2', 'plain')],
       ownTools: [{ name: 'tool.list', toolId: 'internal:tool-orchestrator/tool.list' }, { name: 'bit.info' }],
     });
     expect(plan.advertised).toEqual([
-      { name: 'utility.counter.get', toolId: 't1', derivation: 'namespaced', origin: 'registry' },
-      { name: 'plain', toolId: 't2', derivation: 'namespaced', origin: 'registry' },
+      { name: 'counter.get', toolId: 't1', derivation: 'canonical', origin: 'registry' },
+      { name: 'plain', toolId: 't2', derivation: 'canonical', origin: 'registry' },
       { name: 'tool.list', toolId: 'internal:tool-orchestrator/tool.list', derivation: 'bare', origin: 'own' },
-      { name: 'bit.info', derivation: 'bare', origin: 'own' },
+      { name: 'tool-orchestrator.bit.info', derivation: 'qualified', origin: 'own' },
     ]);
     expect(plan.omitted).toEqual([]);
   });
@@ -226,7 +233,7 @@ describe('planAdvertisements', () => {
       registryTools: [tool('a', 'same', ['n']), tool('b', 'same', ['n']), tool('c', undefined, ['n']), tool('d', 'bad name', ['n']), tool('e', 'fine', ['n'])],
       ownTools: [{ name: 'ignored.on.namespace.scope' }],
     });
-    expect(plan.advertised.map((x) => x.name)).toEqual(['n.same', 'n.fine']);
+    expect(plan.advertised.map((x) => x.name)).toEqual(['same', 'fine']);
     expect(plan.omitted).toEqual([
       { toolId: 'b', reason: 'duplicate-name' },
       { toolId: 'c', reason: 'missing-canonical-name' },
@@ -247,18 +254,18 @@ describe('planAdvertisements', () => {
   it('own tools: skipped when a registry tool took the name, or when its ID is the name', () => {
     const plan = planAdvertisements({
       scope: { kind: 'root', cap: 10 },
-      registryTools: [tool('reg-bit-info', 'bit.info'), tool('bit.health', 'x.health', ['plat'])],
+      registryTools: [tool('reg-bit-info', 'bit.info', undefined, 'tool-orchestrator'), tool('tool-orchestrator.bit.health', 'x.health', ['plat'])],
       ownTools: [{ name: 'bit.info' }, { name: 'bit.health' }, { name: 'bit.drain' }],
     });
     // The domain tool comes before the platform tool now (BL-027).
-    expect(plan.advertised.map((x) => x.name)).toEqual(['plat.x.health', 'bit.info', 'bit.drain']);
+    expect(plan.advertised.map((x) => x.name)).toEqual(['x.health', 'tool-orchestrator.bit.info', 'tool-orchestrator.bit.drain']);
     expect(plan.advertised.map((x) => x.origin)).toEqual(['registry', 'registry', 'own']);
   });
 
   it('own tools with a row: one that is skipped is reported as omitted (duplicate-name); one without a row is not', () => {
     const plan = planAdvertisements({
       scope: { kind: 'root', cap: 10 },
-      registryTools: [tool('reg-bit-info', 'bit.info')],
+      registryTools: [tool('reg-bit-info', 'bit.info', undefined, 'tool-orchestrator')],
       ownTools: [
         { name: 'bit.info', toolId: 'internal:tool-orchestrator/bit.info' }, // a registry tool took the name
         { name: 'bit.drain' },                                              // advertised
@@ -267,7 +274,7 @@ describe('planAdvertisements', () => {
         { name: 'bit.info' },                                               // skipped, but has no row: nothing to report
       ],
     });
-    expect(plan.advertised.map((x) => x.name)).toEqual(['bit.info', 'bit.drain', 'a_b']);
+    expect(plan.advertised.map((x) => x.name)).toEqual(['tool-orchestrator.bit.info', 'tool-orchestrator.bit.drain', 'a_b']);
     expect(plan.omitted).toEqual([
       { toolId: 'internal:tool-orchestrator/bit.info', reason: 'duplicate-name' },
       { toolId: 'internal:tool-orchestrator/a/b', reason: 'duplicate-name' },

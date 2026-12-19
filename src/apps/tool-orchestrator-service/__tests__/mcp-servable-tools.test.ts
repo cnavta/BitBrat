@@ -46,7 +46,8 @@ const TOOLS = [
   doc('hidden.self_import', 'deprecated', { deprecatedBy: 'cleanup.self-import' }),
   doc('hidden.disabled', 'disabled'),
 ];
-const SERVED = ['reflex.kept.active', 'reflex.kept.bit_stopped', 'reflex.kept.degraded'];
+// Sprint 381 (TA 5.1): advertised names are canonical names; they no longer carry the namespace.
+const SERVED = ['kept.active', 'kept.bit_stopped', 'kept.degraded'];
 
 describe('tool-orchestrator MCP tool exposure by status (BL-014)', () => {
   let server: ToolOrchestratorServer;
@@ -73,7 +74,7 @@ describe('tool-orchestrator MCP tool exposure by status (BL-014)', () => {
     await server.close('test');
   });
 
-  const reflexTools = () => registered.filter((n) => n.startsWith('reflex.')).sort();
+  const reflexTools = () => registered.filter((n) => n.startsWith('kept.') || n.startsWith('hidden.')).sort();
 
   it('getMcpServer (SSE clients such as llm-bot) serves active, degraded and Bit-stopped tools only', () => {
     s.getMcpServer();

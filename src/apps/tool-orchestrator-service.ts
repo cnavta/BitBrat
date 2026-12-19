@@ -9,7 +9,7 @@ import { createDocumentStore } from '../common/persistence/factory';
 import { ToolRegistryDocument } from './tool-orchestrator-service/modules/types';
 import { explainAdvertisement } from './tool-orchestrator-service/modules/advertisement/explain';
 import { buildRegistryMeta } from '../common/mcp/registry-meta';
-import { planAdvertisements, sanitizeOwnToolName, summariseRootCap, type AdvertisementPlan, type EndpointScope } from './tool-orchestrator-service/modules/advertisement/advertisement-builder';
+import { OWN_SERVICE, ownToolAdvertisedName, planAdvertisements, summariseRootCap, type AdvertisementPlan, type EndpointScope } from './tool-orchestrator-service/modules/advertisement/advertisement-builder';
 import { McpServer, ServerContext, createMcpHandler } from '@modelcontextprotocol/server';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { McpClientManager } from '../common/mcp/client-manager';
@@ -1613,7 +1613,8 @@ Returns composition metadata (id, name, version, contentHash).`,
       // (admin, then domain, then platform tools, first `cap` of them; own tools bare after the registry tools, outside the cap).
       const ownToolsByAdvertisedName = new Map<string, [string, any]>();
       for (const [ownName, ownTool] of baseThis.registeredTools.entries()) {
-        const advertised = sanitizeOwnToolName(ownName);
+        // Sprint 381: keyed by the name the plan gives an own tool (bit.* qualified with tool-orchestrator).
+        const advertised = ownToolAdvertisedName(ownName, OWN_SERVICE).name;
         if (!ownToolsByAdvertisedName.has(advertised)) ownToolsByAdvertisedName.set(advertised, [ownName, ownTool]);
       }
       const plan = planAdvertisements({
@@ -2000,12 +2001,11 @@ Returns composition metadata (id, name, version, contentHash).`,
     for (const omission of plan.omitted) {
       logger.debug('mcp_server.tool_omitted', { endpoint, toolId: omission.toolId, reason: omission.reason });
     }
+    // Sprint 381: names no longer depend on namespaces, so only the 128-character guard can shorten one.
     for (const entry of plan.advertised) {
-      if (entry.origin !== 'registry' || entry.derivation === 'namespaced') continue;
+      if (entry.origin !== 'registry' || entry.derivation !== 'truncated') continue;
       const tool = toolsById.get(entry.toolId as string);
-      const event = entry.derivation === 'truncated' ? 'mcp_server.tool_name_truncated' : 'mcp_server.tool_name_abbreviated';
-      const log = entry.derivation === 'truncated' ? logger.warn.bind(logger) : logger.debug.bind(logger);
-      log(event, { endpoint, toolId: entry.toolId, canonicalName: tool?.canonicalName, namespaces: tool?.namespaces || [], exposedAs: entry.name });
+      logger.warn('mcp_server.tool_name_truncated', { endpoint, toolId: entry.toolId, canonicalName: tool?.canonicalName, exposedAs: entry.name });
     }
   }
 

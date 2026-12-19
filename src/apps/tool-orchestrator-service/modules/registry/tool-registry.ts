@@ -24,6 +24,7 @@ import { Step, CallStep, isCallStep, CompositionDefinition } from '../../../../c
 import { IModelRegistry } from '../models/interfaces';
 import { RbacValidator } from '../gateway/rbac-validator';
 import { NAMESPACE_PATTERN, normalizeNamespaceList, normalizeNamespacePath } from '../../../../common/mcp/namespace-endpoints';
+import { advertisedName } from '../advertisement/advertisement-builder';
 
 const COLLECTION_NAME = 'platform_tool_registry';
 
@@ -53,16 +54,19 @@ export class ToolRegistry implements IToolRegistry {
   async registerTool(tool: ToolRegistryDocument): Promise<void> {
     this.logger.debug('tool_registry.register_tool', { toolId: tool.id, source: tool.source });
 
-    // Check for duplicates before registering
-    const duplicates = await this.findDuplicates(tool);
-    if (duplicates.length > 0) {
-      this.logger.warn('tool_registry.duplicate_detected', {
+    // Sprint 381 (TA 5.1, plan P-5): advertised names are unique without a namespace qualifier, so a row whose
+    // advertised name another row already has is refused and not written. `bit.*` rows are qualified by their
+    // service, so every Bit's control plane registers; two Bits sharing a functional tool name is the collision.
+    const collision = await this.findNameCollision(tool);
+    if (collision) {
+      this.logger.error('tool_registry.name_collision', {
         toolId: tool.id,
         canonicalName: tool.canonicalName,
-        existingTools: duplicates.map((t) => t.id),
+        advertisedName: collision.name,
+        existingToolId: collision.existing.id,
       });
       throw new Error(
-        `Tool with canonical name "${tool.canonicalName}" already exists. Use resolveConflict() to merge.`
+        `Tool "${tool.id}" would be advertised as "${collision.name}", which already exists on "${collision.existing.id}"; the row was not written.`
       );
     }
 
@@ -342,6 +346,22 @@ export class ToolRegistry implements IToolRegistry {
         this.logger.warn('tool_registry.removal_observer_failed', { toolId: id, error: err instanceof Error ? err.message : String(err) });
       }
     }
+  }
+
+  /**
+   * Sprint 381: the existing row (other than `tool.id`) that has the advertised name `tool` would get, if any.
+   * Deprecated and disabled rows count: they still hold their name.
+   */
+  async findNameCollision(tool: ToolRegistryDocument): Promise<{ name: string; existing: ToolRegistryDocument } | null> {
+    const wanted = advertisedName(tool);
+    if ('omitted' in wanted) return null;
+    const allTools = await this.store.getAll<ToolRegistryDocument>(COLLECTION_NAME);
+    for (const other of allTools) {
+      if (other.id === tool.id) continue;
+      const name = advertisedName(other);
+      if (!('omitted' in name) && name.name === wanted.name) return { name: wanted.name, existing: other };
+    }
+    return null;
   }
 
   /**

@@ -177,8 +177,54 @@ describe('ToolRegistry', () => {
       };
 
       await registry.registerTool(tool1);
+      // Sprint 381: refused as a name collision (the advertised name is the canonical name); the row is not written.
       await expect(registry.registerTool(tool2)).rejects.toThrow(
-        'Tool with canonical name "test.tool" already exists'
+        'Tool "test-tool-2" would be advertised as "test.tool", which already exists on "test-tool-1"; the row was not written.'
+      );
+      expect(await registry.getTool('test-tool-2')).toBeNull();
+    });
+
+    it('Sprint 381: accepts bit.* rows with one canonical name from different services (qualified names differ)', async () => {
+      const bit = (service: string): ToolRegistryDocument => ({
+        id: `mcp:${service}/bit.info`,
+        canonicalName: 'bit.info',
+        source: 'mcp',
+        sourceMetadata: { mcpServer: { name: service } },
+        inputSchema: {},
+        rbac: { userRoles: { required: [], denied: [] }, modelRoles: { required: [], denied: [] }, modelTiers: { allowed: [], denied: [] } },
+        config: { timeoutMs: 30000, retryPolicy: { maxAttempts: 3, backoffMs: 1000 } },
+        health: { status: 'healthy' },
+        status: 'active',
+        tags: [],
+        relatedTools: [],
+        namespaces: [`fleet/${service}`],
+        importedAt: new Date(),
+        lastUpdatedAt: new Date(),
+      });
+      await registry.registerTool(bit('utility'));
+      await registry.registerTool(bit('scheduler'));
+      expect(await registry.getTool('mcp:scheduler/bit.info')).not.toBeNull();
+      await expect(registry.registerTool({ ...bit('utility'), id: 'mcp:utility-copy/bit.info' })).rejects.toThrow(/would be advertised as "utility.bit.info"/);
+    });
+
+    it('Sprint 381: refuses a functional row whose override equals another row\'s name', async () => {
+      const base = {
+        source: 'mcp' as const,
+        sourceMetadata: { mcpServer: { name: 'ext-a' } },
+        inputSchema: {},
+        rbac: { userRoles: { required: [], denied: [] }, modelRoles: { required: [], denied: [] }, modelTiers: { allowed: [], denied: [] } },
+        config: { timeoutMs: 30000, retryPolicy: { maxAttempts: 3, backoffMs: 1000 } },
+        health: { status: 'healthy' as const },
+        status: 'active' as const,
+        tags: [],
+        relatedTools: [],
+        namespaces: ['research/web'],
+        importedAt: new Date(),
+        lastUpdatedAt: new Date(),
+      };
+      await registry.registerTool({ ...base, id: 'mcp:web.search', canonicalName: 'web.search' });
+      await expect(registry.registerTool({ ...base, id: 'mcp:ext-a.search', canonicalName: 'ext-a.search', advertisedName: 'web.search' })).rejects.toThrow(
+        /already exists on "mcp:web.search"/,
       );
     });
   });

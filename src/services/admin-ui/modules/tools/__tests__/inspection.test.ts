@@ -38,7 +38,7 @@ const rowsOf = (ids: string[]): CatalogRecord[] =>
   ids.map((id) => ({ id, canonicalName: String(DOCS[id]?.canonicalName ?? id), source: String(DOCS[id]?.source ?? 'mcp'), status: 'active', namespaces: [] }));
 const snapshotOf = (ids = Object.keys(DOCS)): RegistrySnapshot => ({ available: true, snapshotAt: '2026-12-12T02:00:00.000Z', rows: rowsOf(ids), ids: new Set(ids) });
 
-const meta = (toolId: string) => ({ [REGISTRY_META_KEY]: { toolId, derivation: 'namespaced' } });
+const meta = (toolId: string) => ({ [REGISTRY_META_KEY]: { toolId, derivation: 'canonical' } });
 const listed = (tools: Array<[name: string, toolId?: string, description?: string]>) =>
   tools.map(([name, toolId, description]) => ({ name, ...(description !== undefined && { description }), inputSchema: { type: 'object' }, ...(toolId && { _meta: meta(toolId) }) }));
 
@@ -183,7 +183,7 @@ describe('GET /api/v1/tools/inspection', () => {
       await open();
       const r = await inspect(`sel=${encodeURIComponent('adv:ns:utility|alpha')}`);
       expect(r.resolution).toBe('registry-tool');
-      expect(r.identityEvidence).toEqual({ kind: 'endpoint-asserted', toolId: 'mcp:alpha', derivation: 'namespaced', registryRecord: 'found' });
+      expect(r.identityEvidence).toEqual({ kind: 'endpoint-asserted', toolId: 'mcp:alpha', derivation: 'canonical', registryRecord: 'found' });
       expect(r.tool?.id).toBe('mcp:alpha');
       expect(r.missing).toEqual([]);
       // the selected advertisement is among the advertisements of the tool
@@ -194,7 +194,7 @@ describe('GET /api/v1/tools/inspection', () => {
       await open();
       const r = await inspect(`sel=${encodeURIComponent('adv:root|ghost_tool')}`);
       expect(r.resolution).toBe('unresolved-advertisement');
-      expect(r.identityEvidence).toEqual({ kind: 'endpoint-asserted', toolId: 'mcp:ghost', derivation: 'namespaced', registryRecord: 'missing' });
+      expect(r.identityEvidence).toEqual({ kind: 'endpoint-asserted', toolId: 'mcp:ghost', derivation: 'canonical', registryRecord: 'missing' });
       expect(r.tool).toBeUndefined();
       expect(r.missing).toEqual(['registry-record']);
       expect(r.advertisements).toEqual([expect.objectContaining({ endpoint: 'root', name: 'ghost_tool' })]);
