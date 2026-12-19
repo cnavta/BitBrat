@@ -1,0 +1,14 @@
+BEGIN
+SELECT 1
+UPDATE 1
+             id              | version |                           content_hash                           |                          notes_pointer                          
+-----------------------------+---------+------------------------------------------------------------------+-----------------------------------------------------------------
+ image.generate_with_notes:1 |       1 | bb38ba3a19c659f29d830207bba338a2ea1f2b9362170da553ce81e59b5e72db | /retrieve_notes/text/json/user.fact.slack:UB1993GLB.notes/value
+(1 row)
+
+ backup_rows 
+-------------
+           1
+(1 row)
+
+COMMIT

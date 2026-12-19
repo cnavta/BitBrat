@@ -1,0 +1,21 @@
+BEGIN
+SELECT 7
+UPDATE 1
+UPDATE 1
+              id              |                tool                | in_registry 
+------------------------------+------------------------------------+-------------
+ reflex-1787849310955-rynovk9 | mcp:counter.increment              | t
+ reflex-1788185157601-crfv54x | mcp:bid.submit                     | t
+ reflex-1787020618905-qo4yiw6 | mcp_obs-set-scene-item-enabled     | f
+ reflex-1787262508147-w6t3bek | mcp_obs-trigger-media-input-action | f
+ reflex-obs-biff              | mcp_obs-set-scene-item-enabled     | f
+ reflex-obs-fail              | mcp_obs-set-scene-item-enabled     | f
+ reflex-obs-powned            | mcp_obs-set-scene-item-enabled     | f
+(7 rows)
+
+ backup_rows 
+-------------
+           7
+(1 row)
+
+COMMIT

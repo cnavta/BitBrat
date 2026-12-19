@@ -20,3 +20,16 @@ Definition: `bl-017-image-generate-with-notes.yaml`, also published as `examples
 2. **tool-orchestrator does not run composition steps.** `ToolGateway.executeComposition` → `executeSequential` (`src/apps/tool-orchestrator-service/modules/gateway/tool-gateway.ts:1150`; unchanged since Sprint 60) calls each ID in `sourceMetadata.composition.toolIds` with the composition's own input. It ignores `steps[].with`, `$ref`, `if` and `return`, so `state.get` receives `{description}`. grockle took the same path, and this sprint did not touch `tool-gateway.ts` (`git diff b146af01..HEAD` has no hunks). The invocation metric still records `status: success` because the error is returned as an `isError` result, not thrown.
 
 Effect on chat: in the BL-018 image check the model called `image.generate_with_notes`, got the error, then called `state.get` and `image.generate` itself and returned an image URL. That one chat generated two images.
+
+## Fix (REQ-007: the human chose "fix now")
+
+Finding 2 is fixed in commit `7368b444`: `modules/gateway/composition-runner.ts` runs the compiled spec with `CompositionExecutor`, and every `call` step goes back through `ToolGateway.execute` with the caller's context. Finding 1 (`composition.register`) is not fixed; the definition was updated by SQL again.
+
+While testing against the real `state.get` output, a second defect in the spec itself came up (inherited from grockle): the notes pointer `/retrieve_notes/text/json/value` never matches, because `state.get` returns `{<key>: snapshot|null}`. The YAML now reads `/retrieve_notes/text/json/user.fact.slack:UB1993GLB.notes/value`.
+
+| Step on staging | Result |
+|---|---|
+| Stored definition update (`bl-017-update-sql.js`, dry run then apply) | `UPDATE 1`; content hash `bb38ba3a…72db`; backup `compositions_backup_s381_gwn_v1` (1 row). Output: `bl-017-update-staging.out.txt` |
+| `bit deploy tool-orchestrator --context staging` | 1 succeeded; `composition-runner.js` present in the container; `compositions.loaded {count: 1}` |
+| Test call through `/mcp/chat/creative` | **image URL** returned (`{"imageUrl": "…storage.googleapis.com/bitbrat-media-gen/….png …"}`); `execution_succeeded` 3/3 steps, notes found (`mcp_shortcut_json_resolved hasResult: true`), 39 s |
+| Chat (`@BitBrat please use image.generate_with_notes …`) | llm-bot called the composition once (3/3 steps, 37 s) and replied with the URL; no fallback `state.get`/`image.generate` calls, so one image |

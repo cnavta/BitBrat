@@ -52,3 +52,18 @@ Functional rows per namespace: admin/compositions 6, admin/diagnostics 9 (view),
 | `!bid 5` | `mcp_bid_submit` | **404** `Tool not found: mcp_bid_submit` → `reflex.failed.v1` |
 
 This failure predates the sprint. The reflex executor (`src/services/reflex/tool-executor.ts:131`, unchanged since Sprint 61) posts the stored tool name verbatim to `POST /v1/tools/:tool`, and tool-orchestrator looks it up by exact registry ID. The IDs were `mcp:counter.increment` and `mcp:bid.submit` before this deploy (`platform_tool_registry_backup_s381_pre`) and still are. The pre-deploy backup has no row with an ID of the form `mcp_<name>`, and this sprint changed no reflex code. All 7 tool-based reflex rows on staging use the `mcp_<name>` form, and none resolve: `!bid`, `!crash`, `!biff`/`!powned`, `!fail`, `!quack`, `!wat` (the OBS ones name `mcp_obs-*` tools, which have no rows at all). Loki has no reflex tool invocations in the previous 3 days.
+
+## Reflexes After the Fix (REQ-007: the human chose "fix the names")
+
+`bl-018-reflex-tool-ids.sql` (dry run, then apply; output `bl-018-reflex-tool-ids.out.txt`): backup `reflexes_backup_s381` (all 7 tool-based rows); `!crash` now names `mcp:counter.increment`, `!bid` names `mcp:bid.submit`. The reflex service polls Postgres every 10 s, so no restart.
+
+| Text | Reflex tool | Result |
+|---|---|---|
+| `!crash` | `mcp:counter.increment` | `reflex.executed.v1`; counter `star_citizen_crashes_this_patch` 0 → 1 (test side effect, left in place) |
+| `!bid 5` | `mcp:bid.submit` | `reflex.executed.v1`; tool-orchestrator `bid.submit` success (`isError: false`); a test bid of 5 by `api-gateway:brat-dev-mcp:chat` in session `current` |
+
+Not changed: the 5 OBS reflexes (`!biff`, `!powned`, `!fail`, `!quack`, `!wat`) name `mcp_obs-*` tools that have no registry rows at all, so renaming cannot make them work.
+
+## Image Chat After the Fix
+
+See `bl-017-composition.md`: the chat check now gets its image URL from `image.generate_with_notes` itself, with one image generated.
