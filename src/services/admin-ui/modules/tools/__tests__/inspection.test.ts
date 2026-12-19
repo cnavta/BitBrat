@@ -10,7 +10,7 @@ import { createApiHarness, type ApiHarness } from './support/api-harness';
 import { jsonToolResult, StubMcpServer, type StubReply, type StubRequest } from './support/stub-mcp-server';
 
 // The real example composition, not a copy: its two calls are registry IDs.
-const GROCKLE = yaml.load(fs.readFileSync(path.resolve(__dirname, '../../../../../..', 'examples/compositions/grockle.yaml'), 'utf8')) as {
+const GROCKLE = yaml.load(fs.readFileSync(path.join(__dirname, 'fixtures/grockle.yaml'), 'utf8')) as {
   metadata: { name: string; version: number };
   spec: { steps: Array<Record<string, unknown>>; return: unknown };
 };

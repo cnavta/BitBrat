@@ -1,0 +1,103 @@
+# image.generate_with_notes composition (Sprint 381; replaces the former grockle example, Sprint 50 shortcuts).
+#
+# Generates an image from a caller-supplied description, prefixed with the user's stored notes when any exist.
+# Uses the Sprint 50 MCP response shortcuts: /text instead of /content/0/text, /text/json/value to parse JSON.
+# Tool references are registry IDs (mcp:state.get, mcp:image.generate).
+# Register: tool-orchestrator composition.register, or POST /v1/compositions with this file's contents.
+
+apiVersion: mcp-compose/v1
+kind: Composition
+metadata:
+  name: image.generate_with_notes
+  description: Generates an image from a caller-supplied description, prefixed with the user's stored notes when any exist.
+  version: 1
+  author: BitBrat Platform
+  tags:
+    - image-generation
+    - state-retrieval
+    - user-notes
+
+spec:
+  # Input schema defines what arguments the composition accepts
+  inputSchema:
+    type: object
+    properties:
+      description:
+        type: string
+        description: Additional description to combine with notes for image generation
+    required:
+      - description
+
+  # Steps define the operations to perform
+  steps:
+    # Step 1: Retrieve user notes from state
+    # Note: Hardcoded to slack:UB1993GLB for testing purposes
+    - id: retrieve_notes
+      call: mcp:state.get
+      with:
+        keys:
+          - user.fact.slack:UB1993GLB.notes
+
+    # Step 2: Prepare combined prompt (using template/literal)
+    # Sprint 50: Using MCP shortcuts
+    # - /text shortcut instead of /content/0/text
+    # - /text/json/value for JSON parsing and navigation
+    #
+    # state.get returns: { content: [{ type: 'text', text: '{"value": "user notes..."}' }] }
+    # /retrieve_notes/text → accesses the text field
+    # /retrieve_notes/text/json/value → parses JSON and gets the "value" field
+    - id: prepare_prompt
+      if:
+        condition:
+          exists:
+            $ref:
+              namespace: steps
+              pointer: /retrieve_notes/text/json/value  # Sprint 50: JSON shortcut
+        then:
+          # Has notes: combine notes + description
+          prompt_text:
+            template: "{{notes}} {{description}}"
+            notes:
+              $ref:
+                namespace: steps
+                pointer: /retrieve_notes/text/json/value  # Sprint 50: JSON shortcut
+            description:
+              $ref:
+                namespace: input
+                pointer: /description
+        else:
+          # No notes: use just description
+          prompt_text:
+            template: "{{description}}"
+            description:
+              $ref:
+                namespace: input
+                pointer: /description
+
+    # Step 3: Generate image using the prepared prompt
+    - id: image
+      call: mcp:image.generate
+      with:
+        prompt:
+          $ref:
+            namespace: steps
+            pointer: /prepare_prompt/prompt_text
+
+  # Return the image URL
+  # Sprint 50: Using MCP shortcut /text instead of /content/0/text
+  # image.generate returns: { content: [{ type: 'text', text: 'https://...' }] }
+  return:
+    imageUrl:
+      $ref:
+        namespace: steps
+        pointer: /image/text  # Sprint 50: shortcut (was /content/0/text)
+
+  # Optional output schema for validation
+  outputSchema:
+    type: object
+    properties:
+      imageUrl:
+        type: string
+        description: URL to the generated image
+    required:
+      - imageUrl

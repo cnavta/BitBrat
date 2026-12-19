@@ -16,35 +16,35 @@ Granting `tool:inspect` to a token: the SQL in [api-gateway permissions](../serv
 
 ---
 
-## Worked Inquiry: Where Does the Chat Bot Get `grockle`, and Why Not From `utility`?
+## Worked Inquiry: Where Does the Chat Bot Get `image.generate_with_notes`, and Why Not From `chat/story`?
 
-`grockle` is a composition in the staging registry. The questions: does llm-bot see it, through which endpoints, and why does the `utility` namespace endpoint not carry it?
+`image.generate_with_notes` is a composition in the staging registry (it replaced `grockle` in Sprint 381). The questions: does llm-bot see it, through which endpoints, and why does the `chat/story` namespace endpoint not carry it?
 
 ### In the browser
 
 1. Open **Compare**. Set **A** to `Root` and **B** to `llm-bot as deployed` (`consumer:llm-bot`: the endpoints llm-bot is actually connected to, read from llm-bot's `GET /_debug/mcp`). The address is now `/tools/compare?env=staging&a=root&b=consumer:llm-bot`.
-2. Each side header shows its endpoints, capture time, state (`Complete`, `Partial`, `Failed`) and count. On staging (2026-12-14) root advertised 289 tools; llm-bot's side was `ns:utility` 25, `ns:image-gen-mcp` 12, `ns:domain` 1, `ns:creative/image` 1.
-3. Type `grockle` in **Filter rows** and choose **Filter** (`q=grockle`). One row, badge **Same**: it is advertised on both sides under the same name. Side B lists two advertisements, `ns:creative/image` and `ns:domain`; it is one row because both endpoints assert the same registry ID, not because the names match.
-4. Select the row. The **Inspector** opens beside the table (`sel=tool:grockle` is added to the address) with focus on its heading: identity, advertised names per endpoint, input/output schema, registry status, recorded access requirements, provenance and **Composition** (declared steps `retrieve_notes`, `prepare_prompt`, `generate_image`; each call is a link to that tool, with "Back to grockle").
-5. **Advertised names** also lists the observed endpoints that do not carry it: "Not advertised by ns:utility (captured …)" and the same for `ns:image-gen-mcp`. Choose **Why absent here?** beside `ns:utility`: "Omitted: it is not in this endpoint's namespace", with tool-orchestrator's evaluation time.
+2. Each side header shows its endpoints, capture time, state (`Complete`, `Partial`, `Failed`) and count. On staging (2026-12-19, after the Sprint 381 rollout) root advertised 289 tools; llm-bot's side was `ns:chat/creative` 2, `ns:chat/story` 5, `ns:chat/bidding` 8, `ns:chat/counters` 6, `ns:chat/memory` 1 (22 tools).
+3. Type `image.generate_with_notes` in **Filter rows** and choose **Filter** (`q=image.generate_with_notes`). One row, badge **Same**: it is advertised on both sides under the same name. Side B lists one advertisement, `ns:chat/creative`; rows are matched by the registry ID each endpoint asserts, not by name.
+4. Select the row. The **Inspector** opens beside the table (`sel=tool:image.generate_with_notes` is added to the address) with focus on its heading: identity, advertised names per endpoint, input/output schema, registry status, recorded access requirements, provenance, **Expected (architecture.yaml)** (`chat/creative`, badge Matches) and **Composition** (declared steps `retrieve_notes`, `prepare_prompt`, `image`; each call is a link to that tool, with "Back to image.generate_with_notes").
+5. **Advertised names** also lists the observed endpoints that do not carry it, e.g. "Not advertised by ns:chat/story (captured …)". Choose **Why absent here?** beside `ns:chat/story`: "Omitted: it is not in this endpoint's namespace", with tool-orchestrator's evaluation time.
 6. **Copy link** gives the address; **Copy for agent** gives the equivalent `tools.inspect` call. If the browser refuses the clipboard, the text is shown in a box labelled "Copy this text".
 
 ### Through the agent tools
 
 ```typescript
 tools.compare({ context: 'staging', a: 'root', b: 'consumer:llm-bot', limit: 3 })
-// summary { same: 38, onlyA: 251, ... }, totalRows 251, returnedRows 3, truncated true,
+// summary { same, onlyA, ... }, totalRows, returnedRows 3, truncated true,
 // shareUrl http://staging.bitbrat.lan:<port>/tools/compare?env=staging&a=root&b=consumer%3Allm-bot&diff=1
 
-tools.inspect({ context: 'staging', selection: 'tool:grockle', a: 'root', b: 'consumer:llm-bot' })
-// the same inspection the panel shows: advertisements on root, ns:creative/image and ns:domain;
-// composition steps retrieve_notes, prepare_prompt, generate_image
+tools.inspect({ context: 'staging', selection: 'tool:image.generate_with_notes', a: 'root', b: 'consumer:llm-bot' })
+// the same inspection the panel shows: advertisements on root and ns:chat/creative;
+// composition steps retrieve_notes, prepare_prompt, image
 
-tools.explain({ context: 'staging', toolId: 'grockle', endpoint: 'ns:utility' })
-// { outcome: 'omitted', reason: 'not-in-namespace', evaluatedAt: ... }
+tools.explain({ context: 'staging', toolId: 'image.generate_with_notes', endpoint: 'ns:chat/story' })
+// { outcome: 'omitted', reason: 'not-in-namespace', detail: { namespaces: ['chat/creative'] }, evaluatedAt: ... }
 ```
 
-With `differencesOnly: false`, `tools.compare` returns the same rows, summary and sides as the API (checked on staging, Sprint 75 BL-026). Both routes give the same answer: llm-bot gets `grockle` through `ns:domain` and `ns:creative/image`; `utility` does not carry it because `grockle` is not in that namespace.
+With `differencesOnly: false`, `tools.compare` returns the same rows, summary and sides as the API (checked on staging, Sprint 75 BL-026). Both routes give the same answer: llm-bot gets `image.generate_with_notes` through `ns:chat/creative`; `chat/story` does not carry it because the composition is not in that namespace (`tool.explain` result checked on staging 2026-12-19, Sprint 381 BL-017).
 
 ---
 
@@ -117,7 +117,7 @@ The browser address, the HTTP API and the agent tools use the same parameters (`
 
 | Form | Selects |
 |---|---|
-| `tool:<registry id>` | A registry tool, e.g. `tool:mcp:tavily-search`, `tool:grockle` |
+| `tool:<registry id>` | A registry tool, e.g. `tool:mcp:tavily-search`, `tool:image.generate_with_notes` |
 | `adv:<endpoint>\|<advertised name>` | An advertisement with no registry identity, e.g. `adv:root\|legacy_tool` |
 
 Order in a link: `env, q, ns, source, status, a, b, diff, sel`. Filters replace the browser history entry; selections push one, so **Back** returns to the previous selection. Every link carries `env`.

@@ -365,7 +365,7 @@ items:
   - id: BL-016
     title: "Roll out to staging under one human approval: deploy (report), sync apply, migration 037"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: partnership
     work_package: staging
@@ -380,43 +380,45 @@ items:
       - "Migration 037 dry-run output recorded, then applied; re-run changes nothing."
       - "Deployed code verified (hash of a changed file on host vs worktree, or grep in /workspace/dist)."
     verify: ["see evidence/bl-016-rollout.md"]
-    evidence: []
-    updated_at: 2026-12-19T04:30:00Z
+    evidence: ["evidence/bl-016-rollout.md", "evidence/bl-016-drift-report.jsonl", "evidence/bl-016-migration-037-staging.out.txt", "evidence/bl-016-predict-drift.js"]
+    updated_at: 2026-12-19T16:00:00Z
     history:
       - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+      - {at: 2026-12-19T16:00:00Z, from: todo, to: done, reason: "Approved writes done: deploy 20/20; drift report equals the prediction (283 logged; 6 predicted rows already deleted by the own-row sync); apply left 0 drift; migration 037 applied (29), re-run 0; deployed hash verified.", turn_id: REQ-006}
 
   - id: BL-017
     title: "Replace the grockle composition with image.generate_with_notes on staging"
     priority: P1
-    status: todo
+    status: blocked
     approval: approved
     owner: partnership
     work_package: staging
     refs: ["TA §4.1", "Q7", "plan P-7"]
     estimate_hours: 1
     dependencies: [BL-016]
-    blocked_reason: null
+    blocked_reason: "Acceptance needs an image URL from the composition; tool-orchestrator executeSequential ignores steps/bindings (pre-existing, Sprint 60). Human decision requested."
     acceptance:
       - "The composition definition (same steps, calls mcp:state.get and mcp:image.generate) is kept in evidence and registered via composition.register under the BL-016 approval."
       - "The new registry row resolves to chat/creative; the grockle composition and its registry row are removed (backup kept)."
       - "A test call of image.generate_with_notes returns an image URL (recorded, URL only)."
     verify: ["see evidence/bl-017-composition.md"]
-    evidence: []
-    updated_at: 2026-12-19T04:30:00Z
+    evidence: ["evidence/bl-017-composition.md", "examples/compositions/image-generate-with-notes.yaml"]
+    updated_at: 2026-12-19T16:00:00Z
     history:
       - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+      - {at: 2026-12-19T16:00:00Z, from: todo, to: blocked, reason: "Registered (by insert, composition.register is broken on Postgres) in chat/creative; grockle removed with backups; docs done, --strict passes. Test call fails: tool-orchestrator ignores composition steps (pre-existing).", turn_id: REQ-006}
 
   - id: BL-018
     title: "Run the staging acceptance checks"
     priority: P0
-    status: todo
+    status: blocked
     approval: approved
     owner: llm
     work_package: staging
     refs: ["plan §6 criterion 8", "TA §5.4"]
     estimate_hours: 2
     dependencies: [BL-017]
-    blocked_reason: null
+    blocked_reason: "!crash and !bid fail (pre-existing mcp_<name> reflex tool names) and the composition does not execute; human decision requested."
     acceptance:
       - "SQL (read-only): every registry row's namespaces equal the resolver's; 0 rows in unassigned/; the 38 old IDs absent; platform_tool_namespaces equals the YAML set."
       - "tools/list on each capability and view endpoint returns the expected names; no advertised name contains a namespace path; no name collision errors in tool-orchestrator logs since deploy."
@@ -426,12 +428,14 @@ items:
       - "Reflexes !crash (counter.increment) and !bid (bid.submit) still execute (reflex logs)."
       - "Evidence file evidence/bl-018-staging-acceptance.md."
     verify: ["see evidence/bl-018-staging-acceptance.md"]
-    evidence: []
-    updated_at: 2026-12-19T04:30:00Z
+    evidence: ["evidence/bl-018-staging-acceptance.md"]
+    updated_at: 2026-12-19T16:00:00Z
     history:
       - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
 
   # ---------------------------------------------------------------- M6 closeout
+      - {at: 2026-12-19T16:00:00Z, from: todo, to: blocked, reason: "SQL, endpoints, llm-bot 22 tools, tool-args-check, bid chat pass; image chat answered via fallback; !crash and !bid fail with 404 (reflexes store mcp_<name>; pre-existing).", turn_id: REQ-006}
+
   - id: BL-019
     title: "Write the verification report, retro and key learnings; push the branch for the human's PR"
     priority: P0

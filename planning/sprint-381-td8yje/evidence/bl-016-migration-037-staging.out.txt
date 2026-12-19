@@ -1,0 +1,160 @@
+== dry run
+BEGIN
+CREATE TABLE
+INSERT 0 35
+CREATE VIEW
+== Renamed tools: retire = delete the old row, done = already gone, MISSING-REPLACEMENT = stop ==
+                        old_id                         |                   new_id                    | action 
+-------------------------------------------------------+---------------------------------------------+--------
+ internal:tool-orchestrator/model.get_metrics          | internal:tool-orchestrator/model.metrics    | done
+ internal:tool-orchestrator/tool.advertisement.explain | internal:tool-orchestrator/tool.explain     | done
+ internal:tool-orchestrator/tool.get_health            | internal:tool-orchestrator/tool.health      | done
+ internal:tool-orchestrator/tool.get_metrics           | internal:tool-orchestrator/tool.invocations | done
+ internal:tool-orchestrator/tool.trace_request         | internal:tool-orchestrator/tool.trace       | done
+ internal:tool-orchestrator/tool.update_config         | internal:tool-orchestrator/tool.configure   | done
+ mcp:ban_user                                          | mcp:user.ban                                | retire
+ mcp:bid.getClosest                                    | mcp:bid.closest                             | retire
+ mcp:bid.getMax                                        | mcp:bid.highest                             | retire
+ mcp:bid.getMin                                        | mcp:bid.lowest                              | retire
+ mcp:commit_scene                                      | mcp:story.save_scene                        | retire
+ mcp:create_api_token                                  | mcp:token.create                            | retire
+ mcp:create_rule                                       | mcp:rule.create                             | retire
+ mcp:create_schedule                                   | mcp:schedule.create                         | retire
+ mcp:delete_schedule                                   | mcp:schedule.delete                         | retire
+ mcp:event_stream_analyzer.metrics.get                 | mcp:observer.metrics                        | retire
+ mcp:event_stream_analyzer.observer.create             | mcp:observer.create                         | retire
+ mcp:event_stream_analyzer.observer.list               | mcp:observer.list                           | retire
+ mcp:event_stream_analyzer.observer.remove             | mcp:observer.remove                         | retire
+ mcp:event_stream_analyzer.observer.status             | mcp:observer.status                         | retire
+ mcp:event_stream_analyzer.observer.update             | mcp:observer.update                         | retire
+ mcp:generate_image                                    | mcp:image.generate                          | retire
+ mcp:get_current_scene                                 | mcp:story.get_scene                         | retire
+ mcp:get_rule                                          | mcp:rule.get                                | retire
+ mcp:get_schedule                                      | mcp:schedule.get                            | retire
+ mcp:get_state                                         | mcp:state.get                               | retire
+ mcp:get_state_prefix                                  | mcp:state.list                              | retire
+ mcp:list_rules                                        | mcp:rule.list                               | retire
+ mcp:list_schedules                                    | mcp:schedule.list                           | retire
+ mcp:process_action                                    | mcp:story.take_action                       | retire
+ mcp:propose_mutation                                  | mcp:state.propose                           | retire
+ mcp:start_story                                       | mcp:story.start                             | retire
+ mcp:update_schedule                                   | mcp:schedule.update                         | retire
+ mcp:update_user                                       | mcp:user.update                             | retire
+ mcp:update_world_state                                | mcp:story.update_world                      | retire
+(35 rows)
+
+DO
+CREATE TABLE
+INSERT 0 29
+DELETE 29
+NOTICE:  old rows left: 0, old rows in platform_tool_registry_backup_037: 29
+DO
+DRY RUN: rolling back, nothing was changed
+ROLLBACK
+
+== apply
+BEGIN
+CREATE TABLE
+INSERT 0 35
+CREATE VIEW
+== Renamed tools: retire = delete the old row, done = already gone, MISSING-REPLACEMENT = stop ==
+                        old_id                         |                   new_id                    | action 
+-------------------------------------------------------+---------------------------------------------+--------
+ internal:tool-orchestrator/model.get_metrics          | internal:tool-orchestrator/model.metrics    | done
+ internal:tool-orchestrator/tool.advertisement.explain | internal:tool-orchestrator/tool.explain     | done
+ internal:tool-orchestrator/tool.get_health            | internal:tool-orchestrator/tool.health      | done
+ internal:tool-orchestrator/tool.get_metrics           | internal:tool-orchestrator/tool.invocations | done
+ internal:tool-orchestrator/tool.trace_request         | internal:tool-orchestrator/tool.trace       | done
+ internal:tool-orchestrator/tool.update_config         | internal:tool-orchestrator/tool.configure   | done
+ mcp:ban_user                                          | mcp:user.ban                                | retire
+ mcp:bid.getClosest                                    | mcp:bid.closest                             | retire
+ mcp:bid.getMax                                        | mcp:bid.highest                             | retire
+ mcp:bid.getMin                                        | mcp:bid.lowest                              | retire
+ mcp:commit_scene                                      | mcp:story.save_scene                        | retire
+ mcp:create_api_token                                  | mcp:token.create                            | retire
+ mcp:create_rule                                       | mcp:rule.create                             | retire
+ mcp:create_schedule                                   | mcp:schedule.create                         | retire
+ mcp:delete_schedule                                   | mcp:schedule.delete                         | retire
+ mcp:event_stream_analyzer.metrics.get                 | mcp:observer.metrics                        | retire
+ mcp:event_stream_analyzer.observer.create             | mcp:observer.create                         | retire
+ mcp:event_stream_analyzer.observer.list               | mcp:observer.list                           | retire
+ mcp:event_stream_analyzer.observer.remove             | mcp:observer.remove                         | retire
+ mcp:event_stream_analyzer.observer.status             | mcp:observer.status                         | retire
+ mcp:event_stream_analyzer.observer.update             | mcp:observer.update                         | retire
+ mcp:generate_image                                    | mcp:image.generate                          | retire
+ mcp:get_current_scene                                 | mcp:story.get_scene                         | retire
+ mcp:get_rule                                          | mcp:rule.get                                | retire
+ mcp:get_schedule                                      | mcp:schedule.get                            | retire
+ mcp:get_state                                         | mcp:state.get                               | retire
+ mcp:get_state_prefix                                  | mcp:state.list                              | retire
+ mcp:list_rules                                        | mcp:rule.list                               | retire
+ mcp:list_schedules                                    | mcp:schedule.list                           | retire
+ mcp:process_action                                    | mcp:story.take_action                       | retire
+ mcp:propose_mutation                                  | mcp:state.propose                           | retire
+ mcp:start_story                                       | mcp:story.start                             | retire
+ mcp:update_schedule                                   | mcp:schedule.update                         | retire
+ mcp:update_user                                       | mcp:user.update                             | retire
+ mcp:update_world_state                                | mcp:story.update_world                      | retire
+(35 rows)
+
+DO
+CREATE TABLE
+INSERT 0 29
+DELETE 29
+NOTICE:  old rows left: 0, old rows in platform_tool_registry_backup_037: 29
+DO
+COMMIT
+
+== re-run
+BEGIN
+CREATE TABLE
+INSERT 0 35
+CREATE VIEW
+== Renamed tools: retire = delete the old row, done = already gone, MISSING-REPLACEMENT = stop ==
+                        old_id                         |                   new_id                    | action 
+-------------------------------------------------------+---------------------------------------------+--------
+ internal:tool-orchestrator/model.get_metrics          | internal:tool-orchestrator/model.metrics    | done
+ internal:tool-orchestrator/tool.advertisement.explain | internal:tool-orchestrator/tool.explain     | done
+ internal:tool-orchestrator/tool.get_health            | internal:tool-orchestrator/tool.health      | done
+ internal:tool-orchestrator/tool.get_metrics           | internal:tool-orchestrator/tool.invocations | done
+ internal:tool-orchestrator/tool.trace_request         | internal:tool-orchestrator/tool.trace       | done
+ internal:tool-orchestrator/tool.update_config         | internal:tool-orchestrator/tool.configure   | done
+ mcp:ban_user                                          | mcp:user.ban                                | done
+ mcp:bid.getClosest                                    | mcp:bid.closest                             | done
+ mcp:bid.getMax                                        | mcp:bid.highest                             | done
+ mcp:bid.getMin                                        | mcp:bid.lowest                              | done
+ mcp:commit_scene                                      | mcp:story.save_scene                        | done
+ mcp:create_api_token                                  | mcp:token.create                            | done
+ mcp:create_rule                                       | mcp:rule.create                             | done
+ mcp:create_schedule                                   | mcp:schedule.create                         | done
+ mcp:delete_schedule                                   | mcp:schedule.delete                         | done
+ mcp:event_stream_analyzer.metrics.get                 | mcp:observer.metrics                        | done
+ mcp:event_stream_analyzer.observer.create             | mcp:observer.create                         | done
+ mcp:event_stream_analyzer.observer.list               | mcp:observer.list                           | done
+ mcp:event_stream_analyzer.observer.remove             | mcp:observer.remove                         | done
+ mcp:event_stream_analyzer.observer.status             | mcp:observer.status                         | done
+ mcp:event_stream_analyzer.observer.update             | mcp:observer.update                         | done
+ mcp:generate_image                                    | mcp:image.generate                          | done
+ mcp:get_current_scene                                 | mcp:story.get_scene                         | done
+ mcp:get_rule                                          | mcp:rule.get                                | done
+ mcp:get_schedule                                      | mcp:schedule.get                            | done
+ mcp:get_state                                         | mcp:state.get                               | done
+ mcp:get_state_prefix                                  | mcp:state.list                              | done
+ mcp:list_rules                                        | mcp:rule.list                               | done
+ mcp:list_schedules                                    | mcp:schedule.list                           | done
+ mcp:process_action                                    | mcp:story.take_action                       | done
+ mcp:propose_mutation                                  | mcp:state.propose                           | done
+ mcp:start_story                                       | mcp:story.start                             | done
+ mcp:update_schedule                                   | mcp:schedule.update                         | done
+ mcp:update_user                                       | mcp:user.update                             | done
+ mcp:update_world_state                                | mcp:story.update_world                      | done
+(35 rows)
+
+DO
+NOTICE:  relation "platform_tool_registry_backup_037" already exists, skipping
+CREATE TABLE
+INSERT 0 0
+DELETE 0
+NOTICE:  old rows left: 0, old rows in platform_tool_registry_backup_037: 29
+DO
+COMMIT

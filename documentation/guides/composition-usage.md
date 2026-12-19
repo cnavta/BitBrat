@@ -400,7 +400,7 @@ To migrate existing compositions to use shortcuts:
 3. Test the composition to verify behavior unchanged
 4. Add comments showing the old path for reference
 
-See `examples/compositions/grockle.yaml` for a complete migration example.
+See `examples/compositions/image-generate-with-notes.yaml` for a complete example that uses the shortcuts.
 
 ### Condition Operators
 

@@ -409,7 +409,7 @@ All take an optional `context`.
 
 ```typescript
 tools.compare({ context: 'staging', a: 'root', b: 'consumer:llm-bot' })
-tools.explain({ context: 'staging', toolId: 'grockle', endpoint: 'ns:utility' })
+tools.explain({ context: 'staging', toolId: 'image.generate_with_notes', endpoint: 'ns:chat/story' })
 ```
 
 ---
