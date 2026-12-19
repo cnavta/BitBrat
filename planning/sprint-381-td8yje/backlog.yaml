@@ -187,7 +187,7 @@ items:
   - id: BL-008
     title: "Rebuild platform_tool_namespaces from architecture.yaml and compute tool counts on read"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: mechanics
@@ -201,10 +201,11 @@ items:
       - "updateNamespaceToolCount's per-registration writes are removed."
       - "Tests for upsert, delete, keep-if-used and computed counts."
     verify: ["npx jest src/apps/tool-orchestrator-service", "npx jest src/services/admin-ui"]
-    evidence: []
-    updated_at: 2026-12-19T04:30:00Z
+    evidence: ["tsc 0; jest 154 suites / 2607 tests; eslint 0", "No production reader of platform_tool_namespaces; admin-ui namespaceCounts derives counts from registry rows"]
+    updated_at: 2026-12-19T09:30:00Z
     history:
       - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+      - {at: 2026-12-19T09:30:00Z, from: todo, to: done, reason: "Namespace table rebuilt from architecture.yaml; no stored toolCount; unlisted paths kept and warned", turn_id: REQ-005}
 
   # ---------------------------------------------------------------- M3 renames
   - id: BL-009

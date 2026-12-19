@@ -23,9 +23,11 @@ import { randomUUID } from 'crypto';
 import { Step, CallStep, isCallStep, CompositionDefinition } from '../../../../common/composition/types';
 import { IModelRegistry } from '../models/interfaces';
 import { RbacValidator } from '../gateway/rbac-validator';
-import { NAMESPACE_PATTERN, normalizeNamespaceList, normalizeNamespacePath } from '../../../../common/mcp/namespace-endpoints';
+import { NAMESPACE_PATTERN, normalizeNamespaceList } from '../../../../common/mcp/namespace-endpoints';
 import { advertisedName } from '../advertisement/advertisement-builder';
 import { createNamespaceResolver, type NamespaceResolver } from '../../../../common/tool-namespaces/resolver';
+import { NAMESPACE_TABLE, planNamespaceTable, type NamespaceTablePlan } from './namespace-table';
+import type { ToolNamespaces } from '../../../../common/tool-namespaces/contract';
 import { applyAssignment, syncNamespaces, type NamespaceSyncMode, type NamespaceSyncResult } from './namespace-sync';
 
 const COLLECTION_NAME = 'platform_tool_registry';
@@ -124,23 +126,6 @@ export class ToolRegistry implements IToolRegistry {
       canonicalName: tool.canonicalName,
       source: tool.source,
       namespaces: tool.namespaces,
-    });
-
-    // Sprint 67: Update namespace metadata (tool counts)
-    // Run asynchronously to not block registration
-    setImmediate(async () => {
-      try {
-        if (tool.namespaces) {
-          for (const ns of tool.namespaces) {
-            await this.updateNamespaceToolCount(ns);
-          }
-        }
-      } catch (err) {
-        this.logger.warn('tool_registry.namespace_metadata_update_failed', {
-          toolId: tool.id,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
     });
   }
 
@@ -1242,90 +1227,30 @@ export class ToolRegistry implements IToolRegistry {
   }
 
   /**
-   * Refresh the `platform_tool_namespaces` row of a namespace (tool count, display name, parent).
-   * Sprint 75 (BL-029): for rows written outside `registerTool` (the own-tool rows), so the namespace they
-   * live in has the metadata row every registered namespace has. Throws when the store fails.
+   * Sprint 381 (BL-008, TA 4.4): rebuild `platform_tool_namespaces` from architecture.yaml. One descriptive row per
+   * mapping entry, implied parent, `fleet/<service>` and used holding child; a path a registry row still uses but
+   * the mapping does not name is kept as `unlisted` (warn); every other row is deleted. No tool counts are stored:
+   * readers compute them from the registry. Throws when the store fails (the caller is fail-open).
    */
-  async refreshNamespaceMetadata(namespacePath: string): Promise<void> {
-    await this.updateNamespaceToolCount(namespacePath);
-  }
-
-  /**
-   * Update namespace metadata with current tool count
-   * Sprint 67: Tool Namespacing Foundation
-   *
-   * Creates or updates a document in platform_tool_namespaces collection with:
-   * - path: The namespace path (e.g., 'platform/admin')
-   * - displayName: Human-readable name (e.g., 'Platform Admin')
-   * - parent: Parent namespace path (e.g., 'platform')
-   * - toolCount: Number of tools in this namespace
-   * - tags: Optional categorization tags
-   *
-   * @param namespacePath - Namespace path to update
-   */
-  private async updateNamespaceToolCount(namespacePath: string): Promise<void> {
-    const NAMESPACE_COLLECTION = 'platform_tool_namespaces';
-
-    try {
-      // Determine parent namespace
-      const parent = namespacePath.includes('/')
-        ? namespacePath.substring(0, namespacePath.lastIndexOf('/'))
-        : null;
-
-      // Count tools in this namespace using array-overlap query
-      const tools = await this.queryTools({
-        namespaceFilter: [namespacePath],
+  async rebuildNamespaceTable(input: { section: ToolNamespaces | undefined; services: readonly string[] }): Promise<NamespaceTablePlan> {
+    const rows = await this.store.getAll<ToolRegistryDocument>(COLLECTION_NAME);
+    const existing = await this.store.getAll<{ id?: string; path?: string }>(NAMESPACE_TABLE);
+    const plan = planNamespaceTable({
+      section: input.section,
+      services: input.services,
+      usedPaths: rows.flatMap((r) => r.namespaces ?? []),
+      existingPaths: existing.map((r) => r.path ?? r.id ?? '').filter((p) => p !== ''),
+    });
+    const now = new Date();
+    for (const row of plan.upsert) await this.store.set(NAMESPACE_TABLE, row.path, { ...row, updatedAt: now });
+    for (const path of plan.remove) await this.store.delete(NAMESPACE_TABLE, path);
+    if (plan.unlisted.length > 0) {
+      this.logger.warn('tool_registry.namespace_unlisted', {
+        paths: plan.unlisted,
+        hint: 'Registry rows use namespaces architecture.yaml toolNamespaces does not name; TOOL_NAMESPACE_SYNC=apply moves them',
       });
-
-      const toolCount = tools.length;
-
-      // Generate display name
-      const displayName = this.generateDisplayName(namespacePath);
-
-      // Upsert namespace metadata
-      await this.store.set(NAMESPACE_COLLECTION, namespacePath, {
-        path: namespacePath,
-        displayName,
-        parent,
-        toolCount,
-        tags: [],
-        createdAt: new Date(),
-        lastUpdatedAt: new Date(),
-      });
-
-      this.logger.debug('tool_registry.namespace_metadata_updated', {
-        namespace: namespacePath,
-        toolCount,
-        parent,
-      });
-    } catch (err) {
-      this.logger.error('tool_registry.namespace_metadata_update_error', {
-        namespace: namespacePath,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      throw err;
     }
-  }
-
-  /**
-   * Generate human-readable display name from namespace path
-   * Sprint 67: Tool Namespacing Foundation
-   *
-   * Examples:
-   * - 'platform/admin' → 'Platform Admin'
-   * - 'domain/creative' → 'Domain Creative'
-   * - 'ai/generation' → 'Ai Generation'
-   *
-   * @param path - Namespace path
-   * @returns Display name
-   */
-  private generateDisplayName(path: string): string {
-    return path
-      .split('/')
-      .map((segment) => {
-        // Capitalize first letter of each segment
-        return segment.charAt(0).toUpperCase() + segment.slice(1);
-      })
-      .join(' ');
+    this.logger.info('tool_registry.namespace_table_rebuilt', { rows: plan.upsert.length, removed: plan.remove.length, unlisted: plan.unlisted.length });
+    return plan;
   }
 }

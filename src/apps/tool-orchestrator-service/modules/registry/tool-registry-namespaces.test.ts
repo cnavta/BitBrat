@@ -122,10 +122,10 @@ describe('ToolRegistry: namespaces come from the resolver and are always valid (
       expect(store.sets).toEqual([]);
     });
 
-    it('creates the namespace metadata for the resolved path', async () => {
+    it('Sprint 381 (BL-008): registering writes no namespace-table row; the table is rebuilt from the mapping', async () => {
       await registry.registerTool(row('mcp:bid.create', 'bid.create'));
       await flush();
-      expect(await store.get('platform_tool_namespaces', 'chat/bidding')).toMatchObject({ path: 'chat/bidding', parent: 'chat' });
+      expect(await store.get('platform_tool_namespaces', 'chat/bidding')).toBeNull();
     });
 
     it('stores valid namespaces for every kind of tool, also without a resolver (fail closed)', async () => {
@@ -235,5 +235,31 @@ describe('namespaces the code assigns by itself (literals in the source)', () =>
     const text = readFileSync(resolve(REPO, 'src/apps/tool-orchestrator-service/modules/registry/tool-registry.ts'), 'utf8');
     expect(text).not.toMatch(/namespaces\.push\(/);
     expect(text).not.toMatch(/private assignNamespaces\(/);
+  });
+});
+
+describe('ToolRegistry.rebuildNamespaceTable (Sprint 381 BL-008)', () => {
+  const section = ToolNamespacesSchema.parse({
+    chat: { kind: 'group', description: 'Audience-facing interaction', audience: ['chat'] },
+    'chat/bidding': { kind: 'capability', description: 'Bidding', audience: ['chat'], tools: ['utility:bid.*'] },
+  });
+
+  it('upserts the mapping rows, deletes unused stale rows, keeps a used stale path as unlisted and warns', async () => {
+    jest.clearAllMocks();
+    const store = new MemoryStore();
+    const registry = new ToolRegistry(store, logger);
+    await store.set('platform_tool_namespaces', 'monitoring', { path: 'monitoring', toolCount: 54 });
+    await store.set('platform_tool_namespaces', 'domain/creative', { path: 'domain/creative', toolCount: 1 });
+    await store.set('platform_tool_registry', 'old', { ...row('old', 'grockle', ['domain/creative']) });
+
+    const plan = await registry.rebuildNamespaceTable({ section, services: ['utility'] });
+
+    expect(await store.get('platform_tool_namespaces', 'chat/bidding')).toMatchObject({ path: 'chat/bidding', kind: 'capability', description: 'Bidding' });
+    expect(await store.get('platform_tool_namespaces', 'fleet/utility')).toMatchObject({ kind: 'holding-child' });
+    expect(await store.get('platform_tool_namespaces', 'monitoring')).toBeNull();
+    expect(await store.get('platform_tool_namespaces', 'domain/creative')).toMatchObject({ kind: 'unlisted' });
+    expect(await store.get<any>('platform_tool_namespaces', 'domain/creative')).not.toHaveProperty('toolCount');
+    expect(plan.remove).toEqual(['monitoring']);
+    expect(logger.warn).toHaveBeenCalledWith('tool_registry.namespace_unlisted', expect.objectContaining({ paths: ['domain/creative'] }));
   });
 });

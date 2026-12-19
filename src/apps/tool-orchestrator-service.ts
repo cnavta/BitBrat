@@ -57,7 +57,7 @@ import type { IDocumentStore } from '../common/persistence/interfaces';
 import { BitLifecycleCoordinator, TOOL_REGISTRY_COLLECTION, type ToolTransitionBatch } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
 import { isToolUnavailableError } from './tool-orchestrator-service/modules/gateway/tool-unavailable-error';
 import { isServableTool } from './tool-orchestrator-service/modules/lifecycle/tool-status-policy';
-import { loadToolNamespaces } from '../common/tool-namespaces/load';
+import { loadToolNamespaces, type LoadedToolNamespaces } from '../common/tool-namespaces/load';
 import { DEFAULT_NAMESPACE_SYNC_MODE, parseNamespaceSyncMode, TOOL_NAMESPACE_SYNC_ENV, type NamespaceSyncMode } from './tool-orchestrator-service/modules/registry/namespace-sync';
 import { ownToolGatewayHandler, ownToolRowId, rootPlanInputs, syncOwnToolRows, isOwnToolRow } from './tool-orchestrator-service/modules/registry/own-tool-rows';
 import { RegistryWatcher } from '../common/mcp/registry-watcher';
@@ -148,6 +148,8 @@ export class ToolOrchestratorServer extends Bit {
   private toolRegistry?: ToolRegistry;
   /** Sprint 381 (plan P-1): TOOL_NAMESPACE_SYNC, read once at startup. */
   private namespaceSyncMode: NamespaceSyncMode = DEFAULT_NAMESPACE_SYNC_MODE;
+  /** Sprint 381: the loaded toolNamespaces section (BL-008 rebuilds platform_tool_namespaces from it). */
+  private toolNamespaces?: LoadedToolNamespaces;
   private modelRegistry?: ModelRegistry;
   private toolObserver?: ToolObserver;
   private healthUpdater?: HealthUpdater;
@@ -1367,6 +1369,7 @@ Returns composition metadata (id, name, version, contentHash).`,
   private configureToolNamespaces(registry: ToolRegistry): void {
     const logger = this.getLogger();
     const loaded = loadToolNamespaces(Bit.loadArchitectureYaml());
+    this.toolNamespaces = loaded;
     registry.setNamespaceResolver(loaded.resolver);
     if (loaded.status === 'ok') {
       logger.info('tool_orchestrator.tool_namespaces_loaded', { namespaces: Object.keys(loaded.section ?? {}).length, services: loaded.services.length });
@@ -1385,13 +1388,23 @@ Returns composition metadata (id, name, version, contentHash).`,
     logger.info('tool_orchestrator.namespace_sync_mode', { mode: this.namespaceSyncMode });
   }
 
-  /** Sprint 381 (plan P-1): runs the namespace sync over every row once at startup. Fail-open. */
+  /**
+   * Sprint 381 (plan P-1, BL-008): runs the namespace sync over every row once at startup, then rebuilds
+   * platform_tool_namespaces from the mapping. Each step is fail-open.
+   */
   private async syncToolNamespacesAtStartup(): Promise<void> {
-    if (!this.toolRegistry || this.namespaceSyncMode === 'off') return;
+    if (!this.toolRegistry) return;
+    if (this.namespaceSyncMode !== 'off') {
+      try {
+        await this.toolRegistry.syncNamespaces(this.namespaceSyncMode);
+      } catch (err) {
+        this.getLogger().error('tool_orchestrator.namespace_sync_failed', { error: err instanceof Error ? err.message : String(err) });
+      }
+    }
     try {
-      await this.toolRegistry.syncNamespaces(this.namespaceSyncMode);
+      await this.toolRegistry.rebuildNamespaceTable({ section: this.toolNamespaces?.section, services: this.toolNamespaces?.services ?? [] });
     } catch (err) {
-      this.getLogger().error('tool_orchestrator.namespace_sync_failed', { error: err instanceof Error ? err.message : String(err) });
+      this.getLogger().error('tool_orchestrator.namespace_table_rebuild_failed', { error: err instanceof Error ? err.message : String(err) });
     }
   }
 
@@ -1432,14 +1445,6 @@ Returns composition metadata (id, name, version, contentHash).`,
         }
       }
       for (const row of result.created) void this.toolEvents?.publishRegistered(row, { trigger: 'discovery' });
-
-      if (result.created.length > 0) {
-        try {
-          for (const ns of new Set(result.created.flatMap((row) => row.namespaces ?? []))) await registry.refreshNamespaceMetadata(ns);
-        } catch (err) {
-          logger.warn('tool_orchestrator.own_tool_rows.namespace_metadata_failed', { error: err instanceof Error ? err.message : String(err) });
-        }
-      }
 
       const summary = {
         ownTools: registered.length,

@@ -133,14 +133,17 @@ describe('registry rows for tool-orchestrator\'s own tools (BL-029)', () => {
         .toEqual(['internal:tool-orchestrator/bit.info', 'mcp:scheduler/bit.info']);
     });
 
-    it('each namespace of the new rows has its metadata row, counting its tools', async () => {
+    it('Sprint 381 (BL-008): after the startup rebuild each namespace of the rows has a descriptive table row, without a stored count', async () => {
+      await s.syncToolNamespacesAtStartup();
       const rows = await allRows();
       const namespaces = new Set(rows.filter((r) => isOwnToolRow(r)).flatMap((r) => r.namespaces as string[]));
       expect([...namespaces]).toEqual(expect.arrayContaining(['fleet/tool-orchestrator', 'admin/tools']));
       for (const path of namespaces) {
-        const count = rows.filter((r) => (r.namespaces ?? []).includes(path)).length;
-        expect(await fake.get<any>('platform_tool_namespaces', path)).toMatchObject({ path, toolCount: count });
+        const tableRow = await fake.get<any>('platform_tool_namespaces', path);
+        expect(tableRow).toMatchObject({ path, source: 'architecture.yaml' });
+        expect(tableRow).not.toHaveProperty('toolCount');
       }
+      expect(await fake.get<any>('platform_tool_namespaces', 'admin/tools')).toMatchObject({ kind: 'capability', description: 'Inspect, configure and trace registry tools' });
     });
 
     it('each row\'s inputSchema equals the inputSchema a real client receives from tools/list for the same tool', async () => {
