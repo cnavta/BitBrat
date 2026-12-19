@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-381-td8yje-backlog
-  updated_at: 2026-12-19T09:45:00Z
+  updated_at: 2026-12-19T10:00:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-381-td8yje/execution-plan.md  # rev. 1, approved (REQ-005)
@@ -232,7 +232,7 @@ items:
   - id: BL-010
     title: "Rename the data and automation tools: state-engine, scheduler, event-router, event-stream-analyzer (17 tools)"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: renames
@@ -244,10 +244,11 @@ items:
       - "state.get, state.list, state.propose; schedule.create/get/list/update/delete; rule.create/get/list; observer.create/update/remove/list/status, observer.metrics are the registered names; behaviour and schemas unchanged."
       - "Tests updated; affected suites green."
     verify: ["npx jest src/apps"]
-    evidence: []
-    updated_at: 2026-12-19T04:30:00Z
+    evidence: ["tsc 0; jest 276 suites / 3277 tests (reflex-executor latency flake passed 3/3 re-runs); eslint 0"]
+    updated_at: 2026-12-19T10:00:00Z
     history:
       - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+      - {at: 2026-12-19T10:00:00Z, from: todo, to: done, reason: "Seventeen data and automation tools renamed; schemas and handlers unchanged", turn_id: REQ-005}
 
   - id: BL-011
     title: "Rename the admin tools: tool-orchestrator own tools and auth (9 tools) and their callers"

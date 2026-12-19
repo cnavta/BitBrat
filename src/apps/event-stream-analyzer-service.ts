@@ -371,7 +371,7 @@ export class EventStreamAnalyzerServer extends Bit {
 
     // Create observer (P2-004)
     this.registerTool(
-      'event_stream_analyzer.observer.create',
+      'observer.create',
       'Create a new stream observer with database persistence',
       z.object({
         id: z.string().describe('Unique observer ID'),
@@ -450,7 +450,7 @@ export class EventStreamAnalyzerServer extends Bit {
 
     // List observers (P2-005)
     this.registerTool(
-      'event_stream_analyzer.observer.list',
+      'observer.list',
       'List all stream observers with optional filtering',
       z.object({
         active: z.boolean().optional().describe('Filter by active status')
@@ -477,7 +477,7 @@ export class EventStreamAnalyzerServer extends Bit {
 
     // Update observer (P2-006)
     this.registerTool(
-      'event_stream_analyzer.observer.update',
+      'observer.update',
       'Update an existing observer configuration',
       z.object({
         observerId: z.string().describe('Observer ID to update'),
@@ -560,7 +560,7 @@ export class EventStreamAnalyzerServer extends Bit {
 
     // Delete observer (P2-007)
     this.registerTool(
-      'event_stream_analyzer.observer.remove',
+      'observer.remove',
       'Remove a stream observer and cleanup its resources',
       z.object({
         observerId: z.string().describe('Observer ID to remove')
@@ -600,7 +600,7 @@ export class EventStreamAnalyzerServer extends Bit {
 
     // Get observer status
     this.registerTool(
-      'event_stream_analyzer.observer.status',
+      'observer.status',
       'Get detailed status of a stream observer',
       z.object({
         observerId: z.string().describe('Observer ID')
@@ -621,7 +621,7 @@ export class EventStreamAnalyzerServer extends Bit {
 
     // Phase 3: Get metrics
     this.registerTool(
-      'event_stream_analyzer.metrics.get',
+      'observer.metrics',
       'Get comprehensive metrics for monitoring and alerting',
       z.object({
         format: z.enum(['json', 'prometheus']).optional().describe('Output format (default: json)')

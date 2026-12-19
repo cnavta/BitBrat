@@ -249,7 +249,7 @@ class EventRouterServer extends Bit {
 
     // Just-in-Time Context Provisioning (sprint-328, P0/P1): contribute the JsonLogic guide pack
     // (generated from jsonlogic-evaluator.ts) + the shared schema pack, expose the guide as an MCP
-    // Resource, and bind both to create_rule. The shared schema pack de-dupes across the fleet.
+    // Resource, and bind both to rule.create. The shared schema pack de-dupes across the fleet.
     const routerPack = buildRouterJsonLogicPack();
     this.registerContextPack(routerPack);
     this.registerContextPack(buildInternalEventSchemaPack());
@@ -262,9 +262,9 @@ class EventRouterServer extends Bit {
       })
     );
 
-    // --- list_rules ---
+    // --- rule.list ---
     this.registerTool(
-      'list_rules',
+      'rule.list',
       'List all active routing rules.',
       z.object({}),
       async () => {
@@ -279,9 +279,9 @@ class EventRouterServer extends Bit {
       }
     );
 
-    // --- get_rule ---
+    // --- rule.get ---
     this.registerTool(
-      'get_rule',
+      'rule.get',
       'Retrieve the full details of a specific routing rule.',
       z.object({
         id: z.string().describe('The ID of the rule to retrieve.'),
@@ -304,9 +304,9 @@ class EventRouterServer extends Bit {
       }
     );
 
-    // --- create_rule ---
+    // --- rule.create ---
     this.registerToolWithContext(
-      'create_rule',
+      'rule.create',
       'Create a new routing rule with specific logic and routing slip. See the context://router/jsonlogic-guide resource for the evaluation-context paths and custom operators.',
       z.object({
         logic: z.string().describe('A JsonLogic expression (JSON string) evaluated against an event-derived context. Available paths: type, identity.*, annotations[], candidates[], routingSlip, message, payload, source, channel, userId, user, auth. Custom ops: ci_eq, re_test, slip_complete, has_role, has_annotation, has_candidate, text_contains. See context://router/jsonlogic-guide.'),
@@ -352,7 +352,7 @@ class EventRouterServer extends Bit {
     );
 
     // Task binding (sprint-328, P2/BL-202): the rule-authoring task pulls the JsonLogic guide even
-    // when invoked as an internal pipeline stage (not via the create_rule MCP tool).
+    // when invoked as an internal pipeline stage (not via the rule.create MCP tool).
     this.registerContextBinding({
       pack: ROUTER_JSONLOGIC_GUIDE_PACK_ID,
       when: { tasks: ['routing.create_rule'] },

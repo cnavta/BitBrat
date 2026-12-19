@@ -37,7 +37,7 @@ export interface ContextBinding {
   /** ContextPack id this binding refers to. */
   pack: string;
   when: {
-    /** MCP tool names, e.g. ["create_schedule"]. */
+    /** MCP tool names, e.g. ["schedule.create"]. */
     tools?: string[];
     /** Task/stage identifiers, e.g. ["routing.create_rule", "enrichment"]. */
     tasks?: string[];

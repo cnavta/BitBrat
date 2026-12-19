@@ -38,13 +38,13 @@ describe('generated service', () => {
     await server.close('test');
   });
 
-  describe('propose_mutation tool', () => {
+  describe('state.propose tool', () => {
     const getToolHandler = (server: StateEngineServer, name: string) =>
       (server as any).registeredTools.get(name)?.handler as (args: any) => Promise<any>;
 
     it('rejects a disallowed key with an error result instead of a false-positive success', async () => {
       const server = new StateEngineServer();
-      const handler = getToolHandler(server, 'propose_mutation');
+      const handler = getToolHandler(server, 'state.propose');
       const result = await handler({ key: 'user.profile.favorite_band', value: 'Yes', reason: 'store a fact' });
       expect(result.isError).toBe(true);
       expect(result.content[0].text).toContain('not in an allowed namespace');
@@ -57,7 +57,7 @@ describe('generated service', () => {
       const published: any[] = [];
       const fakePublisher = { create: (_subject: string) => ({ publishJson: async (m: any) => { published.push(m); } }) };
       (server as any).getResource = (name: string) => (name === 'publisher' ? fakePublisher : undefined);
-      const handler = getToolHandler(server, 'propose_mutation');
+      const handler = getToolHandler(server, 'state.propose');
       const result = await handler({ key: 'user.fact.user-123.favorite_band', value: 'Yes', reason: 'store a fact' });
       expect(result.isError).toBeFalsy();
       expect(published).toHaveLength(1);
