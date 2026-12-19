@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-381-td8yje-backlog
-  updated_at: 2026-12-19T06:30:00Z
+  updated_at: 2026-12-19T07:00:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-381-td8yje/execution-plan.md  # rev. 1, approved (REQ-005)
@@ -94,7 +94,7 @@ items:
   - id: BL-004
     title: "Build the pure namespace resolver"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: contract
@@ -107,10 +107,11 @@ items:
       - "Rules: bit.* → [fleet/<originService>]; tool-orchestrator own rows use originService `tool-orchestrator`; compositions use originService `composition`; capability + all matching views, unordered and de-duplicated; external tools without a match → [external/<server>]; anything else without a match → [unassigned/<originService>] with unassigned=true."
       - "Unit tests cover each rule, glob matching, the `as:` override and determinism (same input, same output order)."
     verify: ["npx jest src/common/tool-namespaces"]
-    evidence: []
-    updated_at: 2026-12-19T04:30:00Z
+    evidence: ["src/common/tool-namespaces/resolver.ts", "src/common/tool-namespaces/__tests__/resolver.test.ts"]
+    updated_at: 2026-12-19T07:00:00Z
     history:
       - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+      - {at: 2026-12-19T07:00:00Z, from: todo, to: done, reason: "Resolver in src/common/tool-namespaces/resolver.ts: bit.* \u2192 fleet/<origin>; one capability \u2192 [capability, ...sorted views] with its as; no capability: external server \u2192 external/<server>, else unassigned/<origin> (also when two capabilities match, reason ambiguous). Origins normalised (Tavily Web Search \u2192 tavily-web-search). 41 tests pass; tsc and eslint clean.", turn_id: REQ-005}
 
   - id: BL-005
     title: "Author the toolNamespaces section in architecture.yaml and prove it with the golden test"
