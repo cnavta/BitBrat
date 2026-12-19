@@ -1,0 +1,28 @@
+PostgreSQL: PostgreSQL 15.19 on aarch64-unknown-linu
+ok: the migration lists 35 pairs (35)
+
+== A. staging shape ==
+ok: fixture rows (74)
+NOTICE:  old rows left: 0, old rows in platform_tool_registry_backup_037: 35
+ mcp:update_user                                       | mcp:user.update                             | retire
+ mcp:update_world_state                                | mcp:story.update_world                      | retire
+DRY RUN: rolling back, nothing was changed
+ok: dry run leaves the database as it was (74 39827f6b24189ec37e6591b35a65ec29|0|)
+NOTICE:  old rows left: 0, old rows in platform_tool_registry_backup_037: 35
+ok: apply leaves 39 rows (35 replacements + 4 bystanders) (39)
+ok: no old row left (0)
+ok: bystanders untouched (grockle,mcp:bid.create,mcp:scheduler/bit.health,mcp:tavily-search)
+ok: the backup holds exactly the 35 old rows (35 35)
+NOTICE:  relation "platform_tool_registry_backup_037" already exists, skipping
+NOTICE:  old rows left: 0, old rows in platform_tool_registry_backup_037: 35
+ok: run 2 changes nothing (39 9735d0bec43a34179d6dd004f0a8125b|1|)
+
+== B. a replacement is missing ==
+ok: the run fails and names mcp:get_state -> mcp:state.get
+ok: the failed run changed nothing (no backup table either) (73 222183b982e53a055d1b44bb65b14d06|0|)
+
+== C. old row already gone, replacement missing ==
+NOTICE:  old rows left: 0, old rows in platform_tool_registry_backup_037: 34
+ok: the pair counts as done; the other 34 old rows are retired (34|0)
+
+ALL CHECKS PASSED

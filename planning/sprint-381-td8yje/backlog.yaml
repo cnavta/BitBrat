@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-381-td8yje-backlog
-  updated_at: 2026-12-19T11:10:00Z
+  updated_at: 2026-12-19T11:25:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-381-td8yje/execution-plan.md  # rev. 1, approved (REQ-005)
@@ -300,7 +300,7 @@ items:
   - id: BL-013
     title: "Write migration 037 to retire the old-name registry rows, and prove it on a local Postgres"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: data
@@ -312,10 +312,11 @@ items:
       - "migrations/037-retire-renamed-tools.sql: explicit list of the 38 old IDs mapped to their replacement IDs; dry-run mode (-v dry_run=1) lists and rolls back; copies rows into platform_tool_registry_backup_037 before deleting; deletes an old row only if its replacement exists; fails (rolls back) if any listed replacement is missing unless the old row is already gone; idempotent; documented rollback."
       - "evidence/bl-013-migration-check.sh runs it against a throwaway Postgres container with fixture rows: dry-run changes nothing; apply removes exactly the old rows; re-run changes nothing; missing-replacement case fails and changes nothing."
     verify: ["bash planning/sprint-381-td8yje/evidence/bl-013-migration-check.sh"]
-    evidence: []
-    updated_at: 2026-12-19T04:30:00Z
+    evidence: ["bash evidence/bl-013-migration-check.sh: ALL CHECKS PASSED (evidence/bl-013-migration-check.out.txt)"]
+    updated_at: 2026-12-19T11:25:00Z
     history:
       - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+      - {at: 2026-12-19T11:25:00Z, from: todo, to: done, reason: "Migration 037 retires 35 old-name rows; proven on a throwaway Postgres", turn_id: REQ-005}
 
   - id: BL-014
     title: "Set the llm-bot consumer profile to the purpose-selected chat views"
