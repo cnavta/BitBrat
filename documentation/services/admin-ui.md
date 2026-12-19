@@ -28,7 +28,7 @@ admin-ui (Sprint 75) is a Bit that serves an operator web application at `/` and
 | `GET /api/v1/tools/catalog` | `tool:inspect` | Registry search (`q`, `ns`, `source`, `status`, paging); with `a`/`b`, also the advertised names that match `q` |
 | `GET /api/v1/tools/configurations` | `tool:inspect` | The presets (`Root`, `llm-bot as deployed`) and the registry's namespace paths |
 | `GET /api/v1/tools/comparison` | `tool:inspect` | Compare configuration `a` with `b` (`diff`, `refresh`) |
-| `GET /api/v1/tools/inspection` | `tool:inspect` | One tool or advertisement (`sel`, optional `a`/`b`) |
+| `GET /api/v1/tools/inspection` | `tool:inspect` | One tool or advertisement (`sel`, optional `a`/`b`); a registry tool carries `expectedNamespaces` and `expectedReason` from architecture.yaml `toolNamespaces` (Sprint 381; absent when the mapping is missing or invalid) |
 | `GET /api/v1/tools/explanation` | `tool:inspect` | `tool=<registry id>&endpoint=root|ns:<path>`: tool-orchestrator's `tool.explain` |
 
 - Every `/api` and `/auth` answer has `Cache-Control: no-store`.

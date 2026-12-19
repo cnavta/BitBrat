@@ -314,3 +314,43 @@ describe('the inspector panel', () => {
     expect(section).not.toHaveTextContent('Not recorded');
   });
 });
+
+describe('expected namespaces (Sprint 381, BL-015)', () => {
+  const withTool = (tool: Partial<NonNullable<Inspection['tool']>>): Inspection => ({ ...GET_STATE, tool: { ...GET_STATE.tool!, ...tool } });
+  const identity = async () => within(await screen.findByRole('region', { name: 'Identity' }));
+
+  it('equal: shows the expected namespaces and a Matches badge, no drift list', async () => {
+    serve(() => ({ body: withTool({ namespaces: ['chat/memory', 'data/state'], expectedNamespaces: ['data/state', 'chat/memory'], expectedReason: 'mapped' }) }));
+    renderAt(<App />, '/tools/catalog?env=staging&sel=tool%3Amcp%3Aget_state');
+    const id = await identity();
+    expect(await id.findByText('Matches')).toBeInTheDocument();
+    expect(id.getByText(/data\/state, chat\/memory/)).toBeInTheDocument();
+    expect(id.queryByRole('list', { name: 'Namespace drift' })).not.toBeInTheDocument();
+  });
+
+  it('drifted: a Drift badge lists what is missing and what is not in the mapping', async () => {
+    serve(() => ({ body: withTool({ namespaces: ['utility'], expectedNamespaces: ['data/state'], expectedReason: 'mapped' }) }));
+    renderAt(<App />, '/tools/catalog?env=staging&sel=tool%3Amcp%3Aget_state');
+    const id = await identity();
+    expect(await id.findByText('Drift')).toBeInTheDocument();
+    const list = id.getByRole('list', { name: 'Namespace drift' });
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Missing: data/state', 'Not in the mapping: utility']);
+    expect(id.getByText(/rewrites this row when TOOL_NAMESPACE_SYNC is apply/)).toBeInTheDocument();
+  });
+
+  it('drifted and set by a person: says the sync leaves it alone', async () => {
+    serve(() => ({ body: withTool({ namespaces: ['utility'], expectedNamespaces: ['data/state'], expectedReason: 'mapped', namespaceAssignment: 'manual' }) }));
+    renderAt(<App />, '/tools/catalog?env=staging&sel=tool%3Amcp%3Aget_state');
+    const id = await identity();
+    expect(await id.findByText(/Set by a person/)).toBeInTheDocument();
+  });
+
+  it('no mapping: no expected row and no badge', async () => {
+    serve(() => ({ body: GET_STATE }));
+    renderAt(<App />, '/tools/catalog?env=staging&sel=tool%3Amcp%3Aget_state');
+    const id = await identity();
+    await id.findByText('mcp:get_state');
+    expect(id.queryByText('Expected (architecture.yaml)')).not.toBeInTheDocument();
+    expect(id.queryByText('Drift')).not.toBeInTheDocument();
+  });
+});

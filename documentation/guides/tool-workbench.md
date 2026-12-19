@@ -79,6 +79,7 @@ The workbench never guesses. A value that could not be established is shown as u
 | Row identity | an advertised name without a registry ID (`identity.kind: unresolved`) | The endpoint did not assert a registry ID in `_meta` (`no-assertion`) or asserted a malformed one. Names are never matched to registry IDs by spelling |
 | Inspector field | "Not recorded" | The registry row has no value for it |
 | Inspector field | "Unavailable" | The read failed (e.g. a composition definition that could not be loaded) |
+| Inspector "Expected (architecture.yaml)" | **Matches** / **Drift** | The namespaces `toolNamespaces` assigns the row, next to the ones it has (Sprint 381). Drift lists what is missing and what is not in the mapping; tool-orchestrator fixes it when `TOOL_NAMESPACE_SYNC=apply`, except on rows a person set (`namespaceAssignment: manual`). Not shown when admin-ui could not load a valid mapping (`admin_ui.tool_namespaces_unavailable`). See [Tool Namespaces](./tool-namespaces.md) |
 | Why absent here? | "Cause: Unknown." (`outcome: unknown`) | tool-orchestrator could not be asked or answered in an unexpected form; no reason is invented |
 | `registry.available: false` | registry-derived columns empty | The registry snapshot could not be read; observations are still shown |
 

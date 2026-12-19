@@ -3,6 +3,8 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { REGISTRY_META_KEY } from '../../../../../common/mcp/registry-meta';
 import { inspectionSchema, type CatalogRecord, type Inspection } from '../../../../../types/tool-workbench';
+import { createNamespaceResolver } from '../../../../../common/tool-namespaces/resolver';
+import type { ToolNamespaces } from '../../../../../common/tool-namespaces/contract';
 import type { RegistrySnapshot } from '../registry-snapshot';
 import { createApiHarness, type ApiHarness } from './support/api-harness';
 import { jsonToolResult, StubMcpServer, type StubReply, type StubRequest } from './support/stub-mcp-server';
@@ -60,8 +62,9 @@ describe('GET /api/v1/tools/inspection', () => {
     registryGet = jest.fn(async () => snapshot);
     harness = await createApiHarness({
       env: { TOOL_ORCHESTRATOR_URL: `${mcp.url}/mcp` },
-      overrides: { registry: { get: registryGet } as never },
       ...extra,
+      // No architecture.yaml mapping unless a test passes one (Sprint 381, BL-015): the records here stay verbatim.
+      overrides: { registry: { get: registryGet } as never, namespaces: null, ...extra.overrides },
     });
   };
   const inspect = async (query: string): Promise<Inspection> => {
@@ -175,6 +178,46 @@ describe('GET /api/v1/tools/inspection', () => {
       const r = await inspect(`sel=${encodeURIComponent('tool:internal:tool-orchestrator/tool.list')}`);
       expect(r.tool?.id).toBe('internal:tool-orchestrator/tool.list');
       expect(argsOf(calls('tool.get')[0])).toEqual({ toolId: 'internal:tool-orchestrator/tool.list' });
+    });
+  });
+
+  describe('expected namespaces from architecture.yaml (Sprint 381, BL-015)', () => {
+    const SECTION = {
+      'chat/story': { kind: 'capability', description: 'Stories', audience: ['chat'], tools: ['state-engine:get_state'] },
+      'data/state': { kind: 'capability', description: 'State', audience: ['operator'], tools: ['state-engine:state.*'] },
+    } as unknown as ToolNamespaces;
+    const resolver = createNamespaceResolver(SECTION, { services: ['state-engine'] });
+    const withOrigin = (id: string, extra: Record<string, unknown> = {}) => {
+      docs[id] = { ...docs[id], sourceMetadata: { mcpServer: { name: 'state-engine' } }, ...extra };
+    };
+
+    it('equal: the row already has the namespaces the mapping assigns', async () => {
+      withOrigin('mcp:get_state', { namespaces: ['chat/story'] });
+      await open(snapshotOf(), { overrides: { namespaces: resolver } });
+      const r = await inspect('sel=tool:mcp:get_state');
+      expect(r.tool).toMatchObject({ namespaces: ['chat/story'], expectedNamespaces: ['chat/story'], expectedReason: 'mapped' });
+      expect(r.tool?.namespaceAssignment).toBeUndefined();
+    });
+
+    it('drifted: the row keeps its old namespaces, the mapping assigns others; a manual marker is passed on', async () => {
+      withOrigin('mcp:get_state', { namespaceAssignment: 'manual' }); // namespaces stay ['domain/story']
+      await open(snapshotOf(), { overrides: { namespaces: resolver } });
+      const r = await inspect('sel=tool:mcp:get_state');
+      expect(r.tool).toMatchObject({ namespaces: ['domain/story'], expectedNamespaces: ['chat/story'], expectedReason: 'mapped', namespaceAssignment: 'manual' });
+    });
+
+    it('a tool no entry maps is expected in unassigned/<origin>', async () => {
+      withOrigin('mcp:bare');
+      await open(snapshotOf(), { overrides: { namespaces: resolver } });
+      const r = await inspect('sel=tool:mcp:bare');
+      expect(r.tool).toMatchObject({ expectedNamespaces: ['unassigned/state-engine'], expectedReason: 'no-match' });
+    });
+
+    it('no mapping loaded: no expectation at all, rather than a false drift', async () => {
+      await open();
+      const r = await inspect('sel=tool:mcp:get_state');
+      expect(r.tool).not.toHaveProperty('expectedNamespaces');
+      expect(r.tool).not.toHaveProperty('expectedReason');
     });
   });
 

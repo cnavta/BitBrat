@@ -240,6 +240,14 @@ export const inspectionSchema = z.object({
       status: z.string(),
       lifecycle: z.unknown().optional(),
       namespaces: z.array(z.string()),
+      /**
+       * Sprint 381 (BL-015): the namespaces architecture.yaml `toolNamespaces` assigns this row, and why. Absent when
+       * admin-ui could not load a valid mapping (the inspector then shows no drift rather than a false one).
+       */
+      expectedNamespaces: z.array(z.string()).optional(),
+      expectedReason: z.enum(['control-plane', 'mapped', 'external', 'no-match', 'ambiguous']).optional(),
+      /** `manual`: a person set this row's namespaces; tool-orchestrator's sync reports drift but never rewrites it. */
+      namespaceAssignment: z.literal('manual').optional(),
       inputSchema: z.unknown().optional(),
       outputSchema: z.unknown().optional(),
       provenance: z.unknown(),

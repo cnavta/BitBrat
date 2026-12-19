@@ -87,6 +87,57 @@ export function InspectorPanel() {
   );
 }
 
+const EXPECTED_REASON_TEXT: Record<NonNullable<NonNullable<Inspection['tool']>['expectedReason']>, string> = {
+  mapped: 'mapped',
+  'control-plane': 'control plane, held in fleet',
+  external: 'external server, held in external',
+  'no-match': 'no entry maps it',
+  ambiguous: 'two capabilities match it',
+};
+
+/**
+ * Sprint 381 (BL-015): the namespaces architecture.yaml assigns next to the ones the row has. Nothing is shown when
+ * admin-ui has no valid mapping (no `expectedNamespaces`), so a missing mapping never looks like drift.
+ */
+function NamespaceDrift({ tool }: { tool: NonNullable<Inspection['tool']> }) {
+  const expected = tool.expectedNamespaces;
+  if (expected === undefined) return null;
+  const actual = new Set(tool.namespaces);
+  const wanted = new Set(expected);
+  const extra = tool.namespaces.filter((n) => !wanted.has(n));
+  const missing = expected.filter((n) => !actual.has(n));
+  const reason = tool.expectedReason ? ` (${EXPECTED_REASON_TEXT[tool.expectedReason]})` : '';
+  return (
+    <>
+      <dt>Expected (architecture.yaml)</dt>
+      <dd>
+        {expected.join(', ') || 'None'}
+        {reason}{' '}
+        {extra.length === 0 && missing.length === 0 ? (
+          <span className="badge">Matches</span>
+        ) : (
+          <>
+            <span className="badge">Drift</span>
+            <ul aria-label="Namespace drift">
+              {missing.map((n) => (
+                <li key={`+${n}`}>Missing: {n}</li>
+              ))}
+              {extra.map((n) => (
+                <li key={`-${n}`}>Not in the mapping: {n}</li>
+              ))}
+            </ul>
+            {tool.namespaceAssignment === 'manual' ? (
+              <p className="muted">Set by a person: the namespace sync reports this drift but does not change the row.</p>
+            ) : (
+              <p className="muted">tool-orchestrator rewrites this row when TOOL_NAMESPACE_SYNC is apply.</p>
+            )}
+          </>
+        )}
+      </dd>
+    </>
+  );
+}
+
 function Details({ data, environment, onFollow }: { data: Inspection; environment: string; onFollow(toolId: string): void }) {
   const { tool, fields } = data;
   const advertisedEndpoints = new Set(data.advertisements.map((a) => a.endpoint));
@@ -113,6 +164,7 @@ function Details({ data, environment, onFollow }: { data: Inspection; environmen
             <dd>{tool.source}</dd>
             <dt>Namespaces</dt>
             <dd>{tool.namespaces.join(', ') || 'None'}</dd>
+            <NamespaceDrift tool={tool} />
             {data.identityEvidence?.kind === 'endpoint-asserted' && (
               <>
                 <dt>Evidence</dt>

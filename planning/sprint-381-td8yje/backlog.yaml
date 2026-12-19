@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-381-td8yje-backlog
-  updated_at: 2026-12-19T11:40:00Z
+  updated_at: 2026-12-19T12:10:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-381-td8yje/execution-plan.md  # rev. 1, approved (REQ-005)
@@ -342,7 +342,7 @@ items:
   - id: BL-015
     title: "Show expected (architecture.yaml) next to actual namespaces in the admin-ui tool inspector"
     priority: P2
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: consumers
@@ -355,10 +355,11 @@ items:
       - "The inspector shows a drift badge when actual ≠ expected, listing additions and removals."
       - "Tests (API and web) cover equal and drifted cases; npm run test:web, build:web, lint:web pass."
     verify: ["npx jest src/services/admin-ui", "npm run test:web", "npm run build:web", "npm run lint:web"]
-    evidence: []
-    updated_at: 2026-12-19T04:30:00Z
+    evidence: ["tsc 0; jest admin-ui 14 suites / 381 tests; web 240 tests; build:web 0; lint:web 0; eslint 0"]
+    updated_at: 2026-12-19T12:10:00Z
     history:
       - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+      - {at: 2026-12-19T12:10:00Z, from: todo, to: done, reason: "Inspection API returns expectedNamespaces; inspector shows Matches/Drift with additions and removals", turn_id: REQ-005}
 
   # ---------------------------------------------------------------- M5 staging
   - id: BL-016
