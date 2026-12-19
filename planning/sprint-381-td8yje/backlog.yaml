@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-381-td8yje-backlog
-  updated_at: 2026-12-19T05:00:00Z
+  updated_at: 2026-12-19T05:30:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-381-td8yje/execution-plan.md  # rev. 1, approved (REQ-005)
@@ -25,7 +25,7 @@ items:
   - id: BL-001
     title: "Record the build, lint, test and staging baseline on base b146af01 and export the golden fixture"
     priority: P0
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: gate
@@ -39,10 +39,12 @@ items:
       - "Golden fixture exported: one line per registry row with id, canonicalName, source and origin server only (no descriptions, schemas or user data), saved for BL-005."
       - "Evidence file evidence/bl-001-baseline.md exists and is cited here."
     verify: ["npm run build", "npm run lint", "npm run brat -- config validate", "npx jest"]
-    evidence: []
-    updated_at: 2026-12-19T04:30:00Z
+    evidence: ["planning/sprint-381-td8yje/evidence/bl-001-baseline.md", "src/common/tool-namespaces/__tests__/fixtures/staging-registry-2026-12-19.tsv"]
+    updated_at: 2026-12-19T05:30:00Z
     history:
       - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+      - {at: 2026-12-19T05:00:00Z, from: todo, to: in-progress, reason: "Plan approved; baseline started.", turn_id: REQ-005}
+      - {at: 2026-12-19T05:30:00Z, from: in-progress, to: done, reason: "Build, config validate and Jest (581 suites / 7027 tests) pass; lint has 4 pre-existing no-case-declarations errors recorded as the baseline; staging snapshot and 289-row fixture recorded.", turn_id: REQ-005}
 
   - id: BL-002
     title: "Write validate_deliverable.sh for this sprint"
