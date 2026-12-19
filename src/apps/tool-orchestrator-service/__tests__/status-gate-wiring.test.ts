@@ -1,7 +1,7 @@
 /**
  * Sprint 71 (BL-008): tool-orchestrator wiring around the execution status gate.
  * - lifecycle/monitor transitions invalidate the gateway's tool cache
- * - tool.update_config invalidates the updated tool
+ * - tool.configure invalidates the updated tool
  * - REST POST /v1/tools/:tool maps ToolUnavailableError to 503 with code and toolStatus
  */
 import request from 'supertest';
@@ -30,10 +30,10 @@ describe('tool-orchestrator status gate wiring (BL-008)', () => {
     expect(s.toolGateway.invalidateTools).toHaveBeenCalledWith(['mcp:a', 'mcp:b']);
   });
 
-  it('tool.update_config invalidates the updated tool', async () => {
+  it('tool.configure invalidates the updated tool', async () => {
     s.toolRegistry = { updateTool: jest.fn().mockResolvedValue(undefined) };
     s.registerMcpTools();
-    const registered = s.registeredTools.get('tool.update_config');
+    const registered = s.registeredTools.get('tool.configure');
     expect(registered).toBeDefined();
     await registered.handler({ toolId: 'mcp:a', config: { timeoutMs: 1000 } }, {});
     expect(s.toolRegistry.updateTool).toHaveBeenCalled();

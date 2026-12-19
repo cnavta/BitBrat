@@ -10,7 +10,7 @@ admin-ui (Sprint 75) is a Bit that serves an operator web application at `/` and
 | Profile / kind | `gateway` / `gateway`, category `platform` |
 | MCP exposure | `platform-only`: only the `bit.*` control plane. The read API is HTTP, so tool-orchestrator never aggregates it into the chat LLM's tools |
 | Host port | `ADMIN_UI_HOST_PORT`, otherwise auto-assigned by PortManager (it can change between `--all` deploys; see [Deployment](#deployment)) |
-| Reads | tool-orchestrator (`/mcp`, `/mcp/<namespace>`, registry tools, `tool.advertisement.explain`), llm-bot `GET /_debug/mcp`, PostgreSQL `api_tokens` and `auth_users` (read only) |
+| Reads | tool-orchestrator (`/mcp`, `/mcp/<namespace>`, registry tools, `tool.explain`), llm-bot `GET /_debug/mcp`, PostgreSQL `api_tokens` and `auth_users` (read only) |
 
 ---
 
@@ -29,7 +29,7 @@ admin-ui (Sprint 75) is a Bit that serves an operator web application at `/` and
 | `GET /api/v1/tools/configurations` | `tool:inspect` | The presets (`Root`, `llm-bot as deployed`) and the registry's namespace paths |
 | `GET /api/v1/tools/comparison` | `tool:inspect` | Compare configuration `a` with `b` (`diff`, `refresh`) |
 | `GET /api/v1/tools/inspection` | `tool:inspect` | One tool or advertisement (`sel`, optional `a`/`b`) |
-| `GET /api/v1/tools/explanation` | `tool:inspect` | `tool=<registry id>&endpoint=root|ns:<path>`: tool-orchestrator's `tool.advertisement.explain` |
+| `GET /api/v1/tools/explanation` | `tool:inspect` | `tool=<registry id>&endpoint=root|ns:<path>`: tool-orchestrator's `tool.explain` |
 
 - Every `/api` and `/auth` answer has `Cache-Control: no-store`.
 - Errors use one envelope: `{"error":{"code","message","details"?}}`. Codes: `unauthenticated` (401), `forbidden` (403), `invalid_request` (400), `environment_mismatch` (409), `not_found` (404), `catalog_unavailable` (503), `upstream_unavailable` (503), `internal_error` (500). Messages never carry a host, port, credential or upstream wording.

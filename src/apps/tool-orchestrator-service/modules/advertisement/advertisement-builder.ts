@@ -3,7 +3,7 @@
  *
  * One place decides the advertised name of a registry tool, which tools an endpoint serves and in what
  * order, and why a tool is left out. Root `/mcp` and `/mcp/<namespace>` both register exactly the plan
- * returned by {@link planAdvertisements}, and the explanation read (`tool.advertisement.explain`) uses
+ * returned by {@link planAdvertisements}, and the explanation read (`tool.explain`) uses
  * the same functions, so what is advertised and what is explained cannot disagree.
  *
  * Pure functions: no I/O, no logger, no clock.

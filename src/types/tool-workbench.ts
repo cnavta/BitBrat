@@ -269,7 +269,7 @@ export const inspectionSchema = z.object({
 });
 export type Inspection = z.infer<typeof inspectionSchema>;
 
-/** Output of the tool-orchestrator read `tool.advertisement.explain` (section 5.6). */
+/** Output of the tool-orchestrator read `tool.explain` (section 5.6). */
 export const EXPLANATION_REASONS = [
   'not-found',
   'status-not-servable',

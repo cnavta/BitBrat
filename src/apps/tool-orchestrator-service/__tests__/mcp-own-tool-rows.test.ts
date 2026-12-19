@@ -107,7 +107,7 @@ describe('registry rows for tool-orchestrator\'s own tools (BL-029)', () => {
     it('one row per own tool, with the fields of TA 5.4 and the namespaces architecture.yaml gives it', async () => {
       const names = ownNames();
       expect(names.length).toBeGreaterThan(25); // bit.* control plane + tool.*, model.*, composition.*
-      for (const name of ['tool.list', 'bit.info', 'tool.advertisement.explain', 'tool.metrics', 'composition.list_tools']) expect(names).toContain(name);
+      for (const name of ['tool.list', 'bit.info', 'tool.explain', 'tool.metrics', 'composition.list_tools']) expect(names).toContain(name);
 
       const own = (await allRows()).filter((r) => isOwnToolRow(r));
       expect(own.map((r) => r.id).sort()).toEqual(names.map((n) => ownToolRowId(n)).sort());
@@ -256,7 +256,7 @@ describe('registry rows for tool-orchestrator\'s own tools (BL-029)', () => {
 
     it('explanation: an own-tool row has the same name on root and on its namespace', async () => {
       const c = await connect('/mcp');
-      const ask = async (toolId: string, endpoint: string) => textOf(await c.callTool({ name: 'tool.advertisement.explain', arguments: { toolId, endpoint } }));
+      const ask = async (toolId: string, endpoint: string) => textOf(await c.callTool({ name: 'tool.explain', arguments: { toolId, endpoint } }));
       expect(await ask('internal:tool-orchestrator/tool.list', 'root')).toMatchObject({ outcome: 'advertised', advertisedName: 'tool.list', derivation: 'bare' });
       expect(await ask('internal:tool-orchestrator/tool.list', 'ns:admin/tools')).toMatchObject({ outcome: 'advertised', advertisedName: 'tool.list', derivation: 'canonical' });
       expect(await ask('internal:tool-orchestrator/bit.info', 'root')).toMatchObject({ outcome: 'advertised', advertisedName: 'tool-orchestrator.bit.info', derivation: 'qualified' });

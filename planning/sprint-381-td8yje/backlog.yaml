@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-381-td8yje-backlog
-  updated_at: 2026-12-19T10:00:00Z
+  updated_at: 2026-12-19T10:20:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-381-td8yje/execution-plan.md  # rev. 1, approved (REQ-005)
@@ -253,7 +253,7 @@ items:
   - id: BL-011
     title: "Rename the admin tools: tool-orchestrator own tools and auth (9 tools) and their callers"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: renames
@@ -267,10 +267,11 @@ items:
       - "Own-tool-row startup sync replaces the old own rows (old internal:tool-orchestrator/* ids removed by the sync, logged)."
       - "Tests updated; affected suites and web tests green."
     verify: ["npx jest src/apps/tool-orchestrator-service src/services/admin-ui tools/brat/src/dev-mcp", "npm run test:web"]
-    evidence: []
-    updated_at: 2026-12-19T04:30:00Z
+    evidence: ["tsc 0; jest 215 suites / 3408 tests; web 236 tests; eslint 0"]
+    updated_at: 2026-12-19T10:20:00Z
     history:
       - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+      - {at: 2026-12-19T10:20:00Z, from: todo, to: done, reason: "Nine admin tools renamed; admin-ui explanation route and composition guidance follow", turn_id: REQ-005}
 
   - id: BL-012
     title: "Update every text that names tools, and write the tool-namespaces guide"

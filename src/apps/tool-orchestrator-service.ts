@@ -864,7 +864,7 @@ export class ToolOrchestratorServer extends Bit {
       }
     );
 
-    // Sprint 75 (BL-011): tool.advertisement.explain - why a tool is, or is not, advertised on an endpoint
+    // Sprint 75 (BL-011): tool.explain - why a tool is, or is not, advertised on an endpoint
     this.registerAdvertisementExplainTool();
 
     // Model registry tools
@@ -931,9 +931,9 @@ export class ToolOrchestratorServer extends Bit {
     // the bus (mcp.import.requested.v1 through api-gateway and event-router), authorized by mcp:import,
     // and no import-capable tool is offered to MCP clients (including the chat LLM).
 
-    // tool.update_config - Update tool configuration
+    // tool.configure - Update tool configuration
     this.registerTool(
-      'tool.update_config',
+      'tool.configure',
       'Update configuration for a tool (RBAC, timeout, cost tier)',
       z.object({
         toolId: z.string().describe('Tool ID to update'),
@@ -1094,9 +1094,9 @@ export class ToolOrchestratorServer extends Bit {
 
     // Observability tools (Sprint 59)
 
-    // tool.get_metrics - Query Loki for tool metrics
+    // tool.invocations - Query Loki for tool metrics
     this.registerTool(
-      'tool.get_metrics',
+      'tool.invocations',
       'Query tool invocation metrics from Loki for a specific time range',
       z.object({
         toolId: z.string().describe('Tool ID to query metrics for'),
@@ -1129,9 +1129,9 @@ export class ToolOrchestratorServer extends Bit {
       }
     );
 
-    // model.get_metrics - Query Loki for model metrics
+    // model.metrics - Query Loki for model metrics
     this.registerTool(
-      'model.get_metrics',
+      'model.metrics',
       'Query model invocation metrics from Loki for a specific time range',
       z.object({
         modelId: z.string().describe('Model ID to query metrics for'),
@@ -1164,9 +1164,9 @@ export class ToolOrchestratorServer extends Bit {
       }
     );
 
-    // tool.trace_request - Trace request by correlationId
+    // tool.trace - Trace request by correlationId
     this.registerTool(
-      'tool.trace_request',
+      'tool.trace',
       'Trace all tool invocations for a specific request using its correlationId',
       z.object({
         correlationId: z.string().describe('Correlation ID to trace'),
@@ -1192,9 +1192,9 @@ export class ToolOrchestratorServer extends Bit {
       }
     );
 
-    // tool.get_health - Get tool health status
+    // tool.health - Get tool health status
     this.registerTool(
-      'tool.get_health',
+      'tool.health',
       'Get health status for a specific tool based on recent invocations and error rates',
       z.object({
         toolId: z.string().describe('Tool ID to check health for'),
@@ -1258,15 +1258,15 @@ export class ToolOrchestratorServer extends Bit {
       'composition.register',
       `Register a new composition from YAML/JSON definition.
 
-IMPORTANT: Tool IDs in composition steps MUST use CANONICAL names (e.g., 'get_state', 'generate_image'), NOT the MCP-prefixed names you see in the tools list (e.g., 'mcp_get_state', 'mcp_generate_image').
+IMPORTANT: Tool IDs in composition steps MUST use CANONICAL names (e.g., 'state.get', 'image.generate'), NOT registry IDs (e.g., 'mcp:state-engine/state.get').
 
 Use 'composition.list_tools' to discover canonical tool IDs for composition authoring.
 
 Example:
   steps:
-    - call: get_state              # ✅ CORRECT (canonical ID)
+    - call: state.get              # ✅ CORRECT (canonical ID)
       with: { key: "example" }
-    - call: mcp_get_state          # ❌ WRONG (MCP-prefixed)
+    - call: mcp:state-engine/state.get  # ❌ WRONG (registry ID)
 
 Returns composition metadata (id, name, version, contentHash).`,
       CompositionRegisterSchema,
@@ -1799,7 +1799,7 @@ Returns composition metadata (id, name, version, contentHash).`,
       }
 
       // Sprint 63: CRITICAL FIX - Also register tool-orchestrator's own admin tools (model.register,
-      // tool.update_config, ...). The plan lists them bare and sanitised after the registry tools, and leaves
+      // tool.configure, ...). The plan lists them bare and sanitised after the registry tools, and leaves
       // out those a registry tool already took (by name, or by ID: the rule the service has always applied).
       logger.debug('mcp_server.registering_own_tools', {
         totalOwnTools: baseThis.registeredTools.size,
@@ -2525,12 +2525,12 @@ Returns composition metadata (id, name, version, contentHash).`,
         // Strip MCP prefixes to get canonical ID
         let canonicalId = t.id;
 
-        // Remove 'mcp_' prefix (e.g., 'mcp_get_state' -> 'get_state')
+        // Remove 'mcp_' prefix (e.g., 'mcp_state.get' -> 'state.get')
         if (canonicalId.startsWith('mcp_')) {
           canonicalId = canonicalId.slice(4);
         }
 
-        // Remove 'mcp:' prefix and server name (e.g., 'mcp:generate_image' -> 'generate_image')
+        // Remove 'mcp:' prefix and server name (e.g., 'mcp:image.generate' -> 'image.generate')
         // Also handles 'mcp:server-name/tool-name' -> 'tool-name'
         if (canonicalId.startsWith('mcp:')) {
           const withoutPrefix = canonicalId.slice(4); // Remove 'mcp:'
@@ -3056,13 +3056,13 @@ Returns composition metadata (id, name, version, contentHash).`,
   }
 
   /**
-   * Sprint 75 (BL-011, TA 5.6): `tool.advertisement.explain`, a read-only own tool. For a registry tool ID and an
+   * Sprint 75 (BL-011, TA 5.6): `tool.explain`, a read-only own tool. For a registry tool ID and an
    * endpoint reference (`root`, `ns:<path>`) it answers whether the endpoint advertises the tool and, if not,
    * why, using the same selection and builder as the serving paths. Writes nothing; no roles are required.
    */
   private registerAdvertisementExplainTool(): void {
     this.registerTool(
-      'tool.advertisement.explain',
+      'tool.explain',
       'Explain why a registry tool is or is not advertised on an MCP endpoint (root or a namespace endpoint): ' +
         'returns the advertised name and how it was derived, or the reason it is omitted. Read-only.',
       z.object({

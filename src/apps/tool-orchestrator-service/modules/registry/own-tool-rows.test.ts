@@ -170,7 +170,7 @@ describe('syncOwnToolRows', () => {
   it('refreshes only what the code determines and keeps what someone else changed', async () => {
     await sync(storeOver(fake));
     const id = 'internal:tool-orchestrator/tool.list';
-    // An admin disabled the row and set a role (tool.update_config), and health was updated by the health updater.
+    // An admin disabled the row and set a role (tool.configure), and health was updated by the health updater.
     await fake.set(TOOL_REGISTRY_COLLECTION, id, {
       status: 'disabled', rbac: { userRoles: { required: ['admin'], denied: [] }, modelRoles: { required: [], denied: [] }, modelTiers: { allowed: [], denied: [] } },
       config: { timeoutMs: 5000, retryPolicy: { maxAttempts: 1, backoffMs: 10 } }, health: { status: 'unhealthy', consecutiveFailures: 7 }, tags: ['kept'],

@@ -1,5 +1,5 @@
 /**
- * Sprint 75 (BL-011, technical-architecture.md 5.6): `tool.advertisement.explain` on a real MCP SDK client.
+ * Sprint 75 (BL-011, technical-architecture.md 5.6): `tool.explain` on a real MCP SDK client.
  * The advertised name it returns for root and for a namespace endpoint must equal the name a client sees on
  * that endpoint (matched through the registry identity of BL-010), because both come from one builder.
  */
@@ -21,7 +21,7 @@ const TOOLS = [
 ];
 const underPrefix = (ns: string, prefix: string) => ns === prefix || ns.startsWith(`${prefix}/`);
 
-describe('tool.advertisement.explain over MCP (BL-011)', () => {
+describe('tool.explain over MCP (BL-011)', () => {
   let server: ToolOrchestratorServer;
   let http: Server;
   let base: string;
@@ -61,7 +61,7 @@ describe('tool.advertisement.explain over MCP (BL-011)', () => {
   };
   const explain = async (toolId: string, endpoint: string) => {
     const root = await connect('/mcp');
-    const res: any = await root.callTool({ name: 'tool.advertisement.explain', arguments: { toolId, endpoint } });
+    const res: any = await root.callTool({ name: 'tool.explain', arguments: { toolId, endpoint } });
     return { isError: !!res.isError, body: JSON.parse(res.content[0].text) };
   };
   /** registry ID -> advertised name, as a client sees an endpoint (through the BL-010 identity). */
@@ -77,7 +77,7 @@ describe('tool.advertisement.explain over MCP (BL-011)', () => {
 
   it('is advertised on root as an own tool', async () => {
     const tools = (await (await connect('/mcp')).listTools()).tools;
-    expect(tools.map((t) => t.name)).toContain('tool.advertisement.explain');
+    expect(tools.map((t) => t.name)).toContain('tool.explain');
   });
 
   it('explain: on root the advertised name equals the name a client sees', async () => {

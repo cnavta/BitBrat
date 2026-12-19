@@ -663,15 +663,15 @@ export class ToolGatewayServer extends Bit {
       'composition.register',
       `Register a new composition from YAML/JSON definition.
 
-IMPORTANT: Tool IDs in composition steps MUST use CANONICAL names (e.g., 'get_state', 'generate_image'), NOT the MCP-prefixed names you see in the tools list (e.g., 'mcp_get_state', 'mcp_generate_image').
+IMPORTANT: Tool IDs in composition steps MUST use CANONICAL names (e.g., 'state.get', 'image.generate'), NOT registry IDs (e.g., 'mcp:state-engine/state.get').
 
 Use 'composition.list_tools' to discover canonical tool IDs for composition authoring.
 
 Example:
   steps:
-    - call: get_state              # ✅ CORRECT (canonical ID)
+    - call: state.get              # ✅ CORRECT (canonical ID)
       with: { key: "example" }
-    - call: mcp_get_state          # ❌ WRONG (MCP-prefixed)
+    - call: mcp:state-engine/state.get  # ❌ WRONG (registry ID)
 
 Returns composition metadata (id, name, version, contentHash).`,
       CompositionRegisterSchema,
@@ -1135,12 +1135,12 @@ Returns composition metadata (id, name, version, contentHash).`,
         // Strip MCP prefixes to get canonical ID
         let canonicalId = t.id;
 
-        // Remove 'mcp_' prefix (e.g., 'mcp_get_state' -> 'get_state')
+        // Remove 'mcp_' prefix (e.g., 'mcp_state.get' -> 'state.get')
         if (canonicalId.startsWith('mcp_')) {
           canonicalId = canonicalId.slice(4);
         }
 
-        // Remove 'mcp:' prefix and server name (e.g., 'mcp:generate_image' -> 'generate_image')
+        // Remove 'mcp:' prefix and server name (e.g., 'mcp:image.generate' -> 'image.generate')
         // Also handles 'mcp:server-name/tool-name' -> 'tool-name'
         if (canonicalId.startsWith('mcp:')) {
           const withoutPrefix = canonicalId.slice(4); // Remove 'mcp:'

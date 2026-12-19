@@ -1,6 +1,6 @@
 /**
  * `GET /api/v1/tools/explanation?tool=&endpoint=` (technical-architecture.md 5.6 and 6.4): why a registry tool is, or is
- * not, advertised on an endpoint. The answer is tool-orchestrator's own read, `tool.advertisement.explain`, passed on
+ * not, advertised on an endpoint. The answer is tool-orchestrator's own read, `tool.explain`, passed on
  * unchanged. admin-ui never works out a reason itself: when the read fails (or answers in a shape it does not
  * recognise) the route answers 200 with `{ outcome: 'unknown', message }`, so the browser can say "unknown" instead of
  * showing a cause nobody established.
@@ -36,7 +36,7 @@ export function registerExplanationRoute(router: Router, settings: AdminUiSettin
       let body: unknown;
       try {
         const payload = await services.client.callTool(
-          'tool.advertisement.explain',
+          'tool.explain',
           { toolId: query.tool, endpoint: formatEndpointRef(endpoint.value) },
           callerOf(res),
         );
