@@ -16,6 +16,7 @@ import * as yaml from 'js-yaml';
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
 import { ArchitectureSchema } from '../config/schema';
+import { validateToolNamespaces } from '../../../../src/common/tool-namespaces/contract';
 
 /**
  * Validation issue
@@ -128,6 +129,12 @@ export function validateConfig(options: ConfigValidationOptions): ConfigValidati
         message: i.message,
         code: 'zod',
       });
+    }
+  } else if (parsed.data.toolNamespaces) {
+    // Sprint 381: rules the structural schema cannot express (known services, bit.* exclusion,
+    // one capability per tool, views covered by a capability, `as` only for external servers).
+    for (const i of validateToolNamespaces(parsed.data.toolNamespaces, { services: Object.keys(parsed.data.services) })) {
+      issues.push({ path: i.path, message: i.message, code: 'tool-namespaces' });
     }
   }
 

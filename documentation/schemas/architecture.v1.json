@@ -132,6 +132,38 @@
         }
       }
     },
+    "toolNamespaces": {
+      "type": "object",
+      "description": "Sprint 381: tool namespaces. Maps a namespace path (lowercase segments joined by /) to its kind, description, audience and tools. capability: every functional tool is in exactly one; view: a purpose-targeted set of tools a capability already covers; holding: fleet, external or unassigned (generated children, no tools); group: a top-level parent (no tools). Tool entries are \"<service>:<canonicalName glob>\" strings, or {match, as?} for external servers. bit.* tools are always in fleet/<service> and are not listed. Semantic rules are checked by `brat config validate` (src/common/tool-namespaces/contract.ts).",
+      "propertyNames": { "pattern": "^[a-z0-9-]+(/[a-z0-9-]+)*$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "description"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["capability", "view", "holding", "group"] },
+          "description": { "type": "string", "minLength": 1 },
+          "audience": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "tools": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                { "type": "string", "pattern": "^([a-z0-9][a-z0-9-]*):([A-Za-z0-9_.?*-]+)$" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["match"],
+                  "properties": {
+                    "match": { "type": "string", "pattern": "^([a-z0-9][a-z0-9-]*):([A-Za-z0-9_.?*-]+)$" },
+                    "as": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
     "deploymentDefaults": {
       "type": "object",
       "additionalProperties": true

@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-381-td8yje-backlog
-  updated_at: 2026-12-19T05:45:00Z
+  updated_at: 2026-12-19T06:30:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-381-td8yje/execution-plan.md  # rev. 1, approved (REQ-005)
@@ -72,7 +72,7 @@ items:
   - id: BL-003
     title: "Add the toolNamespaces schema and its validation rules to brat config validate"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: contract
@@ -85,10 +85,11 @@ items:
       - "Validation rejects, each with a specific message naming the entry: invalid path (NAMESPACE_PATTERN); unknown service; a tool pattern that is `bit.*`; `as:` on a non-external tool; two capability entries matching the same pattern; a view entry whose tools match no capability entry; a view without description."
       - "Unit tests cover every rule with one passing and one failing case; architecture.yaml without the section still validates."
     verify: ["npx jest tools/brat/src/config", "npm run brat -- config validate"]
-    evidence: []
-    updated_at: 2026-12-19T04:30:00Z
+    evidence: ["src/common/tool-namespaces/contract.ts", "src/common/tool-namespaces/__tests__/contract.test.ts", "tools/brat/src/business/config-validator.tool-namespaces.test.ts"]
+    updated_at: 2026-12-19T06:30:00Z
     history:
       - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+      - {at: 2026-12-19T06:30:00Z, from: todo, to: done, reason: "Contract in src/common/tool-namespaces/contract.ts (zod shape + validateToolNamespaces), wired into ArchitectureSchema, brat config validate and the published JSON schema. 13 suites / 143 tests pass; build, lint, config validate pass. Addition: kind 'group' for the six top-level parents (description only), needed by BL-008's namespace table.", turn_id: REQ-005}
 
   - id: BL-004
     title: "Build the pure namespace resolver"
