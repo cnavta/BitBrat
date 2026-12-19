@@ -12,7 +12,7 @@ Before deep troubleshooting, run through this checklist:
 
 - [ ] Scheduler service is running (`docker ps | grep scheduler` or `kubectl get pods`)
 - [ ] Schedule is enabled (`enabled: true`)
-- [ ] `nextRun` is in the future (check with `get_schedule`)
+- [ ] `nextRun` is in the future (check with `schedule.get`)
 - [ ] Message bus (NATS/Pub/Sub) is operational
 - [ ] PostgreSQL database is accessible
 - [ ] `SCHEDULER_TICK_INTERVAL_MS` is valid (1000-3600000)
@@ -33,7 +33,7 @@ Before deep troubleshooting, run through this checklist:
 
 1. **Check if schedule is enabled:**
 ```typescript
-// Via MCP: get_schedule
+// Via MCP: schedule.get
 {
   "id": "your-schedule-id"
 }
@@ -44,7 +44,7 @@ Before deep troubleshooting, run through this checklist:
 
 **Solution:** Enable the schedule:
 ```typescript
-// Via MCP: update_schedule
+// Via MCP: schedule.update
 {
   "id": "your-schedule-id",
   "enabled": true
@@ -53,7 +53,7 @@ Before deep troubleshooting, run through this checklist:
 
 2. **Check nextRun value:**
 ```typescript
-// Via MCP: get_schedule response
+// Via MCP: schedule.get response
 {
   "nextRun": null  // ← Problem: no next run calculated
   // OR
@@ -176,7 +176,7 @@ curl -X POST http://localhost:3000/tick
 
 **1. Check if schedule type was changed:**
 ```typescript
-// Via MCP: get_schedule
+// Via MCP: schedule.get
 {
   "schedule": {
     "type": "once",  // ← Problem: was cron, now once
@@ -187,7 +187,7 @@ curl -X POST http://localhost:3000/tick
 
 **Solution:** Fix schedule type:
 ```typescript
-// Via MCP: update_schedule
+// Via MCP: schedule.update
 {
   "id": "your-schedule-id",
   "schedule": {
@@ -213,7 +213,7 @@ docker logs scheduler 2>&1 | grep "calculateNextRun.error"
 
 **Solution:** Validate cron expression:
 - Use [crontab.guru](https://crontab.guru/) to test
-- Update with correct expression via `update_schedule`
+- Update with correct expression via `schedule.update`
 
 ---
 
@@ -228,7 +228,7 @@ docker logs scheduler 2>&1 | grep "calculateNextRun.error"
 
 **1. Check topic configuration:**
 ```typescript
-// Via MCP: get_schedule
+// Via MCP: schedule.get
 {
   "topic": "internal.wrong.topic.v1"  // ← Problem: incorrect topic
 }
@@ -236,7 +236,7 @@ docker logs scheduler 2>&1 | grep "calculateNextRun.error"
 
 **Solution:** Use correct topic:
 ```typescript
-// Via MCP: update_schedule
+// Via MCP: schedule.update
 {
   "id": "your-schedule-id",
   "topic": "internal.ingress.v1"  // For event router processing
@@ -247,7 +247,7 @@ docker logs scheduler 2>&1 | grep "calculateNextRun.error"
 
 **2. Check egress configuration:**
 ```typescript
-// Via MCP: get_schedule event definition
+// Via MCP: schedule.get event definition
 {
   "event": {
     "egress": {
@@ -261,7 +261,7 @@ docker logs scheduler 2>&1 | grep "calculateNextRun.error"
 
 **Solution:** Fix egress target:
 ```typescript
-// Via MCP: update_schedule
+// Via MCP: schedule.update
 {
   "id": "your-schedule-id",
   "event": {
@@ -551,7 +551,7 @@ If you've tried the troubleshooting steps above and still have issues:
 
 1. **Gather diagnostic information:**
    - Scheduler logs (last 100 lines)
-   - Schedule definition (`get_schedule` output)
+   - Schedule definition (`schedule.get` output)
    - Environment configuration (`SCHEDULER_TICK_INTERVAL_MS`, etc.)
    - Database query results (due schedules count)
 

@@ -95,9 +95,9 @@ rules:
 
 `llm-bot` MUST NOT access the database or NATS directly for state. Instead, it uses MCP tools implemented by the `state-engine` service, which exposes its API using the shared `McpServer` base class. This keeps policy, validation, and concurrency control centralized in `state-engine` while providing a clean tool surface for agents.
 
-- `get_state(keys: string[])`: Returns current values and versions from the authoritative snapshot store via `state-engine`.
-- `get_state_prefix(prefix: string)`: Returns key/value pairs matching a prefix (optimization for grouped reads) via `state-engine`.
-- `propose_mutation(key, value, reason, expectedVersion?)`: Submits a mutation proposal that `state-engine` validates and commits.
+- `state.get(keys: string[])`: Returns current values and versions from the authoritative snapshot store via `state-engine`.
+- `state.list(prefix: string)`: Returns key/value pairs matching a prefix (optimization for grouped reads) via `state-engine`.
+- `state.propose(key, value, reason, expectedVersion?)`: Submits a mutation proposal that `state-engine` validates and commits.
 
 Notes:
 - Transport MAY be in-process (stdio) or networked (WebSocket/HTTP) depending on deployment, but the contract remains MCP on `state-engine` using `McpServer`.
@@ -113,7 +113,7 @@ The first implementation focuses on `stream.state`.
 1.  **Twitch Starts**: `ingress-egress` receives a Twitch EventSub `stream.online` event -> publishes `internal.state.mutation.v1` with `key: "stream.state", value: "on"`.
 2.  **State Engine**: Validates mutation -> Updates database `state/stream.state` -> Publishes success.
 3.  **LLM Bot**: Periodically or on-trigger reads `stream.state`. Now knows the stream is ON without guessing.
-4.  **Agent Action**: If Agent wants to stop stream, it calls `propose_mutation(key: "stream.state", value: "off")`.
+4.  **Agent Action**: If Agent wants to stop stream, it calls `state.propose(key: "stream.state", value: "off")`.
 5.  **State Engine**: Validates (e.g., check permissions) -> Updates state -> Triggers Rule -> Publishes `internal.egress.v1` to `obs-mcp` to stop stream.
 
 ---

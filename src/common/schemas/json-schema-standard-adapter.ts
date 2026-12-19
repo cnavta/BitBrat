@@ -52,7 +52,7 @@ export interface StandardSchemaWithJSON {
  *   required: ['prompt']
  * };
  *
- * const adapter = new JsonSchemaStandardAdapter(jsonSchema, 'grockle');
+ * const adapter = new JsonSchemaStandardAdapter(jsonSchema, 'image.generate');
  *
  * // MCP SDK calls this to get JSON Schema for LLM
  * const schema = adapter["~standard"].jsonSchema.input();

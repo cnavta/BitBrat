@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-381-td8yje-backlog
-  updated_at: 2026-12-19T10:20:00Z
+  updated_at: 2026-12-19T11:10:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-381-td8yje/execution-plan.md  # rev. 1, approved (REQ-005)
@@ -276,7 +276,7 @@ items:
   - id: BL-012
     title: "Update every text that names tools, and write the tool-namespaces guide"
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     work_package: renames
@@ -290,10 +290,11 @@ items:
       - "documentation/guides/tool-namespaces.md: model (capability, view, fleet), tree, how to add a tool or a view, consumer profiles, sync modes; tool-workbench.md examples use the new namespaces."
       - "npm run build and full Jest green."
     verify: ["bash planning/sprint-381-td8yje/evidence/bl-012-old-names.sh", "npm run build", "npx jest"]
-    evidence: []
-    updated_at: 2026-12-19T04:30:00Z
+    evidence: ["bash evidence/bl-012-old-names.sh: exit 0 (grockle pending BL-017)", "npm run build: 0; full Jest 587 suites / 7083 tests; eslint 0"]
+    updated_at: 2026-12-19T11:10:00Z
     history:
       - {at: 2026-12-19T04:30:00Z, from: null, to: todo, reason: "Created in the draft execution plan (rev. 1); awaiting the human's approval.", turn_id: REQ-004}
+      - {at: 2026-12-19T11:10:00Z, from: todo, to: done, reason: "Texts, docs, CLAUDE.md and tests use the new names; tool-namespaces guide written; old-name check passes", turn_id: REQ-005}
 
   # ---------------------------------------------------------------- M4 data and consumers
   - id: BL-013

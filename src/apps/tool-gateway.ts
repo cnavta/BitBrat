@@ -1994,8 +1994,8 @@ Returns composition metadata (id, name, version, contentHash).`,
   /**
    * Just-in-Time Context Provisioning (sprint-328 P2, sprint-338 P4): resolve the Context Packs
    * bound to the active tool set across all registered Bits, de-duplicated by pack id, and render
-   * them as prompt-assembly NamedContexts. Tool names may be bare ("create_schedule") or
-   * discovery-qualified ("mcp:create_schedule"); the leading "mcp:" prefix is stripped.
+   * them as prompt-assembly NamedContexts. Tool names may be bare ("schedule.create") or
+   * discovery-qualified ("mcp:schedule.create"); the leading "mcp:" prefix is stripped.
    * P4: Made async to support VectorContextProvider (RAG retrieval via Firestore Vector Search).
    * P4: Added semanticQuery parameter for RAG-based context augmentation.
    * With no bound packs this returns [] so the assembled prompt is unchanged vs. today (behavior-preserving).

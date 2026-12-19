@@ -583,8 +583,8 @@ export class ToolRegistry implements IToolRegistry {
       // Remove MCP prefix and namespace/server prefixes to get base tool name
       // Examples:
       //   "mcp:scheduler/bit.health" → "bit.health"
-      //   "mcp:start_story" → "start_story"
-      //   "mcp:domain.storytelling.start_story" → "start_story"
+      //   "mcp:story.start" → "story.start"
+      //   "mcp:domain.storytelling.story.start" → "story.start"
       //   "composition.my_comp" → "my_comp"
       let canonicalName: string;
       if (bitTool.source === 'mcp') {

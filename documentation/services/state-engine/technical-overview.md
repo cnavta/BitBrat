@@ -41,7 +41,7 @@ graph TD
 
     Twitch --> Ingress
     Ingress -- "internal.state.mutation.v1" --> Bus
-    LLM -- "propose_mutation (MCP)" --> StateEngine
+    LLM -- "state.propose (MCP)" --> StateEngine
     StateEngine -- Subscribes to --> Bus
     StateEngine -- Reads/Writes --> Database
     StateEngine -- "internal.egress.v1" --> Bus
@@ -58,9 +58,9 @@ graph TD
 
 ## Interface (MCP)
 The State Engine exposes several tools via the Model Context Protocol (MCP) for LLM agents:
-- `get_state(keys: string[])`: Retrieve current values and versions for specific keys.
-- `get_state_prefix(prefix: string)`: Retrieve all keys matching a prefix.
-- `propose_mutation(key, value, reason, expectedVersion?)`: Propose a state change.
+- `state.get(keys: string[])`: Retrieve current values and versions for specific keys.
+- `state.list(prefix: string)`: Retrieve all keys matching a prefix.
+- `state.propose(key, value, reason, expectedVersion?)`: Propose a state change.
 
 ## Storage Schema
 

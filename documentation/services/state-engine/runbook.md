@@ -62,7 +62,7 @@ curl https://state-engine.bitbrat.ai/health
 **Symptom**: Mutation proposals are failing with a version mismatch error.
 **Resolution**: 
 1.  Verify that the proposing service/agent is providing the correct `expectedVersion`. 
-2.  Use the `get_state` MCP tool to check the current version in the database.
+2.  Use the `state.get` MCP tool to check the current version in the database.
 3.  If a race condition is suspected, consider if the proposing logic needs to retry or fetch the latest state first.
 
 ### Rules Not Triggering

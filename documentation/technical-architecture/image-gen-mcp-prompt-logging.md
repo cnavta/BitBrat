@@ -30,7 +30,7 @@ and the same redaction discipline — adapted to the image-generation domain.
 ## 2. Goals & Non-Goals
 
 ### Goals
-- Persist a structured record of each `generate_image` invocation when prompt logging is enabled.
+- Persist a structured record of each `image.generate` invocation when prompt logging is enabled.
 - Mirror the existing pattern exactly so logs across services share a consistent shape and location.
 - Be **fail-soft**: logging must never alter, delay materially, or fail the image-generation result.
 - Apply the existing redaction to free-text fields.
@@ -107,7 +107,7 @@ Each service then **adds domain-specific fields** (llm-bot: `toolCalls`, `behavi
 
 ```mermaid
 graph TD
-    A[MCP Client / tool-gateway] -->|call generate_image| B[ImageGenMcpServer.generate_image]
+    A[MCP Client / tool-gateway] -->|call image.generate| B[ImageGenMcpServer.image.generate]
     B --> M[OpenAI Moderation]
     M -->|flagged| RJ[Return moderation error]
     M -->|ok| G[generateImage - OpenAI image model]
@@ -185,7 +185,7 @@ correlationId end-to-end through the MCP `_meta` is a desirable follow-up but is
 for this sprint.)
 
 ### 5.5 Integration point (illustrative pseudo-code)
-Implemented inside the `generate_image` handler in `src/services/image-gen-mcp/index.ts`, factored
+Implemented inside the `image.generate` handler in `src/services/image-gen-mcp/index.ts`, factored
 into a small private `logPrompt(...)` helper to keep the three call sites (success/rejected/error)
 DRY:
 
@@ -244,7 +244,7 @@ misconfiguration cannot throw into the tool result.
 
 ## 8. Testing Strategy (future implementation task)
 Model the unit tests on `tests/services/llm-bot/prompt-logging.test.ts`:
-- **Flag off:** `generate_image` performs **no** Firestore write.
+- **Flag off:** `image.generate` performs **no** Firestore write.
 - **Flag on, success:** exactly one write to `services/image-gen-mcp/prompt_logs` with
   `status: 'success'`, redacted `prompt`, and `image.url` set.
 - **Flag on, moderation rejection:** one write with `status: 'rejected'` and `moderation.flagged`.
@@ -275,6 +275,6 @@ Firestore and the OpenAI/moderation/GCS calls are mocked (no live calls), consis
 - Sprint: `sprint-320-1cc8aa`; Request: REQ-001 (`planning/sprint-320-1cc8aa/request-log.md`).
 - Reference implementations: `src/services/llm-bot/processor.ts` (step "6. Prompt Logging"),
   `src/services/query-analyzer/llm-provider.ts` ("Prompt Logging (Fire and forget)").
-- Target: `src/services/image-gen-mcp/index.ts` (`generate_image` tool handler).
+- Target: `src/services/image-gen-mcp/index.ts` (`image.generate` tool handler).
 - Shared primitives: `src/common/feature-flags.manifest.json` (`llm.promptLogging.enabled`),
   `src/common/firebase.ts` (`getFirestore`), `src/common/prompt-assembly/redaction.ts` (`redactText`).

@@ -40,7 +40,7 @@ bid.submit({ session: "stream:my-channel:price-guess-game", user: "bob", value: 
 bid.submit({ session: "stream:my-channel:price-guess-game", user: "charlie", value: 88 })
 
 // 3. Query current leader
-bid.getClosest({ session: "stream:my-channel:price-guess-game" })
+bid.closest({ session: "stream:my-channel:price-guess-game" })
 // Result: { userId: "alice", value: 95, difference: 5 }
 
 // 4. Close session and announce winner
@@ -58,9 +58,9 @@ bid.close({ session: "stream:my-channel:price-guess-game", computeWinner: true }
 |------|---------|---------------|-----------------|
 | `bid.create` | Create new session | All | No |
 | `bid.submit` | Submit/update bid | N/A | No |
-| `bid.getMax` | Query highest bid | N/A | No |
-| `bid.getMin` | Query lowest bid | N/A | No |
-| `bid.getClosest` | Query nearest to target | N/A | Yes |
+| `bid.highest` | Query highest bid | N/A | No |
+| `bid.lowest` | Query lowest bid | N/A | No |
+| `bid.closest` | Query nearest to target | N/A | Yes |
 | `bid.close` | Close session, compute results | N/A | No |
 | `bid.list` | List sessions by filters | All | No |
 | `bid.results` | Query historical results | N/A | No |
@@ -204,7 +204,7 @@ bid.submit({
 
 ---
 
-### bid.getMax / bid.getMin
+### bid.highest / bid.lowest
 
 **Purpose:** Query the highest or lowest bid in an active session.
 
@@ -232,11 +232,11 @@ bid.submit({
 
 ```javascript
 // Get highest bid
-bid.getMax({ session: "stream:bitbrat:price-guess" })
+bid.highest({ session: "stream:bitbrat:price-guess" })
 // Result: { userId: "bob", value: 120, ... }
 
 // Get lowest bid
-bid.getMin({ session: "stream:bitbrat:price-guess" })
+bid.lowest({ session: "stream:bitbrat:price-guess" })
 // Result: { userId: "charlie", value: 88, ... }
 ```
 
@@ -244,7 +244,7 @@ bid.getMin({ session: "stream:bitbrat:price-guess" })
 
 ---
 
-### bid.getClosest
+### bid.closest
 
 **Purpose:** Query the bid closest to the target value.
 
@@ -279,12 +279,12 @@ bid.getMin({ session: "stream:bitbrat:price-guess" })
 
 ```javascript
 // Use session target (100)
-bid.getClosest({ session: "stream:bitbrat:price-guess" })
+bid.closest({ session: "stream:bitbrat:price-guess" })
 // Bids: alice:95, bob:120, charlie:88
 // Result: { userId: "alice", value: 95, difference: 5 }
 
 // Override target
-bid.getClosest({ session: "stream:bitbrat:price-guess", target: 90 })
+bid.closest({ session: "stream:bitbrat:price-guess", target: 90 })
 // Result: { userId: "charlie", value: 88, difference: 2 }
 ```
 
@@ -482,7 +482,7 @@ const session = await bid.create({
 // LLM calls bid.submit() for each !guess command
 
 // During game: show leader
-const leader = await bid.getClosest({ session: session.sessionId });
+const leader = await bid.closest({ session: session.sessionId });
 // "Current leader: alice with $95 (off by $54.99)"
 
 // End game
@@ -508,7 +508,7 @@ await bid.create({
 });
 
 // Show current high bid
-const highBid = await bid.getMax({ session: "global:global:charity-auction-item-5" });
+const highBid = await bid.highest({ session: "global:global:charity-auction-item-5" });
 // "Current high bid: $125 by bob"
 
 // Close auction
@@ -644,11 +644,11 @@ if (!result.success) {
 
 // Handle missing target for getClosest
 try {
-  const closest = await bid.getClosest({ session: sessionId });
+  const closest = await bid.closest({ session: sessionId });
 } catch (error) {
   // Session has no target value
   console.log("No target set, using max bid instead");
-  const max = await bid.getMax({ session: sessionId });
+  const max = await bid.highest({ session: sessionId });
 }
 ```
 
@@ -680,7 +680,7 @@ await bid.close({
 
 #### "No bids found" Error
 
-**Symptom:** `bid.getMax()`, `bid.getMin()`, or `bid.getClosest()` throws error.
+**Symptom:** `bid.highest()`, `bid.lowest()`, or `bid.closest()` throws error.
 
 **Causes:**
 1. Session has no bids yet
@@ -697,7 +697,7 @@ if (allBids.find(s => s.id === sessionId)) {
 
 // Use try-catch for graceful handling
 try {
-  const max = await bid.getMax({ session: sessionId });
+  const max = await bid.highest({ session: sessionId });
 } catch (error) {
   console.log("No bids yet, waiting for first submission");
 }
@@ -705,17 +705,17 @@ try {
 
 #### "No target value specified" Error
 
-**Symptom:** `bid.getClosest()` throws error.
+**Symptom:** `bid.closest()` throws error.
 
 **Cause:** Session created without `targetValue`, and no explicit `target` provided.
 
 **Solution:**
 ```javascript
 // Option 1: Provide explicit target
-bid.getClosest({ session: sessionId, target: 100 });
+bid.closest({ session: sessionId, target: 100 });
 
 // Option 2: Use max/min instead
-bid.getMax({ session: sessionId });
+bid.highest({ session: sessionId });
 ```
 
 #### Session Not Found in List
@@ -926,7 +926,7 @@ User: !guess 95
 // (via scheduler-service or internal timer)
 
 // 2. Query current leader
-const leader = await bid.getClosest({ session: activeSessionId });
+const leader = await bid.closest({ session: activeSessionId });
 
 // 3. Generate announcement event
 await publishEvent({

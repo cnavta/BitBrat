@@ -1,6 +1,6 @@
 # Image Gen MCP
 
-The `image-gen-mcp` service exposes a single MCP tool, `generate_image`, which produces an image
+The `image-gen-mcp` service exposes a single MCP tool, `image.generate`, which produces an image
 from a text prompt using OpenAI's image model (default `gpt-image-1`) and persists the resulting PNG
 to Google Cloud Storage (GCS). It is built on the standard `McpServer` base class and is invoked by
 the `tool-gateway`.
@@ -13,10 +13,10 @@ the `tool-gateway`.
   configured OpenAI image model.
 - **GCS Persistence**: Generated images are uploaded to a GCS bucket and returned as a public URL.
 - **Rate Limiting**: One generation per user per `IMAGE_GEN_RATE_LIMIT_MS` window (default 5 minutes).
-- **Prompt Logging**: Logs each `generate_image` invocation (success, moderation rejection, and
+- **Prompt Logging**: Logs each `image.generate` invocation (success, moderation rejection, and
   error) to the database for audit and training purposes, mirroring `llm-bot` and `query-analyzer`.
 
-## Tool: `generate_image`
+## Tool: `image.generate`
 
 | Argument | Type | Default | Description |
 |----------|------|---------|-------------|
@@ -30,7 +30,7 @@ each is recorded by prompt logging (when enabled) just before the tool returns.
 
 ### Prompt Logging
 
-When enabled, the service writes a structured, **fire-and-forget** record of each `generate_image`
+When enabled, the service writes a structured, **fire-and-forget** record of each `image.generate`
 invocation to the database. The write is never awaited and a failure can never alter, delay, or fail the
 tool result (fail-soft); failures are surfaced via the `image_gen_mcp.prompt_logging_failed` warning
 log. This reuses the same platform-wide feature flag, sub-collection layout, and redaction discipline

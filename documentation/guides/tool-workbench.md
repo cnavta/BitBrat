@@ -107,7 +107,7 @@ The browser address, the HTTP API and the agent tools use the same parameters (`
 | Form | Meaning |
 |---|---|
 | `root` | tool-orchestrator `/mcp` |
-| `ns:<path>[,<path>…]` | One or more namespace endpoints, e.g. `ns:utility,creative/image` → `/mcp/utility`, `/mcp/creative/image`. Invalid entries are listed under `notes.rejected` |
+| `ns:<path>[,<path>…]` | One or more namespace endpoints, e.g. `ns:chat/bidding,chat/creative` → `/mcp/chat/bidding`, `/mcp/chat/creative`. Invalid entries are listed under `notes.rejected` |
 | `consumer:llm-bot` | "llm-bot as deployed": the endpoints llm-bot reports in `GET /_debug/mcp`. If llm-bot cannot be read the side says so (`consumer_unreachable`) |
 
 **Endpoint reference** (`endpoint` of an explanation): `root` or `ns:<path>`, path `^[a-z0-9-]+(/[a-z0-9-]+)*$`.
@@ -145,5 +145,5 @@ admin-ui's URL, first match wins: `ADMIN_UI_URL`; `executionContexts.<name>.runt
 ## Related
 
 - [admin-ui service](../services/admin-ui.md): routes, sign-in, permissions, settings
-- [tool-orchestrator MCP endpoints](./tool-orchestrator.md#mcp-endpoints-root-and-namespaces-sprint-73): root order and cap, namespace endpoints, `_meta`, `tool.advertisement.explain`
+- [tool-orchestrator MCP endpoints](./tool-orchestrator.md#mcp-endpoints-root-and-namespaces-sprint-73): root order and cap, namespace endpoints, `_meta`, `tool.explain`
 - [llm-bot tool provider connections](../services/llm-bot.md#tool-provider-connections)

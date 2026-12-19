@@ -66,7 +66,7 @@ NATS Topics → [Event Filter] → [Window Manager] → [LLM Analysis] → Egres
 
 **MCP Tool Usage:**
 ```bash
-event_stream_analyzer.observer.create({
+observer.create({
   id: "twitch-chat-summary-5min",
   windowType: "sliding",
   windowSizeMs: 300000,
@@ -127,7 +127,7 @@ event_stream_analyzer.observer.create({
 
 **MCP Tool Usage:**
 ```bash
-event_stream_analyzer.observer.create({
+observer.create({
   id: "multi-platform-moderation-hourly",
   windowType: "tumbling",
   windowSizeMs: 3600000,
@@ -182,7 +182,7 @@ event_stream_analyzer.observer.create({
 
 **MCP Tool Usage:**
 ```bash
-event_stream_analyzer.observer.create({
+observer.create({
   id: "stream-highlights-session",
   windowType: "session",
   sessionGapMs: 60000,
@@ -279,7 +279,7 @@ event_stream_analyzer.observer.create({
 
 **MCP Tool Usage:**
 ```bash
-event_stream_analyzer.observer.create({
+observer.create({
   id: "discord-important-channels",
   windowType: "tumbling",
   windowSizeMs: 1800000,
@@ -372,7 +372,7 @@ window: {
 
 **Via MCP Tool:**
 ```bash
-event_stream_analyzer.observer.create({
+observer.create({
   id: "my-observer",
   windowType: "sliding",
   windowSizeMs: 300000,
@@ -394,7 +394,7 @@ event_stream_analyzer.observer.create({
 
 **Via MCP Tool:**
 ```bash
-event_stream_analyzer.observer.list({
+observer.list({
   active: true  // Only active observers
 })
 ```
@@ -419,7 +419,7 @@ event_stream_analyzer.observer.list({
 
 **Via MCP Tool:**
 ```bash
-event_stream_analyzer.observer.update({
+observer.update({
   observerId: "twitch-chat-summary-5min",
   active: false  // Pause the observer
 })
@@ -427,7 +427,7 @@ event_stream_analyzer.observer.update({
 
 **Or change window configuration:**
 ```bash
-event_stream_analyzer.observer.update({
+observer.update({
   observerId: "twitch-chat-summary-5min",
   windowSizeMs: 600000,  // Change to 10 minutes
   slideMs: 120000        // Slide every 2 minutes
@@ -443,7 +443,7 @@ event_stream_analyzer.observer.update({
 
 **Pause:**
 ```bash
-event_stream_analyzer.observer.update({
+observer.update({
   observerId: "my-observer",
   active: false
 })
@@ -451,7 +451,7 @@ event_stream_analyzer.observer.update({
 
 **Resume:**
 ```bash
-event_stream_analyzer.observer.update({
+observer.update({
   observerId: "my-observer",
   active: true
 })
@@ -461,7 +461,7 @@ event_stream_analyzer.observer.update({
 
 **Via MCP Tool:**
 ```bash
-event_stream_analyzer.observer.remove({
+observer.remove({
   observerId: "my-observer"
 })
 ```
@@ -661,7 +661,7 @@ this.memoryManager = new MemoryManager(this.getLogger(), {
 
 **Via MCP Tool:**
 ```bash
-event_stream_analyzer.metrics.get({
+observer.metrics({
   format: "json"  // or "prometheus"
 })
 ```
@@ -737,7 +737,7 @@ filters: {
 
 Use metrics to track memory pressure:
 ```bash
-event_stream_analyzer.metrics.get({ format: "json" })
+observer.metrics({ format: "json" })
 ```
 
 If `memoryUsagePercent` consistently >70%, consider:
@@ -772,7 +772,7 @@ id: "stream-highlights-session"
 
 Regularly audit and remove unused observers:
 ```bash
-event_stream_analyzer.observer.list({ active: false })
+observer.list({ active: false })
 ```
 
 ---
@@ -782,7 +782,7 @@ event_stream_analyzer.observer.list({ active: false })
 ### No Summaries Generated
 
 **Check:**
-1. Observer is active: `event_stream_analyzer.observer.status({ observerId: "..." })`
+1. Observer is active: `observer.status({ observerId: "..." })`
 2. Events match filters: Review `eventsFiltered` metric
 3. Window is closing: Check window configuration (tumbling requires `sizeMs`, session requires activity)
 4. LLM analysis errors: Check `analysisErrors` metric and error logs
@@ -859,32 +859,32 @@ source: {
 
 **Create Observer:**
 ```
-event_stream_analyzer.observer.create(params)
+observer.create(params)
 ```
 
 **List Observers:**
 ```
-event_stream_analyzer.observer.list({ active?: boolean })
+observer.list({ active?: boolean })
 ```
 
 **Update Observer:**
 ```
-event_stream_analyzer.observer.update(params)
+observer.update(params)
 ```
 
 **Remove Observer:**
 ```
-event_stream_analyzer.observer.remove({ observerId: string })
+observer.remove({ observerId: string })
 ```
 
 **Get Observer Status:**
 ```
-event_stream_analyzer.observer.status({ observerId: string })
+observer.status({ observerId: string })
 ```
 
 **Get Metrics:**
 ```
-event_stream_analyzer.metrics.get({ format: "json" | "prometheus" })
+observer.metrics({ format: "json" | "prometheus" })
 ```
 
 ---

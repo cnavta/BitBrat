@@ -50,8 +50,8 @@ describe('ContextPack type construction', () => {
 });
 
 describe('bindingMatches', () => {
-  const binding: ContextBinding = { pack: 'schema.internal-event-v2', when: { tools: ['create_schedule'], tasks: ['enrichment'], eventTypes: ['llm.request.v1'] } };
-  it('matches by tool', () => expect(bindingMatches(binding, { tools: ['create_schedule'] })).toBe(true));
+  const binding: ContextBinding = { pack: 'schema.internal-event-v2', when: { tools: ['schedule.create'], tasks: ['enrichment'], eventTypes: ['llm.request.v1'] } };
+  it('matches by tool', () => expect(bindingMatches(binding, { tools: ['schedule.create'] })).toBe(true));
   it('matches by task', () => expect(bindingMatches(binding, { tasks: ['enrichment'] })).toBe(true));
   it('matches by eventType', () => expect(bindingMatches(binding, { eventTypes: ['llm.request.v1'] })).toBe(true));
   it('does not match an unrelated active set', () => expect(bindingMatches(binding, { tools: ['other_tool'] })).toBe(false));
@@ -61,14 +61,14 @@ describe('resolveContextPacks', () => {
   const provider: ContextProvider = new StaticContextProvider(
     [schemaPack, routerPack],
     [
-      { pack: 'schema.internal-event-v2', when: { tools: ['create_schedule'] } },
-      { pack: 'router.jsonlogic-guide', when: { tools: ['create_rule'] } },
-      { pack: 'schema.internal-event-v2', when: { tools: ['create_rule'] } },
+      { pack: 'schema.internal-event-v2', when: { tools: ['schedule.create'] } },
+      { pack: 'router.jsonlogic-guide', when: { tools: ['rule.create'] } },
+      { pack: 'schema.internal-event-v2', when: { tools: ['rule.create'] } },
     ],
   );
 
   it('match-by-tool resolves the bound pack', async () => {
-    const packs = await resolveContextPacks({ tools: ['create_schedule'] }, [provider]);
+    const packs = await resolveContextPacks({ tools: ['schedule.create'] }, [provider]);
     expect(packs.map((p) => p.id)).toEqual(['schema.internal-event-v2']);
   });
 
@@ -85,7 +85,7 @@ describe('resolveContextPacks', () => {
   });
 
   it('de-dupes a shared pack matched via multiple tools', async () => {
-    const packs = await resolveContextPacks({ tools: ['create_schedule', 'create_rule'] }, [provider]);
+    const packs = await resolveContextPacks({ tools: ['schedule.create', 'rule.create'] }, [provider]);
     const ids = packs.map((p) => p.id);
     expect(ids.filter((id) => id === 'schema.internal-event-v2')).toHaveLength(1);
     expect(ids).toContain('router.jsonlogic-guide');

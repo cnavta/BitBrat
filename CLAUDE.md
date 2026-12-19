@@ -34,7 +34,7 @@ All messages are `Envelope v1` with `routingSlip`. Message bus is NATS (local/de
 
 ### Platform Features
 
-**Scheduler Service**: Platform-agnostic scheduled task execution using `setInterval()` (no external cron). Supports `once` and `cron` schedules. MCP tools: `create_schedule`, `list_schedules`, etc. See `documentation/guides/scheduler.md`.
+**Scheduler Service**: Platform-agnostic scheduled task execution using `setInterval()` (no external cron). Supports `once` and `cron` schedules. MCP tools: `schedule.create`, `schedule.list`, etc. See `documentation/guides/scheduler.md`.
 
 **Agent-Dev Contexts**: Ephemeral execution contexts for coding agents. Provision via MCP tools (`agent_dev.provision()`, `agent_dev.start()`, `agent_dev.stop()`, `agent_dev.destroy()`). Isolated Docker containers + PostgreSQL. RBAC-enforced `agent-dev-*` prefix. Only one context runs at a time. See `documentation/guides/agent-dev-contexts.md`.
 
@@ -1060,7 +1060,7 @@ it('should expose aggregated tools via MCP endpoint', async () => {
 
 ### 12. Admin UI Modules and the Tool Workbench (Sprint 75)
 
-**admin-ui** (`src/apps/admin-ui-service.ts`, web app `web/admin-ui`) serves an operator web UI at `/` and a read-only HTTP API at `/api/v1`. Its first module, `tools`, is the tool workbench: registry catalog, comparison of what two MCP configurations advertise (`root`, `ns:<path>[,...]`, `consumer:llm-bot`), an inspector, and "why absent" via tool-orchestrator's `tool.advertisement.explain`.
+**admin-ui** (`src/apps/admin-ui-service.ts`, web app `web/admin-ui`) serves an operator web UI at `/` and a read-only HTTP API at `/api/v1`. Its first module, `tools`, is the tool workbench: registry catalog, comparison of what two MCP configurations advertise (`root`, `ns:<path>[,...]`, `consumer:llm-bot`), an inspector, and "why absent" via tool-orchestrator's `tool.explain`.
 
 - **Agents use the same API** through dev MCP `tools.catalog`, `tools.compare`, `tools.inspect`, `tools.explain`; each result has a `shareUrl` for the browser. The token must be an `api_tokens` row with `tool:inspect` (`BITBRAT_API_TOKEN`); the `.mcp.json` token is not one.
 - **New admin screen** = new `AdminModule` under `src/services/admin-ui/modules/<id>/` (gated by its `permission` at `/api/v1/<id>`) + a route tree in `web/admin-ui/src/modules/<id>/`; shared Zod contracts in `src/types/`.

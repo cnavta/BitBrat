@@ -397,7 +397,7 @@ mcp.import({ context: 'staging', serverName: 'ext-weather', action: 'remove' })
 | `tools.catalog` | `query` (q), `namespace` (ns), `source`, `status`, `a`, `b`, `limit`, `offset`, `refresh` | The catalog response (`total`, records, `observedNames` when `a`/`b` are set) + `shareUrl` |
 | `tools.compare` | `a`, `b` (required: `root`, `consumer:llm-bot` or `ns:<path>[,<path>...]`), `differencesOnly` (default **true**), `limit` (default 200), `refresh` | `sides`, `summary` (unchanged), `registry`, `generatedAt`, `rows` + `totalRows` (rows after `differencesOnly`), `returnedRows`, `truncated` (whether `limit` cut rows), `shareUrl` |
 | `tools.inspect` | `selection` (required: `tool:<id>` or `adv:<endpoint>\|<name>`), `a`, `b`, `refresh` | The inspection unchanged + `shareUrl` (Compare when `a` and `b` are set, else Catalog) |
-| `tools.explain` | `toolId`, `endpoint` (`root` or `ns:<path>`), both required | tool-orchestrator's `tool.advertisement.explain` answer, or `{outcome: 'unknown', message}` + `shareUrl` (the tool's inspection) |
+| `tools.explain` | `toolId`, `endpoint` (`root` or `ns:<path>`), both required | tool-orchestrator's `tool.explain` answer, or `{outcome: 'unknown', message}` + `shareUrl` (the tool's inspection) |
 
 All take an optional `context`.
 

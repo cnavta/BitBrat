@@ -17,7 +17,7 @@ The scheduler service enables timed and recurring event execution without extern
 | **Schedule Types** | `once` (single execution), `cron` (recurring) |
 | **Tick Interval** | `SCHEDULER_TICK_INTERVAL_MS` (default: 60s, range: 1s-1h) |
 | **Event Topics** | `internal.ingress.v1` (default), `internal.egress.v1` |
-| **MCP Tools** | `create_schedule`, `list_schedules`, `get_schedule`, `update_schedule`, `delete_schedule` |
+| **MCP Tools** | `schedule.create`, `schedule.list`, `schedule.get`, `schedule.update`, `schedule.delete` |
 | **Manual Trigger** | `POST /tick` endpoint |
 | **Execution Precision** | Within 1 tick interval of `nextRun` |
 
@@ -48,7 +48,7 @@ Schedules publish `InternalEventV2` messages to the message bus. The `event` fie
 
 ### Lifecycle
 
-1. **Creation**: Schedule created via `create_schedule` MCP tool
+1. **Creation**: Schedule created via `schedule.create` MCP tool
 2. **Scheduling**: `nextRun` calculated from schedule type/value
 3. **Execution**: Ticker finds due schedules every `SCHEDULER_TICK_INTERVAL_MS`
 4. **Publishing**: Event published to configured topic
@@ -252,7 +252,7 @@ By default, schedules publish to `internal.ingress.v1`. You can override:
 ### List All Schedules
 
 ```typescript
-// Via MCP tool: list_schedules
+// Via MCP tool: schedule.list
 {
   "enabledOnly": false  // false = all schedules, true = enabled only
 }
@@ -275,7 +275,7 @@ By default, schedules publish to `internal.ingress.v1`. You can override:
 ### Get Schedule Details
 
 ```typescript
-// Via MCP tool: get_schedule
+// Via MCP tool: schedule.get
 {
   "id": "schedule-uuid"
 }
@@ -288,7 +288,7 @@ By default, schedules publish to `internal.ingress.v1`. You can override:
 Modify an existing schedule:
 
 ```typescript
-// Via MCP tool: update_schedule
+// Via MCP tool: schedule.update
 {
   "id": "schedule-uuid",
   "enabled": false  // Disable without deleting
@@ -316,7 +316,7 @@ Modify an existing schedule:
 Permanently remove a schedule:
 
 ```typescript
-// Via MCP tool: delete_schedule
+// Via MCP tool: schedule.delete
 {
   "id": "schedule-uuid"
 }
@@ -490,7 +490,7 @@ See `documentation/guides/scheduler-troubleshooting.md` for detailed troubleshoo
 
 **Schedule not executing:**
 1. Check `enabled: true`
-2. Verify `nextRun` is in the future: `get_schedule`
+2. Verify `nextRun` is in the future: `schedule.get`
 3. Check scheduler service is running: `docker ps | grep scheduler`
 4. Verify tick interval: Logs should show `scheduler.tick.started` every N seconds
 5. Manual trigger test: `POST /tick`

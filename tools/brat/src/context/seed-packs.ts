@@ -129,7 +129,7 @@ export async function seedContextPacks(options: SeedOptions = {}): Promise<void>
         priority: 2,
         format: 'markdown',
         body: `
-The \`schedule.value\` field in \`create_schedule\` supports two formats:
+The \`schedule.value\` field in \`schedule.create\` supports two formats:
 
 **ISO 8601 Duration (one-time):**
 - \`+10m\` — 10 minutes from now
@@ -157,7 +157,7 @@ Use cron for recurring tasks; use ISO duration for one-time tasks.
         priority: 2,
         format: 'markdown',
         body: `
-The \`event\` parameter in \`create_schedule\` is a full \`InternalEventV2\`. Key fields:
+The \`event\` parameter in \`schedule.create\` is a full \`InternalEventV2\`. Key fields:
 
 **type:** The event type (e.g., \`llm.request.v1\`, \`chat.message.v1\`)
 
