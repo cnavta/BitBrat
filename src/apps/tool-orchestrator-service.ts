@@ -5,6 +5,7 @@ import { ModelRegistry } from './tool-orchestrator-service/modules/models/model-
 import { ToolObserver } from './tool-orchestrator-service/modules/observer/tool-observer';
 import { HealthUpdater } from './tool-orchestrator-service/modules/observer/health-updater';
 import { ToolGateway } from './tool-orchestrator-service/modules/gateway/tool-gateway';
+import { createCompositionRunner } from './tool-orchestrator-service/modules/gateway/composition-runner';
 import { createDocumentStore } from '../common/persistence/factory';
 import { ToolRegistryDocument } from './tool-orchestrator-service/modules/types';
 import { explainAdvertisement } from './tool-orchestrator-service/modules/advertisement/explain';
@@ -14,7 +15,6 @@ import { McpServer, ServerContext, createMcpHandler } from '@modelcontextprotoco
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { McpClientManager } from '../common/mcp/client-manager';
 import { CompositionRegistry } from '../common/composition/registry';
-import { CompositionExecutor } from '../common/composition/executor';
 import { PostgresCompositionStore } from '../common/composition/postgres-composition-store';
 import { z } from 'zod';
 // Sprint 65: MCP server automatic registration
@@ -156,7 +156,6 @@ export class ToolOrchestratorServer extends Bit {
   private toolGateway?: ToolGateway;
   private mcpClientManager?: McpClientManager;
   private compositionRegistry?: CompositionRegistry;
-  private compositionExecutor?: CompositionExecutor;
   private compositionsEnabled: boolean = false;
 
   // Sprint 62: In-memory tool cache for MCP aggregation
@@ -303,11 +302,6 @@ export class ToolOrchestratorServer extends Bit {
             this.getLogger()
           );
 
-          this.compositionExecutor = new CompositionExecutor(
-            toolRegistryAdapterForCompositions as any,
-            this.getLogger()
-          );
-
           this.getLogger().info('tool_orchestrator.composition_subsystem_initialized', {
             storeType: 'PostgresCompositionStore',
             connectionString: connectionString.replace(/:[^:@]+@/, ':***@'), // Mask password
@@ -335,6 +329,18 @@ export class ToolOrchestratorServer extends Bit {
         this.getLogger() as any
       );
       this.getLogger().info('tool_orchestrator.tool_gateway_initialized');
+
+      // Sprint 381: run compositions from their compiled spec (steps, with, if, return). Each step goes
+      // back through the gateway with the caller's context.
+      if (this.compositionRegistry) {
+        const compositionRegistry = this.compositionRegistry;
+        const gateway = this.toolGateway;
+        this.toolGateway.setCompositionRunner(createCompositionRunner({
+          getCompiled: (name) => compositionRegistry.get(name),
+          executeTool: (toolId, args, context) => gateway.execute(toolId, args, context),
+          logger: this.getLogger(),
+        }));
+      }
 
       // Sprint 71 (BL-011): execution metrics. The gateway checks the flag on every execution; the
       // background aggregation/retention timers start only when the flag is on at startup (they need

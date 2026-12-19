@@ -43,16 +43,18 @@ spec:
     # - /text shortcut instead of /content/0/text
     # - /text/json/value for JSON parsing and navigation
     #
-    # state.get returns: { content: [{ type: 'text', text: '{"value": "user notes..."}' }] }
+    # state.get returns one entry per key, each a snapshot or null:
+    #   { content: [{ type: 'text', text: '{"user.fact.slack:UB1993GLB.notes": {"value": "user notes...", "version": 3, ...}}' }] }
     # /retrieve_notes/text → accesses the text field
-    # /retrieve_notes/text/json/value → parses JSON and gets the "value" field
+    # /retrieve_notes/text/json/<key>/value → parses JSON and gets that key's snapshot value
+    # (Sprint 381: grockle read /text/json/value, which state.get never returns, so its notes were never used.)
     - id: prepare_prompt
       if:
         condition:
           exists:
             $ref:
               namespace: steps
-              pointer: /retrieve_notes/text/json/value  # Sprint 50: JSON shortcut
+              pointer: /retrieve_notes/text/json/user.fact.slack:UB1993GLB.notes/value  # Sprint 50: JSON shortcut
         then:
           # Has notes: combine notes + description
           prompt_text:
@@ -60,7 +62,7 @@ spec:
             notes:
               $ref:
                 namespace: steps
-                pointer: /retrieve_notes/text/json/value  # Sprint 50: JSON shortcut
+                pointer: /retrieve_notes/text/json/user.fact.slack:UB1993GLB.notes/value  # Sprint 50: JSON shortcut
             description:
               $ref:
                 namespace: input
