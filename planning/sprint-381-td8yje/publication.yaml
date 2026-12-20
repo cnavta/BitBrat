@@ -1,8 +1,13 @@
 branch: feature/sprint-381-td8yje-sprint-tool-namespace-rework
-# Last commit before the closeout commit that adds this file; the pushed head is that closeout commit,
-# reported to the human in the handoff message (a file cannot name the commit that contains it).
-headCommit: f5e4439d
-pushStatus: pending   # set at push time; the result is reported in the handoff (pushed once, no later commit)
+# Pushes: 9f61f0ef (BL-019 closeout), then 2fa90371 (REQ-008 outage record, approved fix).
+# The completion commit that adds this version is pushed last; a file cannot name the commit that contains it,
+# so its hash is reported to the human in the final handoff.
+headCommit: 2fa90371
+pushStatus: pushed
+completion:
+  mode: normal
+  declaredAt: 2026-12-20
+  turn: REQ-010
 pr:
   desired: true
   owner: human        # the human always creates PRs; the LLM never opens one

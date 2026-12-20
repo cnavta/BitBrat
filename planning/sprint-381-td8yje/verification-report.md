@@ -4,7 +4,7 @@ Branch `feature/sprint-381-td8yje-sprint-tool-namespace-rework`, base `b146af01`
 
 ## Result
 
-All 18 delivery items (BL-001 to BL-018) are done with evidence; BL-019 is this closeout. The final `validate_deliverable.sh` result is recorded in `publication.yaml` and `request-log.md` (Request 7, closeout).
+All 18 delivery items (BL-001 to BL-018) are done with evidence; BL-019 is this closeout. Sprint completed (normal) on 2026-12-20 at the human's "Sprint complete" (Request 10). The final `validate_deliverable.sh` result is recorded in `publication.yaml` and `request-log.md` (Request 7, closeout).
 
 On staging after the rollout:
 - 289 registry rows; 0 in `unassigned/`, 0 drift from architecture.yaml, 0 manual; 57 namespace rows, none unlisted.

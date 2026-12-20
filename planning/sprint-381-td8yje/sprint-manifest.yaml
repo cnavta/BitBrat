@@ -3,7 +3,7 @@ title: "Sprint: Tool Namespace Rework"
 goal: "Replace the proof-of-concept tool namespaces with purpose-targeted views (TA rev. 4): capability namespaces plus purpose views defined in architecture.yaml, the bit.* control plane confined to fleet/<service>, advertised names independent of membership, simple <noun>.<verb> tool names, and llm-bot served a purpose-selected tool set."
 owner: castiron-cnavta
 createdAt: 2026-12-17T22:00:54.788Z
-status: in-progress
+status: complete
 baseCommit: b146af0145a5ecca1052bdcea9555ccaaac4d4c8
 links:
   branch: feature/sprint-381-td8yje-sprint-tool-namespace-rework
@@ -11,3 +11,6 @@ notes: |
   Sprint initialized via MCP start-sprint tool. Scope defined in REQ-002 to REQ-004:
   technical-architecture.md (rev. 4), execution-plan.md (rev. 1, approved REQ-005), backlog.yaml (19 items).
   Concurrent: sprint-380-b9gt37 (planning, no code); merge order per plan P-3.
+completionMode: normal
+completedAt: 2026-12-20T18:00:00Z
+completedBy: human ("Sprint complete", Request 10)

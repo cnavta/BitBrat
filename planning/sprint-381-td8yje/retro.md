@@ -2,7 +2,7 @@
 
 ## Outcome Summary
 
-Goal: replace the proof-of-concept tool namespaces with capability namespaces and purpose views defined in architecture.yaml, confine `bit.*` to `fleet/<service>`, make advertised names independent of membership, rename 35 tools to `<noun>.<verb>`, and serve llm-bot a purpose-selected tool set. Delivered: all of it, rolled out to staging (BL-016 to BL-018). llm-bot now sees 22 tools from five chat namespaces instead of 38 from four origin namespaces. Two pre-existing defects found during acceptance were fixed at the human's direction (REQ-007): composition execution and the `!crash`/`!bid` reflex tool names. Completion state: awaiting the human's "Sprint complete".
+Goal: replace the proof-of-concept tool namespaces with capability namespaces and purpose views defined in architecture.yaml, confine `bit.*` to `fleet/<service>`, make advertised names independent of membership, rename 35 tools to `<noun>.<verb>`, and serve llm-bot a purpose-selected tool set. Delivered: all of it, rolled out to staging (BL-016 to BL-018). llm-bot now sees 22 tools from five chat namespaces instead of 38 from four origin namespaces. Two pre-existing defects found during acceptance were fixed at the human's direction (REQ-007): composition execution and the `!crash`/`!bid` reflex tool names. Completion state: complete (normal), declared by the human on 2026-12-20 (Request 10).
 
 ## Observations
 

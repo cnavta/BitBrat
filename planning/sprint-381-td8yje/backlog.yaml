@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-381-td8yje-backlog
-  updated_at: 2026-12-19T12:10:00Z
+  updated_at: 2026-12-20T18:00:00Z
   status_values: [todo, in-progress, blocked, done, deferred, cancelled]
   approval_values: [not-required, pending, approved]
   plan: planning/sprint-381-td8yje/execution-plan.md  # rev. 1, approved (REQ-005)
@@ -17,7 +17,7 @@ meta:
 sprint:
   id: sprint-381-td8yje
   goal: "Replace the proof-of-concept tool namespaces with purpose-targeted views (TA rev. 4): capability namespaces plus purpose views defined in architecture.yaml, the bit.* control plane confined to fleet/<service>, advertised names independent of membership, simple <noun>.<verb> tool names, and llm-bot served a purpose-selected tool set."
-  status: in-progress
+  status: done
   wip_limit: 1
 
 items:
