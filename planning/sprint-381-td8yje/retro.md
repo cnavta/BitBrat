@@ -62,6 +62,14 @@ Goal: replace the proof-of-concept tool namespaces with capability namespaces an
 - Interpretation: Token checks must discard all output (`>/dev/null 2>&1`) and use only the exit code.
 - Impact: None known; the token expires within an hour.
 
+### OBS-008 – admin-ui was down for ~9 hours after the rollout without being noticed
+
+- Type: failure
+- Evidence: request-log Request 8; deploy log warnings "The \"ADMIN_UI_SESSION_SECRET\" variable is not set"
+- Observation: The `--all` deploy reported 20 succeeded while admin-ui exited at startup for missing settings. Its overlay and secrets lived only in the Sprint 75 worktree. The human noticed it, not the acceptance checks.
+- Interpretation: Git-ignored staging config spread across worktrees makes each deploy depend on which checkout runs it; "deployment succeeded" does not mean "running".
+- Impact: admin-ui unavailable on staging from 2026-12-19 15:31Z until 2026-12-20 00:45Z; the verification report overstated the result until corrected.
+
 ## Partnership Review
 
 ### PART-001 – One approval for all staging writes (P-7)
@@ -121,3 +129,10 @@ Goal: replace the proof-of-concept tool namespaces with capability namespaces an
 - Suggested owner: llm
 - Priority: low
 - Related evidence: request-log Request 5 (BL-012)
+
+### FOLLOW-007 – Make deploys fail when a container exits after start, and keep one source for staging overlays
+
+- Rationale: A deploy reported success while admin-ui crash-exited; staging overlays and secrets differ between worktrees.
+- Suggested owner: partnership
+- Priority: high
+- Related evidence: OBS-008; request-log Request 8

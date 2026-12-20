@@ -61,6 +61,10 @@ None of the backlog acceptance criteria is partial. Known gaps outside the backl
 6. **Earlier deviations** recorded per item in `request-log.md`: one-off backfill scripts deleted rather than ported (BL-007); path allowlist and 35-not-38 old names (BL-012); grockle retired by BL-017, not migration 037 (BL-013).
 7. **Test side effects on staging:** counter `star_citizen_crashes_this_patch` 0 → 1, a test bid of 5 in session `current`, and the generated test images. Left in place.
 
+## Correction (REQ-008): admin-ui Was Down After the Rollout
+
+The Result above omitted that admin-ui did not start after this sprint's `--all` deploy (2026-12-19 15:31Z): its staging overlay and session secret existed only in the Sprint 75 worktree. "20 succeeded" counted deployments, not running containers. Fixed on 2026-12-20 (request-log Request 8): overlay and secret lines copied into the deploying checkouts, `ADMIN_UI_HOST_PORT: 3028` pinned to match `ADMIN_UI_PUBLIC_URL`; admin-ui and oauth-flow redeployed and healthy. Operator login not exercised end to end.
+
 ## Staging Backups Kept
 
 `platform_tool_registry_backup_s381_pre` (289), `platform_tool_namespaces_backup_s381_pre` (32), `platform_tool_registry_backup_037` (29), `compositions_backup_s381_grockle`, `platform_tool_registry_backup_s381_grockle`, `compositions_backup_s381_gwn_v1` (1), `reflexes_backup_s381` (7).

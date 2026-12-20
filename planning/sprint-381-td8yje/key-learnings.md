@@ -49,3 +49,15 @@
 - Confidence: high
 - Tags: [secrets, shell]
 - Supersedes: none
+
+### LEARN-005 – After a staging deploy, check that every container is still up and scan for unset variables
+
+- Statement: A successful `bit deploy` only means containers were started; check `docker ps -a` for exited containers and grep the deploy log for "variable is not set" before declaring a rollout good.
+- Kind: process
+- Derived from: OBS-008
+- Applies when: Any staging deploy, especially from a worktree whose git-ignored overlays were copied from another checkout.
+- Does not apply when: unknown
+- Recommended action: Add both checks to the acceptance list; compare `env/staging/` and `.secure.staging/.env` (cmp only) across the checkout that last deployed each service.
+- Confidence: high
+- Tags: [staging, deploy, config]
+- Supersedes: none
