@@ -3,12 +3,14 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { REGISTRY_META_KEY } from '../../../../../common/mcp/registry-meta';
 import { inspectionSchema, type CatalogRecord, type Inspection } from '../../../../../types/tool-workbench';
+import { createNamespaceResolver } from '../../../../../common/tool-namespaces/resolver';
+import type { ToolNamespaces } from '../../../../../common/tool-namespaces/contract';
 import type { RegistrySnapshot } from '../registry-snapshot';
 import { createApiHarness, type ApiHarness } from './support/api-harness';
 import { jsonToolResult, StubMcpServer, type StubReply, type StubRequest } from './support/stub-mcp-server';
 
 // The real example composition, not a copy: its two calls are registry IDs.
-const GROCKLE = yaml.load(fs.readFileSync(path.resolve(__dirname, '../../../../../..', 'examples/compositions/grockle.yaml'), 'utf8')) as {
+const GROCKLE = yaml.load(fs.readFileSync(path.join(__dirname, 'fixtures/grockle.yaml'), 'utf8')) as {
   metadata: { name: string; version: number };
   spec: { steps: Array<Record<string, unknown>>; return: unknown };
 };
@@ -38,7 +40,7 @@ const rowsOf = (ids: string[]): CatalogRecord[] =>
   ids.map((id) => ({ id, canonicalName: String(DOCS[id]?.canonicalName ?? id), source: String(DOCS[id]?.source ?? 'mcp'), status: 'active', namespaces: [] }));
 const snapshotOf = (ids = Object.keys(DOCS)): RegistrySnapshot => ({ available: true, snapshotAt: '2026-12-12T02:00:00.000Z', rows: rowsOf(ids), ids: new Set(ids) });
 
-const meta = (toolId: string) => ({ [REGISTRY_META_KEY]: { toolId, derivation: 'namespaced' } });
+const meta = (toolId: string) => ({ [REGISTRY_META_KEY]: { toolId, derivation: 'canonical' } });
 const listed = (tools: Array<[name: string, toolId?: string, description?: string]>) =>
   tools.map(([name, toolId, description]) => ({ name, ...(description !== undefined && { description }), inputSchema: { type: 'object' }, ...(toolId && { _meta: meta(toolId) }) }));
 
@@ -60,8 +62,9 @@ describe('GET /api/v1/tools/inspection', () => {
     registryGet = jest.fn(async () => snapshot);
     harness = await createApiHarness({
       env: { TOOL_ORCHESTRATOR_URL: `${mcp.url}/mcp` },
-      overrides: { registry: { get: registryGet } as never },
       ...extra,
+      // No architecture.yaml mapping unless a test passes one (Sprint 381, BL-015): the records here stay verbatim.
+      overrides: { registry: { get: registryGet } as never, namespaces: null, ...extra.overrides },
     });
   };
   const inspect = async (query: string): Promise<Inspection> => {
@@ -178,12 +181,52 @@ describe('GET /api/v1/tools/inspection', () => {
     });
   });
 
+  describe('expected namespaces from architecture.yaml (Sprint 381, BL-015)', () => {
+    const SECTION = {
+      'chat/story': { kind: 'capability', description: 'Stories', audience: ['chat'], tools: ['state-engine:get_state'] },
+      'data/state': { kind: 'capability', description: 'State', audience: ['operator'], tools: ['state-engine:state.*'] },
+    } as unknown as ToolNamespaces;
+    const resolver = createNamespaceResolver(SECTION, { services: ['state-engine'] });
+    const withOrigin = (id: string, extra: Record<string, unknown> = {}) => {
+      docs[id] = { ...docs[id], sourceMetadata: { mcpServer: { name: 'state-engine' } }, ...extra };
+    };
+
+    it('equal: the row already has the namespaces the mapping assigns', async () => {
+      withOrigin('mcp:get_state', { namespaces: ['chat/story'] });
+      await open(snapshotOf(), { overrides: { namespaces: resolver } });
+      const r = await inspect('sel=tool:mcp:get_state');
+      expect(r.tool).toMatchObject({ namespaces: ['chat/story'], expectedNamespaces: ['chat/story'], expectedReason: 'mapped' });
+      expect(r.tool?.namespaceAssignment).toBeUndefined();
+    });
+
+    it('drifted: the row keeps its old namespaces, the mapping assigns others; a manual marker is passed on', async () => {
+      withOrigin('mcp:get_state', { namespaceAssignment: 'manual' }); // namespaces stay ['domain/story']
+      await open(snapshotOf(), { overrides: { namespaces: resolver } });
+      const r = await inspect('sel=tool:mcp:get_state');
+      expect(r.tool).toMatchObject({ namespaces: ['domain/story'], expectedNamespaces: ['chat/story'], expectedReason: 'mapped', namespaceAssignment: 'manual' });
+    });
+
+    it('a tool no entry maps is expected in unassigned/<origin>', async () => {
+      withOrigin('mcp:bare');
+      await open(snapshotOf(), { overrides: { namespaces: resolver } });
+      const r = await inspect('sel=tool:mcp:bare');
+      expect(r.tool).toMatchObject({ expectedNamespaces: ['unassigned/state-engine'], expectedReason: 'no-match' });
+    });
+
+    it('no mapping loaded: no expectation at all, rather than a false drift', async () => {
+      await open();
+      const r = await inspect('sel=tool:mcp:get_state');
+      expect(r.tool).not.toHaveProperty('expectedNamespaces');
+      expect(r.tool).not.toHaveProperty('expectedReason');
+    });
+  });
+
   describe('adv: selections', () => {
     it('with an assertion returns the asserted record, and the identity evidence agrees with it', async () => {
       await open();
       const r = await inspect(`sel=${encodeURIComponent('adv:ns:utility|alpha')}`);
       expect(r.resolution).toBe('registry-tool');
-      expect(r.identityEvidence).toEqual({ kind: 'endpoint-asserted', toolId: 'mcp:alpha', derivation: 'namespaced', registryRecord: 'found' });
+      expect(r.identityEvidence).toEqual({ kind: 'endpoint-asserted', toolId: 'mcp:alpha', derivation: 'canonical', registryRecord: 'found' });
       expect(r.tool?.id).toBe('mcp:alpha');
       expect(r.missing).toEqual([]);
       // the selected advertisement is among the advertisements of the tool
@@ -194,7 +237,7 @@ describe('GET /api/v1/tools/inspection', () => {
       await open();
       const r = await inspect(`sel=${encodeURIComponent('adv:root|ghost_tool')}`);
       expect(r.resolution).toBe('unresolved-advertisement');
-      expect(r.identityEvidence).toEqual({ kind: 'endpoint-asserted', toolId: 'mcp:ghost', derivation: 'namespaced', registryRecord: 'missing' });
+      expect(r.identityEvidence).toEqual({ kind: 'endpoint-asserted', toolId: 'mcp:ghost', derivation: 'canonical', registryRecord: 'missing' });
       expect(r.tool).toBeUndefined();
       expect(r.missing).toEqual(['registry-record']);
       expect(r.advertisements).toEqual([expect.objectContaining({ endpoint: 'root', name: 'ghost_tool' })]);

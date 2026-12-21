@@ -776,6 +776,23 @@ LLM_TOOL_COUNT_WARN=60
 - A value that is not a number, or is negative, advertises no registry tool (only the own tools) and the same warning is logged. It is not replaced by the default.
 - See [tool-orchestrator: MCP endpoints](../guides/tool-orchestrator.md#mcp-endpoints-root-and-namespaces-sprint-73).
 
+#### TOOL_NAMESPACE_SYNC
+
+**Description**: (tool-orchestrator, Sprint 381) What tool-orchestrator does with existing registry rows whose namespaces or advertised name differ from what architecture.yaml `toolNamespaces` gives them. New rows always get the mapping's namespaces; this setting only concerns rows that already exist. See the [tool namespaces guide](../guides/tool-namespaces.md).
+
+**Format**: `off` | `report` | `apply` (case-insensitive)
+
+**Default**: `report`
+
+**Required**: ❌ No. It is not listed under any `architecture.yaml` `env:` list; the code default applies.
+
+**Behavior**:
+- `off`: nothing is checked.
+- `report`: at startup every row is compared; each difference is logged as `tool_registry.namespace_drift` (info) with `toolId`, `actual` and `expected`. Nothing is written.
+- `apply`: at startup, and when a row is rediscovered, each drifted row is rewritten (`tool_registry.namespace_synced`, info, with `from` and `to`). A row whose namespaces a person set (`namespaceAssignment: 'manual'`) is only reported. A failed write is logged as `tool_registry.namespace_sync_failed` and the sync continues.
+- Every run ends with `tool_registry.namespace_sync_complete` (`checked`, `drifted`, `applied`, `skippedManual`, `failed`).
+- An unknown value means `report` and one `tool_orchestrator.namespace_sync_mode_invalid` warning at startup.
+
 #### MCP_NAMESPACE_TOOL_COUNT_WARN
 
 **Description**: (tool-orchestrator, Sprint 74) tool-orchestrator logs a warning when one `/mcp/<namespace>` endpoint serves more tools than this. Warning only: the endpoint serves every tool, in the same order. Namespace endpoints have no cap; root `/mcp` is capped by `MCP_MAX_TOOLS_LIST` (default 200) and is not covered by this setting.

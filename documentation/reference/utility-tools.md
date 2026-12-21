@@ -24,9 +24,9 @@ The utility-service exposes **14 MCP tools** for counter management (6 tools) an
 |------|---------|-------|--------|
 | `bid.create` | Create bidding session | CreateBidSessionParams | BidSessionResult |
 | `bid.submit` | Submit/update bid | SubmitBidParams | SubmitBidResult |
-| `bid.getMax` | Query highest bid | GetMaxBidParams | BidEntry |
-| `bid.getMin` | Query lowest bid | GetMinBidParams | BidEntry |
-| `bid.getClosest` | Query closest to target | GetClosestBidParams | BidEntry |
+| `bid.highest` | Query highest bid | GetMaxBidParams | BidEntry |
+| `bid.lowest` | Query lowest bid | GetMinBidParams | BidEntry |
+| `bid.closest` | Query closest to target | GetClosestBidParams | BidEntry |
 | `bid.close` | Close session with results | CloseBidSessionParams | CloseBidSessionResult |
 | `bid.list` | List bid sessions | ListBidSessionsParams | BidSession[] |
 | `bid.results` | Query historical results | GetBidResultsParams | BidResult[] |
@@ -1009,13 +1009,13 @@ bid.submit({
 
 ---
 
-## Tool: bid.getMax
+## Tool: bid.highest
 
 **Purpose**: Query the highest bid in an active session
 
 **Signature**:
 ```typescript
-bid.getMax(params: GetMaxBidParams): Promise<BidEntry>
+bid.highest(params: GetMaxBidParams): Promise<BidEntry>
 ```
 
 ### Parameters (Zod Schema)
@@ -1064,20 +1064,20 @@ Throws error if session has no bids.
 ### Example
 
 ```typescript
-bid.getMax({ session: "stream:bitbrat:price-guess" })
+bid.highest({ session: "stream:bitbrat:price-guess" })
 // Bids: alice:95, bob:120, charlie:88
 // Result: { userId: "bob", value: 120, ... }
 ```
 
 ---
 
-## Tool: bid.getMin
+## Tool: bid.lowest
 
 **Purpose**: Query the lowest bid in an active session
 
 **Signature**:
 ```typescript
-bid.getMin(params: GetMinBidParams): Promise<BidEntry>
+bid.lowest(params: GetMinBidParams): Promise<BidEntry>
 ```
 
 ### Parameters (Zod Schema)
@@ -1099,25 +1099,25 @@ interface GetMinBidParams {
 
 ### Return Value
 
-Same as `bid.getMax` (BidEntry interface).
+Same as `bid.highest` (BidEntry interface).
 
 ### Example
 
 ```typescript
-bid.getMin({ session: "stream:bitbrat:price-guess" })
+bid.lowest({ session: "stream:bitbrat:price-guess" })
 // Bids: alice:95, bob:120, charlie:88
 // Result: { userId: "charlie", value: 88, ... }
 ```
 
 ---
 
-## Tool: bid.getClosest
+## Tool: bid.closest
 
 **Purpose**: Query the bid closest to the target value
 
 **Signature**:
 ```typescript
-bid.getClosest(params: GetClosestBidParams): Promise<BidEntry>
+bid.closest(params: GetClosestBidParams): Promise<BidEntry>
 ```
 
 ### Parameters (Zod Schema)
@@ -1173,12 +1173,12 @@ interface BidEntry {
 
 ```typescript
 // Use session target
-bid.getClosest({ session: "stream:bitbrat:price-guess" })
+bid.closest({ session: "stream:bitbrat:price-guess" })
 // Target: 100, Bids: alice:95, bob:120, charlie:88
 // Result: { userId: "alice", value: 95, difference: 5 }
 
 // Override target
-bid.getClosest({
+bid.closest({
   session: "stream:bitbrat:price-guess",
   target: 90  // Override
 })
@@ -1519,9 +1519,9 @@ Fields:
 |-----------|-----------|-------|
 | bid.create | O(1) | Single DocumentStore write + Redis HSET |
 | bid.submit | O(1) | Atomic Redis HSET |
-| bid.getMax | O(n) | HGETALL + Array.reduce |
-| bid.getMin | O(n) | HGETALL + Array.reduce |
-| bid.getClosest | O(n log n) | HGETALL + Array.sort |
+| bid.highest | O(n) | HGETALL + Array.reduce |
+| bid.lowest | O(n) | HGETALL + Array.reduce |
+| bid.closest | O(n log n) | HGETALL + Array.sort |
 | bid.close | O(n log n) | HGETALL + statistics + sort for winner |
 | bid.list | O(m) | DocumentStore query (m = result count) |
 | bid.results | O(m) | DocumentStore query (m = result count) |

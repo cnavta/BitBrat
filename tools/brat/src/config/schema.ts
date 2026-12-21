@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ExecutionContextsSchema } from './execution-context-schema';
+import { ToolNamespacesSchema } from '../../../../src/common/tool-namespaces/contract';
 
 export const CloudRunDefaultsSchema = z.object({
   platform: z.string().optional(),
@@ -158,6 +159,8 @@ export const ArchitectureSchema = z.object({
   deploymentTargets: z.record(z.string(), DeploymentTargetSchema).optional(),
   network: NetworkSchema.optional(),
   lb: LoadBalancerSchema.optional(),
+  // Sprint 381 — tool namespaces (semantic rules: validateToolNamespaces, run by `brat config validate`)
+  toolNamespaces: ToolNamespacesSchema.optional(),
   // Sprint 20 — infrastructure.resources schema (object-store + load-balancer)
   infrastructure: z
     .object({

@@ -3,7 +3,7 @@ import { explainAdvertisement, type ExplainDeps } from '../explain';
 import { isServableTool } from '../../lifecycle/tool-status-policy';
 
 const row = (id: string, canonicalName: string | undefined, namespaces: string[], extra: Record<string, unknown> = {}): ToolRegistryDocument =>
-  ({ id, canonicalName, namespaces, status: 'active', source: 'mcp', ...extra }) as unknown as ToolRegistryDocument;
+  ({ id, canonicalName, namespaces, status: 'active', source: 'mcp', sourceMetadata: { mcpServer: { name: 'svc' } }, ...extra }) as unknown as ToolRegistryDocument;
 
 const NOW = new Date('2026-12-11T12:00:00.000Z');
 
@@ -28,20 +28,23 @@ const explain = async (toolId: string, endpoint: string, d: ExplainDeps) => {
 };
 
 describe('explain: outcomes', () => {
-  it('advertised: returns the name and derivation (namespaced)', async () => {
-    const d = deps([row('t1', 'counter.get', ['utility'])]);
+  it('advertised: returns the name and derivation (canonical), the same on root and on every namespace', async () => {
+    const d = deps([row('t1', 'counter.get', ['chat/counters', 'chat/extra'])]);
     expect(await explain('t1', 'root', d)).toEqual({
-      toolId: 't1', endpoint: 'root', outcome: 'advertised', advertisedName: 'utility.counter.get', derivation: 'namespaced', evaluatedAt: NOW.toISOString(),
+      toolId: 't1', endpoint: 'root', outcome: 'advertised', advertisedName: 'counter.get', derivation: 'canonical', evaluatedAt: NOW.toISOString(),
     });
-    expect(await explain('t1', 'ns:utility', d)).toMatchObject({ outcome: 'advertised', advertisedName: 'utility.counter.get', derivation: 'namespaced' });
+    expect(await explain('t1', 'ns:chat/counters', d)).toMatchObject({ outcome: 'advertised', advertisedName: 'counter.get', derivation: 'canonical' });
+    expect(await explain('t1', 'ns:chat/extra', d)).toMatchObject({ outcome: 'advertised', advertisedName: 'counter.get', derivation: 'canonical' });
   });
 
-  it('advertised: abbreviated and truncated names carry their derivation', async () => {
-    const long = row('long-abbreviated', 'c'.repeat(100), ['alpha-namespace-segment-one/beta-two', 'gamma-namespace-segment-three/delta-four']);
-    const truncated = row('long-truncated', 'd'.repeat(125), ['alpha', 'beta']);
-    const d = deps([long, truncated]);
-    expect(await explain('long-abbreviated', 'root', d)).toMatchObject({ derivation: 'abbreviated', advertisedName: `a.g.${'c'.repeat(100)}` });
-    expect(await explain('long-truncated', 'ns:alpha', d)).toMatchObject({ derivation: 'truncated', advertisedName: `a.b.${'d'.repeat(116)}_gi3kq5` });
+  it('advertised: qualified, override and truncated names carry their derivation', async () => {
+    const bit = row('mcp:svc/bit.info', 'bit.info', ['fleet/svc']);
+    const ext = row('mcp:tavily-search', 'tavily-search', ['research/web'], { advertisedName: 'web.search' });
+    const truncated = row('long-bare', 'e'.repeat(130), ['alpha']);
+    const d = deps([bit, ext, truncated]);
+    expect(await explain('mcp:svc/bit.info', 'ns:fleet/svc', d)).toMatchObject({ derivation: 'qualified', advertisedName: 'svc.bit.info' });
+    expect(await explain('mcp:tavily-search', 'root', d)).toMatchObject({ derivation: 'override', advertisedName: 'web.search' });
+    expect(await explain('long-bare', 'ns:alpha', d)).toMatchObject({ derivation: 'truncated', advertisedName: `${'e'.repeat(120)}_1cgodf` });
   });
 
   it('not-found: the registry has no such row', async () => {
@@ -95,9 +98,9 @@ describe('explain: outcomes', () => {
     expect(await explain('p1', 'root', d)).toEqual({
       toolId: 'p1', endpoint: 'root', outcome: 'omitted', reason: 'over-cap', detail: { cap: 2, servable: 3 }, evaluatedAt: NOW.toISOString(),
     });
-    expect(await explain('d1', 'root', d)).toMatchObject({ outcome: 'advertised', advertisedName: 'n.one' });
+    expect(await explain('d1', 'root', d)).toMatchObject({ outcome: 'advertised', advertisedName: 'one' });
     expect(await explain('a1', 'root', d)).toMatchObject({ outcome: 'advertised' });
-    expect(await explain('p1', 'ns:bit-x', d)).toMatchObject({ outcome: 'advertised', advertisedName: 'bit-x.bit.health' });
+    expect(await explain('p1', 'ns:bit-x', d)).toMatchObject({ outcome: 'advertised', advertisedName: 'svc.bit.health' });
   });
 
   it('over-cap: a domain tool beyond MCP_MAX_TOOLS_LIST on root, with cap and servable as detail', async () => {
@@ -109,12 +112,12 @@ describe('explain: outcomes', () => {
     expect(await explain('d1', 'root', d)).toMatchObject({ outcome: 'advertised' });
     expect(await explain('a1', 'root', d)).toMatchObject({ outcome: 'advertised' });
     // The same tool is not capped on its namespace endpoint.
-    expect(await explain('d2', 'ns:n', d)).toMatchObject({ outcome: 'advertised', advertisedName: 'n.two' });
+    expect(await explain('d2', 'ns:n', d)).toMatchObject({ outcome: 'advertised', advertisedName: 'two' });
   });
 
   it('duplicate-name: the second tool with the same advertised name', async () => {
     const d = deps([row('dup-a', 'same.name', ['dup']), row('dup-b', 'same.name', ['dup'])]);
-    expect(await explain('dup-a', 'ns:dup', d)).toMatchObject({ outcome: 'advertised', advertisedName: 'dup.same.name' });
+    expect(await explain('dup-a', 'ns:dup', d)).toMatchObject({ outcome: 'advertised', advertisedName: 'same.name' });
     expect(await explain('dup-b', 'ns:dup', d)).toMatchObject({ outcome: 'omitted', reason: 'duplicate-name' });
     expect(await explain('dup-b', 'root', d)).toMatchObject({ outcome: 'omitted', reason: 'duplicate-name' });
   });
@@ -175,10 +178,10 @@ describe('explain: own-tool rows (BL-029)', () => {
     });
   });
 
-  it('namespace endpoint: the same row is advertised as tool-orchestrator.<name>, namespaced', async () => {
+  it('namespace endpoint: a bit.* own-tool row is advertised as tool-orchestrator.<name>, qualified', async () => {
     const d = deps([ownRow('tool.list'), ownRow('bit.info')], { ownToolNames: () => OWN });
     expect(await explain('internal:tool-orchestrator/bit.info', 'ns:tool-orchestrator', d)).toMatchObject({
-      outcome: 'advertised', advertisedName: 'tool-orchestrator.bit.info', derivation: 'namespaced',
+      outcome: 'advertised', advertisedName: 'tool-orchestrator.bit.info', derivation: 'qualified',
     });
   });
 

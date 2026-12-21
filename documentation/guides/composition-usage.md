@@ -315,8 +315,8 @@ execution_time:
 **Before (Sprint 49):**
 ```yaml
 steps:
-  - id: get_state
-    call: get_state
+  - id: state
+    call: state.get
     with:
       key: user.preferences
 
@@ -326,14 +326,14 @@ steps:
       data:
         $ref:
           namespace: steps
-          pointer: /get_state/content/0/text  # Verbose!
+          pointer: /state/content/0/text  # Verbose!
 ```
 
 **After (Sprint 50):**
 ```yaml
 steps:
-  - id: get_state
-    call: get_state
+  - id: state
+    call: state.get
     with:
       key: user.preferences
 
@@ -343,7 +343,7 @@ steps:
       data:
         $ref:
           namespace: steps
-          pointer: /get_state/text  # 57% shorter!
+          pointer: /state/text  # 57% shorter!
 ```
 
 #### JSON Parsing Shortcut
@@ -354,7 +354,7 @@ Many MCP tools return JSON-stringified data in text fields. The `/json` shortcut
 steps:
   # Tool returns: { content: [{ type: 'text', text: '{"user": {"name": "Alice", "age": 30}}' }] }
   - id: get_user
-    call: get_state
+    call: state.get
     with:
       key: current_user
 
@@ -400,7 +400,7 @@ To migrate existing compositions to use shortcuts:
 3. Test the composition to verify behavior unchanged
 4. Add comments showing the old path for reference
 
-See `examples/compositions/grockle.yaml` for a complete migration example.
+See `examples/compositions/image-generate-with-notes.yaml` for a complete example that uses the shortcuts.
 
 ### Condition Operators
 
@@ -1018,8 +1018,8 @@ org:
 
 1. **Combining tool outputs**:
 ```yaml
-- id: generate_image
-  call: generate_image
+- id: image
+  call: image.generate
   with:
     prompt:
       template: "{{style}} {{subject}}"

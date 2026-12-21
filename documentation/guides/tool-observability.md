@@ -94,7 +94,7 @@ The Tool Observability system provides real-time and historical visibility into 
 
 The tool-orchestrator service exposes **9 MCP tools** for querying tool and model metrics:
 
-### 1. `tool.get_metrics`
+### 1. `tool.invocations`
 Query aggregated metrics for a specific tool.
 
 **Parameters**:
@@ -137,7 +137,7 @@ Query aggregated metrics for a specific tool.
 
 **Example**:
 ```bash
-tool.get_metrics({
+tool.invocations({
   toolId: "get_weather",
   timeRange: {
     start: "2026-11-10T00:00:00Z",
@@ -154,7 +154,7 @@ tool.get_metrics({
 
 ---
 
-### 2. `model.get_metrics`
+### 2. `model.metrics`
 Query aggregated metrics for a specific model.
 
 **Parameters**:
@@ -191,7 +191,7 @@ Query aggregated metrics for a specific model.
 
 **Example**:
 ```bash
-model.get_metrics({
+model.metrics({
   modelId: "gpt-4",
   timeRange: {
     start: "2026-11-10T00:00:00Z",
@@ -208,7 +208,7 @@ model.get_metrics({
 
 ---
 
-### 3. `tool.trace_request`
+### 3. `tool.trace`
 Trace all tool invocations for a specific request by correlationId.
 
 **Parameters**:
@@ -253,7 +253,7 @@ Trace all tool invocations for a specific request by correlationId.
 
 **Example**:
 ```bash
-tool.trace_request({
+tool.trace({
   correlationId: "abc-123-def"
 })
 ```
@@ -266,7 +266,7 @@ tool.trace_request({
 
 ---
 
-### 4. `tool.get_health`
+### 4. `tool.health`
 Get current health status for a tool based on recent invocations.
 
 **Parameters**:
@@ -303,7 +303,7 @@ Get current health status for a tool based on recent invocations.
 
 **Example**:
 ```bash
-tool.get_health({
+tool.health({
   toolId: "get_weather",
   windowMs: 3600000  # Last 1 hour
 })
@@ -603,7 +603,7 @@ See [Grafana README](../../infrastructure/docker-compose/observability/grafana/R
 
 ### MCP Tools Return Empty Results
 
-**Symptom**: `tool.get_metrics` returns `totalInvocations: 0`
+**Symptom**: `tool.invocations` returns `totalInvocations: 0`
 
 **Causes & Fixes**:
 
@@ -641,7 +641,7 @@ See [Grafana README](../../infrastructure/docker-compose/observability/grafana/R
 2. **No metrics to derive from**:
    - **Check**: Query tool metrics manually:
      ```bash
-     tool.get_metrics({
+     tool.invocations({
        toolId: "get_weather",
        timeRange: { start: "2026-11-09T00:00:00Z", end: "2026-11-10T23:59:59Z" }
      })

@@ -121,7 +121,7 @@ export class StoryEngineMcpServer extends Bit {
 
   private setupMcpTools() {
     this.registerTool(
-      'start_story',
+      'story.start',
       'Initializes a new Choose Your Own Adventure story session.',
       z.object({
         userId: z.string().describe('The unique ID of the user starting the story.'),
@@ -152,7 +152,7 @@ export class StoryEngineMcpServer extends Bit {
         // Persistence Snapshotting
         await this.publishPersistenceSnapshot({
           kind: 'update',
-          sourceTopic: 'mcp.tool.start_story',
+          sourceTopic: 'mcp.tool.story.start',
           event: {
             correlationId: uuidv4(),
             type: 'chat.message.v1', // Placeholder type
@@ -176,7 +176,7 @@ export class StoryEngineMcpServer extends Bit {
     );
 
     this.registerTool(
-      'get_current_scene',
+      'story.get_scene',
       'Retrieves the current scene and available choices for an active story.',
       z.object({
         userId: z.string().describe('The unique ID of the user.'),
@@ -220,7 +220,7 @@ export class StoryEngineMcpServer extends Bit {
     );
 
     this.registerTool(
-      'process_action',
+      'story.take_action',
       'Processes a user action (numbered choice or free-text) and returns the consequence.',
       z.object({
         userId: z.string().describe('The unique ID of the user.'),
@@ -254,7 +254,7 @@ export class StoryEngineMcpServer extends Bit {
         // Persistence Snapshotting
         await this.publishPersistenceSnapshot({
           kind: 'update',
-          sourceTopic: 'mcp.tool.process_action',
+          sourceTopic: 'mcp.tool.story.take_action',
           event: {
             correlationId: uuidv4(),
             type: 'chat.message.v1',
@@ -275,7 +275,7 @@ export class StoryEngineMcpServer extends Bit {
     );
 
     this.registerTool(
-      'commit_scene',
+      'story.save_scene',
       'Persists a narrative scene and updates the story state.',
       z.object({
         userId: z.string().describe('The unique ID of the user.'),
@@ -320,7 +320,7 @@ export class StoryEngineMcpServer extends Bit {
         // Persistence Snapshotting
         await this.publishPersistenceSnapshot({
           kind: 'update',
-          sourceTopic: 'mcp.tool.commit_scene',
+          sourceTopic: 'mcp.tool.story.save_scene',
           event: {
             correlationId: uuidv4(),
             type: 'chat.message.v1',
@@ -341,7 +341,7 @@ export class StoryEngineMcpServer extends Bit {
     );
 
     this.registerTool(
-      'update_world_state',
+      'story.update_world',
       'Manually updates specific world state variables (health, inventory, etc.).',
       z.object({
         userId: z.string().describe('The unique ID of the user.'),
@@ -371,7 +371,7 @@ export class StoryEngineMcpServer extends Bit {
         // Persistence Snapshotting
         await this.publishPersistenceSnapshot({
           kind: 'update',
-          sourceTopic: 'mcp.tool.update_world_state',
+          sourceTopic: 'mcp.tool.story.update_world',
           event: {
             correlationId: uuidv4(),
             type: 'chat.message.v1',

@@ -8,6 +8,7 @@
  */
 import { formatEndpointRef, type ConfigRef, type EndpointRef, type SelectionRef } from '../../../../common/tool-discovery/references';
 import { NAMESPACE_PATTERN } from '../../../../common/mcp/namespace-endpoints';
+import { toolOrigin, type NamespaceResolver, type ToolOriginFields } from '../../../../common/tool-namespaces/resolver';
 import type {
   CompositionStepView,
   EndpointObservation,
@@ -32,6 +33,8 @@ export interface InspectionDeps {
   observer: Pick<EndpointObserver, 'observeMany'>;
   registry: Pick<RegistrySnapshotService, 'get'>;
   configurations: Pick<ConfigurationResolver, 'resolve'>;
+  /** Sprint 381 (BL-015): the architecture.yaml mapping; absent when it could not be loaded. */
+  namespaces?: Pick<NamespaceResolver, 'resolve'>;
 }
 
 export interface InspectRequest {
@@ -141,7 +144,7 @@ export class InspectionService {
     };
 
     if (doc) {
-      result.tool = toolView(doc);
+      result.tool = toolView(doc, this.deps.namespaces);
       Object.assign(result.fields, recordedFields(doc));
       if (doc.source === 'composition') {
         const composition = await this.readComposition(doc, snapshot, who);
@@ -249,7 +252,7 @@ function defaultEndpoints(namespaces: string[]): EndpointRef[] {
 
 const namespacesOf = (doc: Doc): string[] => (Array.isArray(doc.namespaces) ? doc.namespaces.filter((n): n is string => typeof n === 'string') : []);
 
-function toolView(doc: Doc): NonNullable<Inspection['tool']> {
+function toolView(doc: Doc, namespaces?: Pick<NamespaceResolver, 'resolve'>): NonNullable<Inspection['tool']> {
   const importedAt = isoOrUndefined(doc.importedAt);
   const lastUpdatedAt = isoOrUndefined(doc.lastUpdatedAt);
   return {
@@ -260,6 +263,8 @@ function toolView(doc: Doc): NonNullable<Inspection['tool']> {
     status: typeof doc.status === 'string' ? doc.status : '',
     ...(doc.lifecycle !== undefined && { lifecycle: doc.lifecycle }),
     namespaces: namespacesOf(doc),
+    ...expectedNamespacesOf(doc, namespaces),
+    ...(doc.namespaceAssignment === 'manual' && { namespaceAssignment: 'manual' as const }),
     ...(doc.inputSchema !== undefined && { inputSchema: doc.inputSchema }),
     ...(doc.outputSchema !== undefined && { outputSchema: doc.outputSchema }),
     // Verbatim from the registry. `null` means the row has no value; the response never says what a caller may do.
@@ -270,6 +275,22 @@ function toolView(doc: Doc): NonNullable<Inspection['tool']> {
     ...(importedAt && { importedAt }),
     ...(lastUpdatedAt && { lastUpdatedAt }),
   };
+}
+
+/** What architecture.yaml says the row's namespaces should be (the rule tool-orchestrator's sync applies). */
+function expectedNamespacesOf(
+  doc: Doc,
+  resolver: Pick<NamespaceResolver, 'resolve'> | undefined,
+): Pick<NonNullable<Inspection['tool']>, 'expectedNamespaces' | 'expectedReason'> {
+  if (!resolver) return {};
+  const source = typeof doc.source === 'string' ? doc.source : '';
+  const sourceMetadata = isObject(doc.sourceMetadata) ? (doc.sourceMetadata as ToolOriginFields['sourceMetadata']) : undefined;
+  const r = resolver.resolve({
+    originService: toolOrigin({ source, sourceMetadata }),
+    canonicalName: typeof doc.canonicalName === 'string' ? doc.canonicalName : '',
+    source,
+  });
+  return { expectedNamespaces: r.namespaces, expectedReason: r.reason };
 }
 
 /** `present` when the row has a value; `not-recorded` when it does not. (`unavailable` is for a failed read.) */

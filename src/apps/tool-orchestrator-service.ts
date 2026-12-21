@@ -5,16 +5,16 @@ import { ModelRegistry } from './tool-orchestrator-service/modules/models/model-
 import { ToolObserver } from './tool-orchestrator-service/modules/observer/tool-observer';
 import { HealthUpdater } from './tool-orchestrator-service/modules/observer/health-updater';
 import { ToolGateway } from './tool-orchestrator-service/modules/gateway/tool-gateway';
+import { createCompositionRunner } from './tool-orchestrator-service/modules/gateway/composition-runner';
 import { createDocumentStore } from '../common/persistence/factory';
 import { ToolRegistryDocument } from './tool-orchestrator-service/modules/types';
 import { explainAdvertisement } from './tool-orchestrator-service/modules/advertisement/explain';
 import { buildRegistryMeta } from '../common/mcp/registry-meta';
-import { planAdvertisements, sanitizeOwnToolName, summariseRootCap, type AdvertisementPlan, type EndpointScope } from './tool-orchestrator-service/modules/advertisement/advertisement-builder';
+import { OWN_SERVICE, ownToolAdvertisedName, planAdvertisements, summariseRootCap, type AdvertisementPlan, type EndpointScope } from './tool-orchestrator-service/modules/advertisement/advertisement-builder';
 import { McpServer, ServerContext, createMcpHandler } from '@modelcontextprotocol/server';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { McpClientManager } from '../common/mcp/client-manager';
 import { CompositionRegistry } from '../common/composition/registry';
-import { CompositionExecutor } from '../common/composition/executor';
 import { PostgresCompositionStore } from '../common/composition/postgres-composition-store';
 import { z } from 'zod';
 // Sprint 65: MCP server automatic registration
@@ -57,7 +57,9 @@ import type { IDocumentStore } from '../common/persistence/interfaces';
 import { BitLifecycleCoordinator, TOOL_REGISTRY_COLLECTION, type ToolTransitionBatch } from './tool-orchestrator-service/modules/lifecycle/bit-lifecycle-coordinator';
 import { isToolUnavailableError } from './tool-orchestrator-service/modules/gateway/tool-unavailable-error';
 import { isServableTool } from './tool-orchestrator-service/modules/lifecycle/tool-status-policy';
-import { OWN_TOOL_NAMESPACE, ownToolGatewayHandler, ownToolRowId, rootPlanInputs, syncOwnToolRows, isOwnToolRow } from './tool-orchestrator-service/modules/registry/own-tool-rows';
+import { loadToolNamespaces, type LoadedToolNamespaces } from '../common/tool-namespaces/load';
+import { DEFAULT_NAMESPACE_SYNC_MODE, parseNamespaceSyncMode, TOOL_NAMESPACE_SYNC_ENV, type NamespaceSyncMode } from './tool-orchestrator-service/modules/registry/namespace-sync';
+import { ownToolGatewayHandler, ownToolRowId, rootPlanInputs, syncOwnToolRows, isOwnToolRow } from './tool-orchestrator-service/modules/registry/own-tool-rows';
 import { RegistryWatcher } from '../common/mcp/registry-watcher';
 import {
   createMcpServerStore,
@@ -144,13 +146,16 @@ type CompositionListToolsArgs = z.infer<typeof CompositionListToolsSchema>;
 
 export class ToolOrchestratorServer extends Bit {
   private toolRegistry?: ToolRegistry;
+  /** Sprint 381 (plan P-1): TOOL_NAMESPACE_SYNC, read once at startup. */
+  private namespaceSyncMode: NamespaceSyncMode = DEFAULT_NAMESPACE_SYNC_MODE;
+  /** Sprint 381: the loaded toolNamespaces section (BL-008 rebuilds platform_tool_namespaces from it). */
+  private toolNamespaces?: LoadedToolNamespaces;
   private modelRegistry?: ModelRegistry;
   private toolObserver?: ToolObserver;
   private healthUpdater?: HealthUpdater;
   private toolGateway?: ToolGateway;
   private mcpClientManager?: McpClientManager;
   private compositionRegistry?: CompositionRegistry;
-  private compositionExecutor?: CompositionExecutor;
   private compositionsEnabled: boolean = false;
 
   // Sprint 62: In-memory tool cache for MCP aggregation
@@ -216,6 +221,7 @@ export class ToolOrchestratorServer extends Bit {
       // every publish, so `bit.flags.set` can turn events on or off at runtime.
       this.toolEvents = this.createToolEventPublisher();
       this.toolRegistry.setRemovalObserver((removed, ctx) => this.handleToolRemoved(removed, ctx));
+      this.configureToolNamespaces(this.toolRegistry);
       this.getLogger().info('tool_orchestrator.tool_registry_initialized');
 
       // Initialize ModelRegistry module
@@ -296,11 +302,6 @@ export class ToolOrchestratorServer extends Bit {
             this.getLogger()
           );
 
-          this.compositionExecutor = new CompositionExecutor(
-            toolRegistryAdapterForCompositions as any,
-            this.getLogger()
-          );
-
           this.getLogger().info('tool_orchestrator.composition_subsystem_initialized', {
             storeType: 'PostgresCompositionStore',
             connectionString: connectionString.replace(/:[^:@]+@/, ':***@'), // Mask password
@@ -328,6 +329,18 @@ export class ToolOrchestratorServer extends Bit {
         this.getLogger() as any
       );
       this.getLogger().info('tool_orchestrator.tool_gateway_initialized');
+
+      // Sprint 381: run compositions from their compiled spec (steps, with, if, return). Each step goes
+      // back through the gateway with the caller's context.
+      if (this.compositionRegistry) {
+        const compositionRegistry = this.compositionRegistry;
+        const gateway = this.toolGateway;
+        this.toolGateway.setCompositionRunner(createCompositionRunner({
+          getCompiled: (name) => compositionRegistry.get(name),
+          executeTool: (toolId, args, context) => gateway.execute(toolId, args, context),
+          logger: this.getLogger(),
+        }));
+      }
 
       // Sprint 71 (BL-011): execution metrics. The gateway checks the flag on every execution; the
       // background aggregation/retention timers start only when the flag is on at startup (they need
@@ -426,6 +439,9 @@ export class ToolOrchestratorServer extends Bit {
       // Sprint 75 (BL-029, TA 5.4): every own tool gets a registry row (and a gateway handler under that row's ID).
       // After the tools are registered and before the first cache load, so the first tools/list already sees them.
       await this.syncOwnToolRowsAtStartup();
+
+      // Sprint 381 (BL-007, plan P-1): bring existing rows' namespaces in line with architecture.yaml (by mode).
+      await this.syncToolNamespacesAtStartup();
 
       // Sprint 62: Task 1.4 - Load tools from PostgreSQL BEFORE starting MCP server
       // CRITICAL: This must happen before MCP server initialization so aggregated tools
@@ -854,7 +870,7 @@ export class ToolOrchestratorServer extends Bit {
       }
     );
 
-    // Sprint 75 (BL-011): tool.advertisement.explain - why a tool is, or is not, advertised on an endpoint
+    // Sprint 75 (BL-011): tool.explain - why a tool is, or is not, advertised on an endpoint
     this.registerAdvertisementExplainTool();
 
     // Model registry tools
@@ -921,9 +937,9 @@ export class ToolOrchestratorServer extends Bit {
     // the bus (mcp.import.requested.v1 through api-gateway and event-router), authorized by mcp:import,
     // and no import-capable tool is offered to MCP clients (including the chat LLM).
 
-    // tool.update_config - Update tool configuration
+    // tool.configure - Update tool configuration
     this.registerTool(
-      'tool.update_config',
+      'tool.configure',
       'Update configuration for a tool (RBAC, timeout, cost tier)',
       z.object({
         toolId: z.string().describe('Tool ID to update'),
@@ -1084,9 +1100,9 @@ export class ToolOrchestratorServer extends Bit {
 
     // Observability tools (Sprint 59)
 
-    // tool.get_metrics - Query Loki for tool metrics
+    // tool.invocations - Query Loki for tool metrics
     this.registerTool(
-      'tool.get_metrics',
+      'tool.invocations',
       'Query tool invocation metrics from Loki for a specific time range',
       z.object({
         toolId: z.string().describe('Tool ID to query metrics for'),
@@ -1119,9 +1135,9 @@ export class ToolOrchestratorServer extends Bit {
       }
     );
 
-    // model.get_metrics - Query Loki for model metrics
+    // model.metrics - Query Loki for model metrics
     this.registerTool(
-      'model.get_metrics',
+      'model.metrics',
       'Query model invocation metrics from Loki for a specific time range',
       z.object({
         modelId: z.string().describe('Model ID to query metrics for'),
@@ -1154,9 +1170,9 @@ export class ToolOrchestratorServer extends Bit {
       }
     );
 
-    // tool.trace_request - Trace request by correlationId
+    // tool.trace - Trace request by correlationId
     this.registerTool(
-      'tool.trace_request',
+      'tool.trace',
       'Trace all tool invocations for a specific request using its correlationId',
       z.object({
         correlationId: z.string().describe('Correlation ID to trace'),
@@ -1182,9 +1198,9 @@ export class ToolOrchestratorServer extends Bit {
       }
     );
 
-    // tool.get_health - Get tool health status
+    // tool.health - Get tool health status
     this.registerTool(
-      'tool.get_health',
+      'tool.health',
       'Get health status for a specific tool based on recent invocations and error rates',
       z.object({
         toolId: z.string().describe('Tool ID to check health for'),
@@ -1248,15 +1264,15 @@ export class ToolOrchestratorServer extends Bit {
       'composition.register',
       `Register a new composition from YAML/JSON definition.
 
-IMPORTANT: Tool IDs in composition steps MUST use CANONICAL names (e.g., 'get_state', 'generate_image'), NOT the MCP-prefixed names you see in the tools list (e.g., 'mcp_get_state', 'mcp_generate_image').
+IMPORTANT: Tool IDs in composition steps MUST use CANONICAL names (e.g., 'state.get', 'image.generate'), NOT registry IDs (e.g., 'mcp:state-engine/state.get').
 
 Use 'composition.list_tools' to discover canonical tool IDs for composition authoring.
 
 Example:
   steps:
-    - call: get_state              # ✅ CORRECT (canonical ID)
+    - call: state.get              # ✅ CORRECT (canonical ID)
       with: { key: "example" }
-    - call: mcp_get_state          # ❌ WRONG (MCP-prefixed)
+    - call: mcp:state-engine/state.get  # ❌ WRONG (registry ID)
 
 Returns composition metadata (id, name, version, contentHash).`,
       CompositionRegisterSchema,
@@ -1352,6 +1368,53 @@ Returns composition metadata (id, name, version, contentHash).`,
   }
 
   /**
+   * Sprint 381 (BL-007, TA 5.2): the namespace resolver from architecture.yaml `toolNamespaces`, and the
+   * TOOL_NAMESPACE_SYNC mode (off | report | apply; default report). A missing or invalid section is logged at error
+   * and maps nothing (fail closed: functional tools go to unassigned/<service>); the service still starts.
+   */
+  private configureToolNamespaces(registry: ToolRegistry): void {
+    const logger = this.getLogger();
+    const loaded = loadToolNamespaces(Bit.loadArchitectureYaml());
+    this.toolNamespaces = loaded;
+    registry.setNamespaceResolver(loaded.resolver);
+    if (loaded.status === 'ok') {
+      logger.info('tool_orchestrator.tool_namespaces_loaded', { namespaces: Object.keys(loaded.section ?? {}).length, services: loaded.services.length });
+    } else {
+      logger.error('tool_orchestrator.tool_namespaces_unavailable', {
+        status: loaded.status,
+        issues: loaded.issues.slice(0, 20),
+        effect: 'nothing is mapped: new functional tools go to unassigned/<service>; run `brat config validate`',
+      });
+    }
+    const parsed = parseNamespaceSyncMode(process.env[TOOL_NAMESPACE_SYNC_ENV]);
+    if (parsed.invalid !== undefined) {
+      logger.warn('tool_orchestrator.namespace_sync_mode_invalid', { value: parsed.invalid, using: parsed.mode, allowed: ['off', 'report', 'apply'] });
+    }
+    this.namespaceSyncMode = parsed.mode;
+    logger.info('tool_orchestrator.namespace_sync_mode', { mode: this.namespaceSyncMode });
+  }
+
+  /**
+   * Sprint 381 (plan P-1, BL-008): runs the namespace sync over every row once at startup, then rebuilds
+   * platform_tool_namespaces from the mapping. Each step is fail-open.
+   */
+  private async syncToolNamespacesAtStartup(): Promise<void> {
+    if (!this.toolRegistry) return;
+    if (this.namespaceSyncMode !== 'off') {
+      try {
+        await this.toolRegistry.syncNamespaces(this.namespaceSyncMode);
+      } catch (err) {
+        this.getLogger().error('tool_orchestrator.namespace_sync_failed', { error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+    try {
+      await this.toolRegistry.rebuildNamespaceTable({ section: this.toolNamespaces?.section, services: this.toolNamespaces?.services ?? [] });
+    } catch (err) {
+      this.getLogger().error('tool_orchestrator.namespace_table_rebuild_failed', { error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  /**
    * Sprint 75 (BL-029, TA 5.4): give every own tool a registry row, `internal:tool-orchestrator/<name>`.
    *
    * - Rows are written through the document store, never `ToolRegistry.registerTool` (its duplicate check is by
@@ -1373,6 +1436,7 @@ Returns composition metadata (id, name, version, contentHash).`,
       const result = await syncOwnToolRows({
         tools: registered.map(([name, tool]) => [name, { description: tool.description, schema: tool.schema }] as const),
         serviceVersion: this.ownServiceVersion(),
+        resolver: registry.getNamespaceResolver(),
         store: {
           listOwn: async () => (await registry.queryTools({ source: ['internal'] })).filter((row) => isOwnToolRow(row)),
           put: (row) => documentStore.set(TOOL_REGISTRY_COLLECTION, row.id, row),
@@ -1387,14 +1451,6 @@ Returns composition metadata (id, name, version, contentHash).`,
         }
       }
       for (const row of result.created) void this.toolEvents?.publishRegistered(row, { trigger: 'discovery' });
-
-      if (result.created.length > 0) {
-        try {
-          await registry.refreshNamespaceMetadata(OWN_TOOL_NAMESPACE);
-        } catch (err) {
-          logger.warn('tool_orchestrator.own_tool_rows.namespace_metadata_failed', { error: err instanceof Error ? err.message : String(err) });
-        }
-      }
 
       const summary = {
         ownTools: registered.length,
@@ -1613,7 +1669,8 @@ Returns composition metadata (id, name, version, contentHash).`,
       // (admin, then domain, then platform tools, first `cap` of them; own tools bare after the registry tools, outside the cap).
       const ownToolsByAdvertisedName = new Map<string, [string, any]>();
       for (const [ownName, ownTool] of baseThis.registeredTools.entries()) {
-        const advertised = sanitizeOwnToolName(ownName);
+        // Sprint 381: keyed by the name the plan gives an own tool (bit.* qualified with tool-orchestrator).
+        const advertised = ownToolAdvertisedName(ownName, OWN_SERVICE).name;
         if (!ownToolsByAdvertisedName.has(advertised)) ownToolsByAdvertisedName.set(advertised, [ownName, ownTool]);
       }
       const plan = planAdvertisements({
@@ -1748,7 +1805,7 @@ Returns composition metadata (id, name, version, contentHash).`,
       }
 
       // Sprint 63: CRITICAL FIX - Also register tool-orchestrator's own admin tools (model.register,
-      // tool.update_config, ...). The plan lists them bare and sanitised after the registry tools, and leaves
+      // tool.configure, ...). The plan lists them bare and sanitised after the registry tools, and leaves
       // out those a registry tool already took (by name, or by ID: the rule the service has always applied).
       logger.debug('mcp_server.registering_own_tools', {
         totalOwnTools: baseThis.registeredTools.size,
@@ -2000,12 +2057,11 @@ Returns composition metadata (id, name, version, contentHash).`,
     for (const omission of plan.omitted) {
       logger.debug('mcp_server.tool_omitted', { endpoint, toolId: omission.toolId, reason: omission.reason });
     }
+    // Sprint 381: names no longer depend on namespaces, so only the 128-character guard can shorten one.
     for (const entry of plan.advertised) {
-      if (entry.origin !== 'registry' || entry.derivation === 'namespaced') continue;
+      if (entry.origin !== 'registry' || entry.derivation !== 'truncated') continue;
       const tool = toolsById.get(entry.toolId as string);
-      const event = entry.derivation === 'truncated' ? 'mcp_server.tool_name_truncated' : 'mcp_server.tool_name_abbreviated';
-      const log = entry.derivation === 'truncated' ? logger.warn.bind(logger) : logger.debug.bind(logger);
-      log(event, { endpoint, toolId: entry.toolId, canonicalName: tool?.canonicalName, namespaces: tool?.namespaces || [], exposedAs: entry.name });
+      logger.warn('mcp_server.tool_name_truncated', { endpoint, toolId: entry.toolId, canonicalName: tool?.canonicalName, exposedAs: entry.name });
     }
   }
 
@@ -2475,12 +2531,12 @@ Returns composition metadata (id, name, version, contentHash).`,
         // Strip MCP prefixes to get canonical ID
         let canonicalId = t.id;
 
-        // Remove 'mcp_' prefix (e.g., 'mcp_get_state' -> 'get_state')
+        // Remove 'mcp_' prefix (e.g., 'mcp_state.get' -> 'state.get')
         if (canonicalId.startsWith('mcp_')) {
           canonicalId = canonicalId.slice(4);
         }
 
-        // Remove 'mcp:' prefix and server name (e.g., 'mcp:generate_image' -> 'generate_image')
+        // Remove 'mcp:' prefix and server name (e.g., 'mcp:image.generate' -> 'image.generate')
         // Also handles 'mcp:server-name/tool-name' -> 'tool-name'
         if (canonicalId.startsWith('mcp:')) {
           const withoutPrefix = canonicalId.slice(4); // Remove 'mcp:'
@@ -2711,6 +2767,9 @@ Returns composition metadata (id, name, version, contentHash).`,
             await this.toolRegistry!.updateTool(registryDoc.id, {
               lastUpdatedAt: now,
             });
+            // Sprint 381 (plan P-1): in apply mode a rediscovered row is brought in line with architecture.yaml too
+            // (report mode reports once, at startup, rather than on every Bit restart).
+            if (this.namespaceSyncMode === 'apply') await this.toolRegistry!.syncNamespaces('apply', [existing]);
             return;
           }
 
@@ -3003,13 +3062,13 @@ Returns composition metadata (id, name, version, contentHash).`,
   }
 
   /**
-   * Sprint 75 (BL-011, TA 5.6): `tool.advertisement.explain`, a read-only own tool. For a registry tool ID and an
+   * Sprint 75 (BL-011, TA 5.6): `tool.explain`, a read-only own tool. For a registry tool ID and an
    * endpoint reference (`root`, `ns:<path>`) it answers whether the endpoint advertises the tool and, if not,
    * why, using the same selection and builder as the serving paths. Writes nothing; no roles are required.
    */
   private registerAdvertisementExplainTool(): void {
     this.registerTool(
-      'tool.advertisement.explain',
+      'tool.explain',
       'Explain why a registry tool is or is not advertised on an MCP endpoint (root or a namespace endpoint): ' +
         'returns the advertised name and how it was derived, or the reason it is omitted. Read-only.',
       z.object({

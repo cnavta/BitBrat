@@ -20,7 +20,7 @@ const tool = (name: string, meta?: unknown): ListedTool & { inputSchema: object 
   inputSchema: { type: 'object' },
   ...(meta !== undefined && { _meta: meta }),
 });
-const asserted = (toolId: string, derivation = 'namespaced') => ({ [REGISTRY_META_KEY]: { toolId, derivation } });
+const asserted = (toolId: string, derivation = 'canonical') => ({ [REGISTRY_META_KEY]: { toolId, derivation } });
 
 /** Serves `pages` in order: the cursor of page i is `p<i+1>`. */
 const paged = (pages: ListedTool[][]) => (req: StubRequest): StubReply => {
@@ -195,13 +195,13 @@ describe('EndpointObserver', () => {
   describe('identity evidence', () => {
     it('reads the endpoint assertion and resolves registryRecord against the request snapshot', async () => {
       stub.handlers.list = paged([[
-        tool('domain.alpha', asserted('mcp:alpha', 'namespaced')),
-        tool('domain.ghost', asserted('mcp:ghost', 'abbreviated')),
+        tool('domain.alpha', asserted('mcp:alpha', 'canonical')),
+        tool('domain.ghost', asserted('mcp:ghost', 'override')),
       ]]);
       const o = await make().observe(ROOT, registry);
       expect(o.advertisements.map((a) => a.identity)).toEqual([
-        { kind: 'endpoint-asserted', toolId: 'mcp:alpha', derivation: 'namespaced', registryRecord: 'found' },
-        { kind: 'endpoint-asserted', toolId: 'mcp:ghost', derivation: 'abbreviated', registryRecord: 'missing' },
+        { kind: 'endpoint-asserted', toolId: 'mcp:alpha', derivation: 'canonical', registryRecord: 'found' },
+        { kind: 'endpoint-asserted', toolId: 'mcp:ghost', derivation: 'override', registryRecord: 'missing' },
       ]);
     });
 
@@ -238,7 +238,7 @@ describe('EndpointObserver', () => {
     it('reports registryRecord missing for every asserted ID when the snapshot is unavailable', async () => {
       stub.handlers.list = paged([[tool('a', asserted('mcp:alpha'))]]);
       const o = await make().observe(ROOT, { registryIds: null });
-      expect(o.advertisements[0].identity).toEqual({ kind: 'endpoint-asserted', toolId: 'mcp:alpha', derivation: 'namespaced', registryRecord: 'missing' });
+      expect(o.advertisements[0].identity).toEqual({ kind: 'endpoint-asserted', toolId: 'mcp:alpha', derivation: 'canonical', registryRecord: 'missing' });
     });
 
     it('keeps the description exactly as returned and omits it when absent', async () => {

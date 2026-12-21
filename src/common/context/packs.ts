@@ -114,14 +114,14 @@ export function buildRouterJsonLogicPack(): ContextPack {
 function renderSchedulerGuideMarkdown(): string {
   return [
     'The scheduler service allows you to create events that fire once at a specific time or',
-    'repeatedly on a cron schedule. Use the `create_schedule` tool to schedule events.',
+    'repeatedly on a cron schedule. Use the `schedule.create` tool to schedule events.',
     '',
     '**Schedule Types:**',
     '- `once` — Fire once at a specific ISO timestamp (e.g., "2025-01-15T10:30:00Z")',
     '- `cron` — Fire repeatedly on a cron schedule (e.g., "0 9 * * 1" for every Monday at 9am)',
     '',
     '**Creating a Schedule:**',
-    'Use `create_schedule` with:',
+    'Use `schedule.create` with:',
     '- `title` — Descriptive name (e.g., "Daily standup reminder")',
     '- `schedule.type` — "once" or "cron"',
     '- `schedule.value` — ISO timestamp for "once", cron expression for "cron"',

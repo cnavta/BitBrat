@@ -22,7 +22,7 @@ describe('McpBridge.translateTool with the registry identity in _meta (BL-010)',
 
   it('gives the same BitBratTool whether or not _meta is present', () => {
     const without = bridge.translateTool(base);
-    const withMeta = bridge.translateTool({ ...base, _meta: buildRegistryMeta('mcp:counter.get', 'namespaced') } as any);
+    const withMeta = bridge.translateTool({ ...base, _meta: buildRegistryMeta('mcp:counter.get', 'canonical') } as any);
     expect(plain(withMeta)).toEqual(plain(without));
     expect(withMeta.id).toBe('mcp:utility.counter.get');
   });

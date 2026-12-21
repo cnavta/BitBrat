@@ -112,7 +112,11 @@ TOOL_ORCHESTRATOR_URL: http://tool-orchestrator:3030/mcp
 # valid, llm-bot opens no tool-orchestrator connection (it never falls back to root /mcp).
 # Default: unset (one connection to root /mcp, capped by MCP_MAX_TOOLS_LIST).
 # Namespace endpoints have no tool cap: the union of several namespaces can be large.
-# TOOL_ORCHESTRATOR_NAMESPACES: platform,domain/creative
+# Sprint 381: namespaces come from architecture.yaml `toolNamespaces`
+# (documentation/guides/tool-namespaces.md). The chat profile lists the chat leaves, not `chat`:
+# `chat` would also include chat/moderation (user.ban), which is a deliberate opt-in.
+# Optional additions: chat/moderation, research/web. Never list fleet, unassigned or admin here.
+# TOOL_ORCHESTRATOR_NAMESPACES: chat/creative,chat/story,chat/bidding,chat/counters,chat/memory
 
 # Internal Prompt Engineering
 PROMPT_SUBHEADER_CONVERSATION_STATE: "Do not imitate prior assistant tone if it conflicts with current constraints."

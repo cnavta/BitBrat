@@ -39,15 +39,15 @@ describe('Scheduler context provisioning (P0/P1)', () => {
     expect(text).toContain('AnnotationV1');
   });
 
-  it('enriches the create_schedule description with the prompt-annotation contract', () => {
-    const desc = server.listToolDescriptors().find((t) => t.name === 'create_schedule')?.description || '';
+  it('enriches the schedule.create description with the prompt-annotation contract', () => {
+    const desc = server.listToolDescriptors().find((t) => t.name === 'schedule.create')?.description || '';
     expect(desc).toContain('prompt');
     expect(desc).toContain('llm.request.v1');
   });
 
-  it('binds create_schedule -> schema.internal-event-v2', () => {
+  it('binds schedule.create -> schema.internal-event-v2', () => {
     const bindings = server.listContextBindings();
-    expect(bindings).toContainEqual({ pack: SCHEMA_INTERNAL_EVENT_V2_PACK_ID, when: { tools: ['create_schedule'] } });
+    expect(bindings).toContainEqual({ pack: SCHEMA_INTERNAL_EVENT_V2_PACK_ID, when: { tools: ['schedule.create'] } });
     expect(server.listContextPacks().map((p) => p.id)).toContain(SCHEMA_INTERNAL_EVENT_V2_PACK_ID);
   });
 });
@@ -62,10 +62,10 @@ describe('Event-router context provisioning (P0/P1/P2)', () => {
     expect(text).toContain('has_annotation');
   });
 
-  it('binds create_rule -> [router.jsonlogic-guide, schema.internal-event-v2] and the rule-authoring task', () => {
+  it('binds rule.create -> [router.jsonlogic-guide, schema.internal-event-v2] and the rule-authoring task', () => {
     const bindings = server.listContextBindings();
-    expect(bindings).toContainEqual({ pack: ROUTER_JSONLOGIC_GUIDE_PACK_ID, when: { tools: ['create_rule'] } });
-    expect(bindings).toContainEqual({ pack: SCHEMA_INTERNAL_EVENT_V2_PACK_ID, when: { tools: ['create_rule'] } });
+    expect(bindings).toContainEqual({ pack: ROUTER_JSONLOGIC_GUIDE_PACK_ID, when: { tools: ['rule.create'] } });
+    expect(bindings).toContainEqual({ pack: SCHEMA_INTERNAL_EVENT_V2_PACK_ID, when: { tools: ['rule.create'] } });
     expect(bindings).toContainEqual({ pack: ROUTER_JSONLOGIC_GUIDE_PACK_ID, when: { tasks: ['routing.create_rule'] } });
   });
 });
@@ -84,7 +84,7 @@ describe('Tool-gateway JIT resolution + de-dup (P2)', () => {
     await (gateway as any).handleMcpRegistration(regEvent('scheduler', scheduler.listContextPacks(), scheduler.listContextBindings()));
     await (gateway as any).handleMcpRegistration(regEvent('event-router', router.listContextPacks(), router.listContextBindings()));
 
-    const contexts = await gateway.resolveContextForTools(['mcp:create_schedule', 'mcp:create_rule']);
+    const contexts = await gateway.resolveContextForTools(['mcp:schedule.create', 'mcp:rule.create']);
     const subheaders = contexts.map((c) => c.subheader || '');
     const schemaCount = subheaders.filter((s) => s.includes(SCHEMA_INTERNAL_EVENT_V2_PACK_ID)).length;
     expect(schemaCount).toBe(1); // shared pack de-duped
@@ -102,7 +102,7 @@ describe('Tool-gateway JIT resolution + de-dup (P2)', () => {
     const gateway = new ToolGatewayServer();
     const legacy = { v: '2', correlationId: 'reg-legacy', type: INTERNAL_MCP_REGISTRATION_V1, payload: { name: 'legacy', url: 'http://legacy/sse', transport: 'sse', status: 'active' } } as any;
     await expect((gateway as any).handleMcpRegistration(legacy)).resolves.not.toThrow();
-    expect(await gateway.resolveContextForTools(['mcp:create_schedule'])).toEqual([]);
+    expect(await gateway.resolveContextForTools(['mcp:schedule.create'])).toEqual([]);
     await gateway.close('test');
   });
 });

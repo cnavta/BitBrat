@@ -520,4 +520,49 @@ describe('ToolGateway - Composition Execution', () => {
       );
     });
   });
+
+  // Sprint 381: tool-orchestrator connects a spec-aware runner (steps, with, if, return).
+  describe('Composition runner', () => {
+    it('runs the composition through the runner after the per-step RBAC check', async () => {
+      const composition = createCompositionTool();
+      const context = createContext();
+      const runnerResult = { content: [{ type: 'text' as const, text: '{"imageUrl":"https://x"}' }] };
+      const runner = jest.fn().mockResolvedValue(runnerResult);
+      toolGateway.setCompositionRunner(runner);
+
+      mockToolRegistry.getTool
+        .mockResolvedValueOnce(composition)
+        .mockResolvedValueOnce(createConstituentTool('tool-1'))
+        .mockResolvedValueOnce(createConstituentTool('tool-2'));
+      mockModelRegistry.getModel.mockResolvedValue(createModel());
+
+      const result = await toolGateway.execute(composition.id, { description: 'a fox' }, context);
+
+      expect(result).toEqual(runnerResult);
+      expect(runner).toHaveBeenCalledWith(
+        expect.objectContaining({ id: composition.id }),
+        { description: 'a fox' },
+        expect.objectContaining({ userId: 'test-user', correlationId: 'test-correlation' })
+      );
+      // Constituent tools are not called by the toolIds loop.
+      expect(mockMcpClient.callTool).not.toHaveBeenCalled();
+    });
+
+    it('does not call the runner when a constituent tool is denied', async () => {
+      const composition = createCompositionTool();
+      const runner = jest.fn();
+      toolGateway.setCompositionRunner(runner);
+      const tool2 = createConstituentTool('tool-2');
+      tool2.rbac.userRoles.required = ['admin'];
+
+      mockToolRegistry.getTool
+        .mockResolvedValueOnce(composition)
+        .mockResolvedValueOnce(createConstituentTool('tool-1'))
+        .mockResolvedValueOnce(tool2);
+      mockModelRegistry.getModel.mockResolvedValue(createModel());
+
+      await expect(toolGateway.execute(composition.id, {}, createContext())).rejects.toThrow(/Composition denied/);
+      expect(runner).not.toHaveBeenCalled();
+    });
+  });
 });

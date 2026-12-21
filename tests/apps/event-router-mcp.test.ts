@@ -33,7 +33,7 @@ class TestEventRouterServer extends McpServer {
     const db = this.mockDb;
 
     this.registerTool(
-      'list_rules',
+      'rule.list',
       'List all active routing rules stored in Firestore.',
       z.object({}),
       async () => {
@@ -49,7 +49,7 @@ class TestEventRouterServer extends McpServer {
     );
 
     this.registerTool(
-      'create_rule',
+      'rule.create',
       'Create a new routing rule with specific logic and routing slip.',
       z.object({
         logic: z.string(),
@@ -118,9 +118,9 @@ describe('EventRouter MCP Tools Integration', () => {
     app = server.getApp() as any;
   });
 
-  it('should create a rule via create_rule tool', async () => {
+  it('should create a rule via rule.create tool', async () => {
     const res = await request(app)
-      .post('/test/tool/create_rule')
+      .post('/test/tool/rule.create')
       .send({
         logic: 'true',
         services: ['llm-bot'],
@@ -132,9 +132,9 @@ describe('EventRouter MCP Tools Integration', () => {
     expect(res.body.content[0].text).toContain('Successfully created rule');
   });
 
-  it('should create a rule with personalityId via create_rule tool', async () => {
+  it('should create a rule with personalityId via rule.create tool', async () => {
     const res = await request(app)
-      .post('/test/tool/create_rule')
+      .post('/test/tool/rule.create')
       .send({
         logic: 'true',
         services: ['llm-bot'],
@@ -146,7 +146,7 @@ describe('EventRouter MCP Tools Integration', () => {
     expect(res.body.content[0].text).toContain('Successfully created rule');
   });
 
-  it('should list rules via list_rules tool', async () => {
+  it('should list rules via rule.list tool', async () => {
     // Add a rule first
     await mockDb.collection('configs/routingRules/rules').add({
       enabled: true,
@@ -156,7 +156,7 @@ describe('EventRouter MCP Tools Integration', () => {
     });
 
     const res = await request(app)
-      .post('/test/tool/list_rules')
+      .post('/test/tool/rule.list')
       .send({});
 
     expect(res.status).toBe(200);

@@ -14,7 +14,7 @@ const config = (endpoints: string[], extra: Partial<ResolvedConfiguration> = {})
 const asserted = (endpoint: string, name: string, toolId: string): Advertisement => ({
   endpoint,
   name,
-  identity: { kind: 'endpoint-asserted', toolId, derivation: 'namespaced', registryRecord: 'found' },
+  identity: { kind: 'endpoint-asserted', toolId, derivation: 'canonical', registryRecord: 'found' },
 });
 const unresolved = (endpoint: string, name: string, reason: 'no-assertion' | 'malformed-assertion' = 'no-assertion'): Advertisement => ({
   endpoint,

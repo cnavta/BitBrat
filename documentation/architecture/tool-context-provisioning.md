@@ -14,7 +14,7 @@ BitBrat services expose capabilities to LLM agents primarily as **MCP tools**. A
 Concrete, observed gaps in the current codebase:
 
 ### 1.1 Scheduler — "schedule a prompt in 5 minutes"
-`src/apps/scheduler-service.ts` registers `create_schedule`. Its `EventDefinitionSchema` is:
+`src/apps/scheduler-service.ts` registers `schedule.create`. Its `EventDefinitionSchema` is:
 
 ```ts
 const EventDefinitionSchema = z.object({
@@ -33,7 +33,7 @@ The tool faithfully says "produce an `InternalEventV2`" — but the agent has **
 So "schedule a prompt 5 minutes from now" is unanswerable without the agent guessing the `InternalEventV2` shape.
 
 ### 1.2 Event Router — authoring routing rules
-`src/apps/event-router-service.ts` registers `create_rule`:
+`src/apps/event-router-service.ts` registers `rule.create`:
 
 ```ts
 logic: z.string().describe('A JsonLogic expression as a JSON string.'),
@@ -145,7 +145,7 @@ export interface ContextPack {
 export interface ContextBinding {
   pack: string;               // ContextPack id
   when: {
-    tools?: string[];         // e.g. ["create_schedule"]
+    tools?: string[];         // e.g. ["schedule.create"]
     tasks?: string[];         // e.g. ["routing.create_rule", "enrichment"]
     eventTypes?: string[];    // e.g. ["llm.request.v1"]
   };
@@ -183,12 +183,12 @@ The `schema.internal-event-v2` pack must be **generated**, not hand-written, to 
 
 ### 5.5 Worked examples (what the agent would receive)
 
-**Scheduler — `create_schedule` turn** pulls pack `schema.internal-event-v2` (kind summary + annotation contract):
+**Scheduler — `schedule.create` turn** pulls pack `schema.internal-event-v2` (kind summary + annotation contract):
 > *Context [Event Schema v2]:* To schedule a "prompt", emit an `InternalEventV2` with `type: "llm.request.v1"` and an annotation `{ kind: "prompt", value: "<text>", source: "scheduler", … }`. `annotations` is an array of `AnnotationV1`. Valid annotation kinds include: `prompt`, `instruction`, `personality`, `intent`, … 
 
 Now "schedule a prompt 5 minutes from now" resolves to a correct `schedule.value` (ISO `+5m`) + a well-formed `event.annotations[]`.
 
-**Event Router — `create_rule` turn** pulls `router.jsonlogic-guide`:
+**Event Router — `rule.create` turn** pulls `router.jsonlogic-guide`:
 > *Context [JsonLogic for Routing]:* Available paths: `type`, `identity.*`, `annotations[]`, `candidates[]`, `routingSlip`, `source`, `channel`, `userId`. Custom ops: `has_annotation(event,key[,value])`, `has_role(roles,role)`, `text_contains(value,needle[,ci])`, `re_test`, `ci_eq`, `slip_complete`. `services` become the routing slip; `customAnnotation` attaches an `AnnotationV1`.
 
 ### 5.6 Alignment with the MCP Evolution Roadmap

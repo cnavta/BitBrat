@@ -77,7 +77,8 @@ describe('tool-orchestrator /mcp/<namespace>: tool-count warning (BL-012)', () =
     return (await client.listTools()).tools.map((t) => t.name);
   };
 
-  const expectedNames = (namespace: string) => REGISTRY[namespace].map((t) => `${namespace}.${t.canonicalName}`);
+  // Sprint 381 (TA 5.1): advertised names are canonical names, without the namespace.
+  const expectedNames = (namespace: string) => REGISTRY[namespace].map((t) => t.canonicalName);
 
   it('warns once for a namespace with 101 tools, with the count and the threshold, over many requests', async () => {
     await start();
@@ -97,7 +98,7 @@ describe('tool-orchestrator /mcp/<namespace>: tool-count warning (BL-012)', () =
     expect(warnings()).toHaveLength(1);
     expect(withWarning).toEqual(expectedNames('big'));
     expect(withWarning).toHaveLength(101);
-    expect(withWarning[0]).toBe('big.tool_100'); // not sorted
+    expect(withWarning[0]).toBe('tool_100'); // not sorted
 
     // The same endpoint with the warning off serves the identical list.
     while (clients.length) await clients.pop()!.close().catch(() => undefined);

@@ -295,8 +295,8 @@ export class CompositionCompiler {
   /**
    * Normalize tool lookup to handle both canonical and MCP-prefixed names
    *
-   * Sprint 41: Compositions use canonical IDs (get_state), but registry may have
-   * MCP-prefixed names (mcp_get_state, mcp:get_state). Try all variations.
+   * Sprint 41: Compositions use canonical IDs (state.get), but registry may have
+   * MCP-prefixed names (mcp_state.get, mcp:state.get). Try all variations.
    *
    * @param toolId - Canonical or prefixed tool ID
    * @returns Tool if found, null otherwise

@@ -78,7 +78,7 @@ export class StateEngineServer extends Bit {
 
   private setupMcpTools() {
     this.registerTool(
-      'get_state',
+      'state.get',
       'Returns current values and versions for specified state keys.',
       z.object({
         keys: z.array(z.string()),
@@ -94,7 +94,7 @@ export class StateEngineServer extends Bit {
     );
 
     this.registerTool(
-      'get_state_prefix',
+      'state.list',
       'Returns key/value pairs matching a prefix.',
       z.object({
         prefix: z.string(),
@@ -106,7 +106,7 @@ export class StateEngineServer extends Bit {
     );
 
     this.registerTool(
-      'propose_mutation',
+      'state.propose',
       `Submits a mutation proposal to change state. Only keys within the allowed namespaces are accepted; ` +
         `proposals for any other key are rejected and NOT persisted. Allowed keys: ${this.stateConfig.allowedKeys.join(', ')} ` +
         `(a trailing '*' denotes a prefix, e.g. store a personal fact under 'user.fact.<userId>.<topic>').`,

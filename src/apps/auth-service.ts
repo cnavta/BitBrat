@@ -215,7 +215,7 @@ export class AuthServer extends Bit {
     });
 
     this.registerTool(
-      'update_user',
+      'user.update',
       'Update user information such as roles or status.',
       z.object({
         userId: z.string().optional().describe('The internal user ID (e.g. twitch:12345)'),
@@ -292,7 +292,7 @@ export class AuthServer extends Bit {
     );
 
     this.registerTool(
-      'ban_user',
+      'user.ban',
       'Ban a user from the platform. This updates their status to banned and triggers platform-level bans.',
       z.object({
         userId: z.string().optional().describe('The internal user ID'),
@@ -402,7 +402,7 @@ export class AuthServer extends Bit {
     );
 
     this.registerTool(
-      'create_api_token',
+      'token.create',
       'Create an API token for a user. This returns the raw token to be shared with the user and stores the hash for validation.',
       z.object({
         userId: z.string().optional().describe('The internal user ID (e.g. twitch:12345)'),

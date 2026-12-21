@@ -14,8 +14,12 @@ import { z } from 'zod';
 /** A valid namespace path. Same rule as `NAMESPACE_PATTERN` in src/common/mcp/namespace-endpoints.ts (a test keeps them equal). */
 export const NAMESPACE_PATH_PATTERN = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/;
 
-/** How an advertised name was derived from a registry tool (technical-architecture.md section 5.1). */
-export const DERIVATIONS = ['namespaced', 'abbreviated', 'truncated', 'bare'] as const;
+/**
+ * How an advertised name was derived (sprint 381, planning/sprint-381-td8yje/technical-architecture.md §5.1).
+ * `qualified`: `bit.*` as `<service>.bit.*`; `override`: the registry `advertisedName` (external `as:`);
+ * `canonical`: the canonical name; `truncated`: cut to the 128-character limit; `bare`: an own tool without a row rule.
+ */
+export const DERIVATIONS = ['qualified', 'override', 'canonical', 'truncated', 'bare'] as const;
 export const derivationSchema = z.enum(DERIVATIONS);
 export type Derivation = z.infer<typeof derivationSchema>;
 
@@ -236,6 +240,14 @@ export const inspectionSchema = z.object({
       status: z.string(),
       lifecycle: z.unknown().optional(),
       namespaces: z.array(z.string()),
+      /**
+       * Sprint 381 (BL-015): the namespaces architecture.yaml `toolNamespaces` assigns this row, and why. Absent when
+       * admin-ui could not load a valid mapping (the inspector then shows no drift rather than a false one).
+       */
+      expectedNamespaces: z.array(z.string()).optional(),
+      expectedReason: z.enum(['control-plane', 'mapped', 'external', 'no-match', 'ambiguous']).optional(),
+      /** `manual`: a person set this row's namespaces; tool-orchestrator's sync reports drift but never rewrites it. */
+      namespaceAssignment: z.literal('manual').optional(),
       inputSchema: z.unknown().optional(),
       outputSchema: z.unknown().optional(),
       provenance: z.unknown(),
@@ -265,7 +277,7 @@ export const inspectionSchema = z.object({
 });
 export type Inspection = z.infer<typeof inspectionSchema>;
 
-/** Output of the tool-orchestrator read `tool.advertisement.explain` (section 5.6). */
+/** Output of the tool-orchestrator read `tool.explain` (section 5.6). */
 export const EXPLANATION_REASONS = [
   'not-found',
   'status-not-servable',

@@ -4,7 +4,7 @@ import { createApiHarness, type ApiHarness } from './support/api-harness';
 import { jsonToolResult, StubMcpServer, type StubReply, type StubRequest } from './support/stub-mcp-server';
 
 const ADVERTISED = {
-  toolId: 'mcp:alpha', endpoint: 'ns:utility', outcome: 'advertised', advertisedName: 'utility.alpha', derivation: 'namespaced',
+  toolId: 'mcp:alpha', endpoint: 'ns:utility', outcome: 'advertised', advertisedName: 'utility.alpha', derivation: 'canonical',
   evaluatedAt: '2026-12-12T03:00:00.000Z',
 };
 const OMITTED = {
@@ -34,7 +34,7 @@ describe('GET /api/v1/tools/explanation', () => {
   });
   afterEach(async () => { await harness?.close(); harness = undefined; });
 
-  it('returns the output of tool.advertisement.explain unchanged, for an advertised and an omitted tool', async () => {
+  it('returns the output of tool.explain unchanged, for an advertised and an omitted tool', async () => {
     await open();
     for (const payload of [ADVERTISED, OMITTED]) {
       answer = () => jsonToolResult(payload);
@@ -57,7 +57,7 @@ describe('GET /api/v1/tools/explanation', () => {
     await open();
     await get(`tool=${encodeURIComponent('internal:tool-orchestrator/tool.list')}&endpoint=ns:domain/creative`);
     expect(explainCalls()).toHaveLength(1);
-    expect((explainCalls()[0].rpc?.params as { name: string }).name).toBe('tool.advertisement.explain');
+    expect((explainCalls()[0].rpc?.params as { name: string }).name).toBe('tool.explain');
     expect(argsOf(explainCalls()[0])).toEqual({ toolId: 'internal:tool-orchestrator/tool.list', endpoint: 'ns:domain/creative' });
     expect(explainCalls()[0].headers['x-user-id']).toBe('admin-ui:twitch:91960688');
     expect(explainCalls()[0].headers.authorization).toMatch(/^Bearer /);

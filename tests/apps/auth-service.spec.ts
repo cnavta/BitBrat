@@ -47,7 +47,7 @@ describe('AuthServer Admin Tools', () => {
     server = new AuthServer();
   });
 
-  describe('create_api_token', () => {
+  describe('token.create', () => {
     it('generates a token, stores it in Firestore, and publishes an event', async () => {
       const userId = 'twitch:123';
       const userDoc = { id: userId, displayName: 'TestUser', roles: [] };
@@ -61,7 +61,7 @@ describe('AuthServer Admin Tools', () => {
 
       // Get the tool handler
       const tools = (server as any).registeredTools;
-      const tool = tools.get('create_api_token');
+      const tool = tools.get('token.create');
       expect(tool).toBeDefined();
 
       const result = await tool.handler({ userId });
@@ -121,7 +121,7 @@ describe('AuthServer Admin Tools', () => {
         data: () => ({ id: userId, displayName, roles: [] }),
       });
 
-      const tool = (server as any).registeredTools.get('create_api_token');
+      const tool = (server as any).registeredTools.get('token.create');
       const result = await tool.handler({ displayName });
 
       expect(result.isError).toBeUndefined();
@@ -134,7 +134,7 @@ describe('AuthServer Admin Tools', () => {
     it('returns error if user not found', async () => {
       dbMock.get.mockResolvedValueOnce({ exists: false });
 
-      const tool = (server as any).registeredTools.get('create_api_token');
+      const tool = (server as any).registeredTools.get('token.create');
       const result = await tool.handler({ userId: 'nonexistent' });
 
       expect(result.isError).toBe(true);
@@ -162,7 +162,7 @@ describe('AuthServer Admin Tools', () => {
         data: () => ({ id: userId, displayName, roles: [] }),
       });
 
-      const tool = (server as any).registeredTools.get('create_api_token');
+      const tool = (server as any).registeredTools.get('token.create');
       const result = await tool.handler({ userId: displayNameInput });
 
       expect(result.isError).toBeUndefined();

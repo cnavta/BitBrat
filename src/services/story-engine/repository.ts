@@ -61,7 +61,7 @@ export interface IStoryRepository {
   appendToHistory(storyId: string, entry: any): Promise<void>;
 
   /**
-   * Update story fields (for commit_scene and update_world_state).
+   * Update story fields (for story.save_scene and story.update_world).
    */
   updateStory(storyId: string, updates: Partial<StoryDoc>): Promise<void>;
 }

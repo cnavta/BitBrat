@@ -3,13 +3,14 @@
  *
  * One place decides the advertised name of a registry tool, which tools an endpoint serves and in what
  * order, and why a tool is left out. Root `/mcp` and `/mcp/<namespace>` both register exactly the plan
- * returned by {@link planAdvertisements}, and the explanation read (`tool.advertisement.explain`) uses
+ * returned by {@link planAdvertisements}, and the explanation read (`tool.explain`) uses
  * the same functions, so what is advertised and what is explained cannot disagree.
  *
  * Pure functions: no I/O, no logger, no clock.
  */
 import type { Derivation } from '../../../../types/tool-workbench';
 import type { ToolRegistryDocument } from '../types';
+import { isControlPlaneTool, toolOrigin } from '../../../../common/tool-namespaces/resolver';
 
 export type EndpointScope =
   | { kind: 'root'; cap: number }
@@ -30,6 +31,9 @@ export interface AdvertisementPlan {
   advertised: PlannedAdvertisement[];
   omitted: { toolId: string; reason: OmissionReason }[];
 }
+
+/** Default service of own tools. */
+export const OWN_SERVICE = 'tool-orchestrator';
 
 /** OpenAI's limit on tool names; llm-bot passes the names on. */
 export const MAX_TOOL_NAME_LENGTH = 128;
@@ -58,26 +62,36 @@ export function isValidAdvertisedName(name: string): boolean {
 }
 
 /**
- * Advertised name of one registry tool, including the 128-character rule:
- *  1. `namespaces.join('.') + '.' + canonicalName`, or the canonical name when there is no namespace (`namespaced`);
- *  2. over 128 characters and with namespaces: each namespace reduced to its first character (`abbreviated`);
- *  3. still too long, or no namespace: that name cut to 120 characters plus `_` and the hash of the tool ID (`truncated`).
+ * Advertised name of one registry tool (sprint 381, technical-architecture.md §5.1). It never depends on the
+ * tool's namespaces, so a tool has the same name on root and on every namespace endpoint, and adding or removing
+ * a view never renames it:
+ *  1. `bit.*`: `<origin service>.<canonicalName>`, always (`qualified`), so each Bit's control plane is distinct;
+ *  2. otherwise the row's `advertisedName` when set (`override`; external tools mapped with `as:`);
+ *  3. otherwise the canonical name (`canonical`).
+ * Guard: a name over 128 characters is cut to 120 plus `_` and the hash of the tool ID (`truncated`).
  */
 export function advertisedName(
-  tool: Pick<ToolRegistryDocument, 'id' | 'canonicalName' | 'namespaces'>,
+  tool: Pick<ToolRegistryDocument, 'id' | 'canonicalName' | 'source' | 'sourceMetadata' | 'advertisedName'>,
 ): { name: string; derivation: Derivation } | { omitted: 'missing-canonical-name' } {
   if (!tool.canonicalName) return { omitted: 'missing-canonical-name' };
-  const namespaces = tool.namespaces ?? [];
-  const full = (namespaces.length > 0 ? `${namespaces.join('.')}.` : '') + tool.canonicalName;
-  if (full.length <= MAX_TOOL_NAME_LENGTH) return { name: full, derivation: 'namespaced' };
-
-  let base = tool.canonicalName;
-  if (namespaces.length > 0) {
-    const abbreviated = `${namespaces.map((ns) => ns.charAt(0)).join('.')}.${tool.canonicalName}`;
-    if (abbreviated.length <= MAX_TOOL_NAME_LENGTH) return { name: abbreviated, derivation: 'abbreviated' };
-    base = abbreviated;
+  let built: { name: string; derivation: Derivation };
+  if (isControlPlaneTool(tool.canonicalName)) {
+    built = { name: `${toolOrigin(tool)}.${tool.canonicalName}`, derivation: 'qualified' };
+  } else if (tool.advertisedName) {
+    built = { name: tool.advertisedName, derivation: 'override' };
+  } else {
+    built = { name: tool.canonicalName, derivation: 'canonical' };
   }
-  return { name: `${base.substring(0, TRUNCATED_BASE_LENGTH)}_${toolNameHash(tool.id)}`, derivation: 'truncated' };
+  if (built.name.length <= MAX_TOOL_NAME_LENGTH) return built;
+  return { name: `${built.name.substring(0, TRUNCATED_BASE_LENGTH)}_${toolNameHash(tool.id)}`, derivation: 'truncated' };
+}
+
+/** An own tool's advertised name: sanitised, and `bit.*` qualified with the service like its registry row. */
+export function ownToolAdvertisedName(name: string, service: string): { name: string; derivation: Derivation } {
+  const sanitized = sanitizeOwnToolName(name);
+  return isControlPlaneTool(sanitized)
+    ? { name: `${service}.${sanitized}`, derivation: 'qualified' }
+    : { name: sanitized, derivation: 'bare' };
 }
 
 const isAdminTool = (t: Pick<ToolRegistryDocument, 'canonicalName'>): boolean =>
@@ -163,6 +177,8 @@ export function planAdvertisements(input: {
   scope: EndpointScope;
   registryTools: ToolRegistryDocument[];
   ownTools: { name: string; toolId?: string }[];
+  /** Service the own tools belong to (qualifies their `bit.*` names). Defaults to `tool-orchestrator`. */
+  ownService?: string;
 }): AdvertisementPlan {
   const { selected, overCap } = selectForScope(input.registryTools, input.scope);
   const advertised: PlannedAdvertisement[] = [];
@@ -190,8 +206,9 @@ export function planAdvertisements(input: {
 
   if (input.scope.kind === 'root') {
     const registryIds = new Set(input.registryTools.map((t) => t.id));
+    const ownService = input.ownService ?? OWN_SERVICE;
     for (const own of input.ownTools) {
-      const name = sanitizeOwnToolName(own.name);
+      const { name, derivation } = ownToolAdvertisedName(own.name, ownService);
       // A registry tool that took the name, or whose ID is the name, wins (the rule the service has always applied).
       // An own tool that has a row is reported as omitted, so the explanation can say why it is not on root.
       if (taken.has(name) || registryIds.has(name)) {
@@ -199,7 +216,7 @@ export function planAdvertisements(input: {
         continue;
       }
       taken.add(name);
-      advertised.push({ name, ...(own.toolId !== undefined && { toolId: own.toolId }), derivation: 'bare', origin: 'own' });
+      advertised.push({ name, ...(own.toolId !== undefined && { toolId: own.toolId }), derivation, origin: 'own' });
     }
   }
 

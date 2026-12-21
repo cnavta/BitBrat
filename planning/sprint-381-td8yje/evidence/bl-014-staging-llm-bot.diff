@@ -1,0 +1,9 @@
+# Sprint 381 BL-014: prepared change to the staging llm-bot overlay. NOT applied here; BL-016 applies it under the
+# human's single staging-write approval (execution-plan P-7).
+# File: env/staging/llm-bot.yaml (untracked, excluded via .git/info/exclude), in the main checkout and, when copied
+# for the deploy, in the sprint worktree. Only line 51 changes.
+--- a/env/staging/llm-bot.yaml
++++ b/env/staging/llm-bot.yaml
+@@ -51 +51 @@
+-TOOL_ORCHESTRATOR_NAMESPACES: utility,image-gen-mcp,domain,creative/image
++TOOL_ORCHESTRATOR_NAMESPACES: chat/creative,chat/story,chat/bidding,chat/counters,chat/memory

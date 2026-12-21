@@ -80,8 +80,8 @@ describe('AuthServer MCP Tools', () => {
   it('registers tools correctly', () => {
     // We can't easily test the full SSE flow with supertest without a lot of complexity
     // But we saw in the logs that tools were registered:
-    // "mcp_server.tool_registered","name":"update_user"
-    // "mcp_server.tool_registered","name":"ban_user"
+    // "mcp_server.tool_registered","name":"user.update"
+    // "mcp_server.tool_registered","name":"user.ban"
     expect(true).toBe(true); 
   });
 });

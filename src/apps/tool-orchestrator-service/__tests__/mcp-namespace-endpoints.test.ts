@@ -13,10 +13,12 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { ToolOrchestratorServer } from '../../tool-orchestrator-service';
 
 const TOOLS = [
-  { id: 'mcp:platform-health', canonicalName: 'bit.health', namespaces: ['platform/admin', 'platform'], status: 'active' },
-  { id: 'mcp:image', canonicalName: 'generate_image', namespaces: ['domain/creative'], status: 'active' },
-  { id: 'mcp:disabled', canonicalName: 'off', namespaces: ['platform'], status: 'disabled' },
-].map((t) => ({ ...t, description: t.canonicalName, inputSchema: { type: 'object', properties: { prompt: { type: 'string' } } } }));
+  { id: 'mcp:platform-health', canonicalName: 'bit.health', namespaces: ['platform/admin', 'platform'], status: 'active', sourceMetadata: { mcpServer: { name: 'utility' } } },
+  { id: 'mcp:image', canonicalName: 'generate_image', namespaces: ['domain/creative'], status: 'active', sourceMetadata: { mcpServer: { name: 'image-gen-mcp' } } },
+  { id: 'mcp:disabled', canonicalName: 'off', namespaces: ['platform'], status: 'disabled', sourceMetadata: { mcpServer: { name: 'utility' } } },
+].map((t) => ({ ...t, source: 'mcp', description: t.canonicalName, inputSchema: { type: 'object', properties: { prompt: { type: 'string' } } } }));
+// Sprint 381 (TA 5.1): names never carry namespaces; bit.* is qualified with its origin service.
+const HEALTH = 'utility.bit.health';
 
 /** Segment prefix match, like the store's array-prefix-match. */
 const underPrefix = (ns: string, prefix: string) => ns === prefix || ns.startsWith(`${prefix}/`);
@@ -72,9 +74,9 @@ describe('tool-orchestrator /mcp/<namespace> endpoints (BL-012)', () => {
   it('completes initialize, tools/list and tools/call with arguments on /mcp/<namespace>', async () => {
     const client = await connect('/mcp/platform');
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(['platform/admin.platform.bit.health']);
+    expect(tools.map((t) => t.name)).toEqual([HEALTH]);
 
-    const res: any = await client.callTool({ name: 'platform/admin.platform.bit.health', arguments: { prompt: 'hi' } });
+    const res: any = await client.callTool({ name: HEALTH, arguments: { prompt: 'hi' } });
     expect(res.isError).toBeFalsy();
     expect(JSON.parse(res.content[0].text)).toEqual({ toolId: 'mcp:platform-health', args: { prompt: 'hi' } });
     expect(s.toolGateway.execute).toHaveBeenCalledWith('mcp:platform-health', { prompt: 'hi' }, expect.anything());
@@ -89,7 +91,7 @@ describe('tool-orchestrator /mcp/<namespace> endpoints (BL-012)', () => {
       const debug = jest.spyOn(s.getLogger(), 'debug');
       const client = await connect('/mcp/platform');
 
-      await client.callTool({ name: 'platform/admin.platform.bit.health', arguments: { prompt: 'a-secret-looking-value-91c2' } });
+      await client.callTool({ name: HEALTH, arguments: { prompt: 'a-secret-looking-value-91c2' } });
 
       const logged = namespaceCallLogs(debug);
       expect(logged).toHaveLength(1);
@@ -101,7 +103,7 @@ describe('tool-orchestrator /mcp/<namespace> endpoints (BL-012)', () => {
       const debug = jest.spyOn(s.getLogger(), 'debug');
       const client = await connect('/mcp/platform');
 
-      await client.callTool({ name: 'platform/admin.platform.bit.health', arguments: {} });
+      await client.callTool({ name: HEALTH, arguments: {} });
 
       const logged = namespaceCallLogs(debug);
       expect(logged).toHaveLength(1);
@@ -113,7 +115,7 @@ describe('tool-orchestrator /mcp/<namespace> endpoints (BL-012)', () => {
       const client = await connect('/mcp/platform');
 
       await client.callTool({
-        name: 'platform/admin.platform.bit.health',
+        name: HEALTH,
         arguments: { prompt: 'hi' },
         _meta: { correlationId: 'corr-bl011' },
       } as any);
@@ -126,9 +128,9 @@ describe('tool-orchestrator /mcp/<namespace> endpoints (BL-012)', () => {
 
   it('serves only tools under the namespace prefix, including sub-namespaces', async () => {
     const names = async (path: string) => (await (await connect(path)).listTools()).tools.map((t) => t.name).sort();
-    expect(await names('/mcp/domain')).toEqual(['domain/creative.generate_image']);
-    expect(await names('/mcp/domain/creative')).toEqual(['domain/creative.generate_image']);
-    expect(await names('/mcp/platform/admin')).toEqual(['platform/admin.platform.bit.health']);
+    expect(await names('/mcp/domain')).toEqual(['generate_image']);
+    expect(await names('/mcp/domain/creative')).toEqual(['generate_image']);
+    expect(await names('/mcp/platform/admin')).toEqual([HEALTH]);
     expect(s.toolRegistry.queryToolsByNamespacePrefix).toHaveBeenCalledWith(['platform/admin']);
   });
 

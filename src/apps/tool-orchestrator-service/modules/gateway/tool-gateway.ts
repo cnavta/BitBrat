@@ -126,6 +126,17 @@ export interface ToolExecutionMetricsRecorder {
 }
 
 /**
+ * Sprint 381: runs a composition's compiled spec (steps, `with`, `if`, `return`).
+ * tool-orchestrator supplies it (CompositionRegistry + CompositionExecutor). Each step it runs must go
+ * back through ToolGateway.execute with the caller's context, so RBAC and the status gate still apply.
+ */
+export type CompositionRunner = (
+  tool: ToolRegistryDocument,
+  args: unknown,
+  context: ToolExecutionContext
+) => Promise<ToolResult>;
+
+/**
  * Tool Gateway Configuration
  */
 export interface ToolGatewayConfig {
@@ -150,6 +161,8 @@ export class ToolGateway implements IToolGateway {
   private internalTools: Map<string, InternalToolHandler>;
   /** Sprint 71 (BL-011): set by tool-orchestrator; used only while tool.execution.metrics.enabled. */
   private metricsRecorder?: ToolExecutionMetricsRecorder;
+  /** Sprint 381: set by tool-orchestrator; when absent, compositions use the toolIds-only strategies. */
+  private compositionRunner?: CompositionRunner;
 
   constructor(
     toolRegistry: IToolRegistry,
@@ -403,6 +416,14 @@ export class ToolGateway implements IToolGateway {
   /** Sprint 71 (BL-011): connect the per-execution metrics sink (ToolMetricsTracker). */
   setMetricsRecorder(recorder?: ToolExecutionMetricsRecorder): void {
     this.metricsRecorder = recorder;
+  }
+
+  /**
+   * Sprint 381: connect the spec-aware composition runner. Without it, a sequential composition calls
+   * each constituent tool with the composition's own input and ignores steps, `with` and `return`.
+   */
+  setCompositionRunner(runner?: CompositionRunner): void {
+    this.compositionRunner = runner;
   }
 
   /**
@@ -1099,6 +1120,19 @@ export class ToolGateway implements IToolGateway {
     let result: ToolResult;
 
     try {
+      if (this.compositionRunner) {
+        result = await this.compositionRunner(tool, args, context);
+        const duration = Date.now() - startTime;
+        this.logger?.info('tool_gateway.execute_composition.success', {
+          toolId: tool.id,
+          strategy: 'spec',
+          isError: !!result.isError,
+          durationMs: duration,
+          correlationId: context.correlationId
+        });
+        return result;
+      }
+
       switch (composition.strategy) {
         case 'sequential':
           result = await this.executeSequential(composition.toolIds, args, context);

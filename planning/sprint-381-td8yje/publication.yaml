@@ -1,0 +1,16 @@
+branch: feature/sprint-381-td8yje-sprint-tool-namespace-rework
+# Pushes: 9f61f0ef (BL-019 closeout), then 2fa90371 (REQ-008 outage record, approved fix).
+# The completion commit that adds this version is pushed last; a file cannot name the commit that contains it,
+# so its hash is reported to the human in the final handoff.
+headCommit: 2fa90371
+pushStatus: pushed
+completion:
+  mode: normal
+  declaredAt: 2026-12-20
+  turn: REQ-010
+pr:
+  desired: true
+  owner: human        # the human always creates PRs; the LLM never opens one
+  timing: after the human reviews the pushed branch
+  status: not-planned
+  url: null

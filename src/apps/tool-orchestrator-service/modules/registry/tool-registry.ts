@@ -23,7 +23,12 @@ import { randomUUID } from 'crypto';
 import { Step, CallStep, isCallStep, CompositionDefinition } from '../../../../common/composition/types';
 import { IModelRegistry } from '../models/interfaces';
 import { RbacValidator } from '../gateway/rbac-validator';
-import { NAMESPACE_PATTERN, normalizeNamespaceList, normalizeNamespacePath } from '../../../../common/mcp/namespace-endpoints';
+import { NAMESPACE_PATTERN, normalizeNamespaceList } from '../../../../common/mcp/namespace-endpoints';
+import { advertisedName } from '../advertisement/advertisement-builder';
+import { createNamespaceResolver, type NamespaceResolver } from '../../../../common/tool-namespaces/resolver';
+import { NAMESPACE_TABLE, planNamespaceTable, type NamespaceTablePlan } from './namespace-table';
+import type { ToolNamespaces } from '../../../../common/tool-namespaces/contract';
+import { applyAssignment, syncNamespaces, type NamespaceSyncMode, type NamespaceSyncResult } from './namespace-sync';
 
 const COLLECTION_NAME = 'platform_tool_registry';
 
@@ -33,6 +38,12 @@ const COLLECTION_NAME = 'platform_tool_registry';
 export class ToolRegistry implements IToolRegistry {
   /** Sprint 71 (BL-009): notified after each successful delete (tool lifecycle events, cache). */
   private removalObserver?: ToolRemovalObserver;
+  /**
+   * Sprint 381 (BL-007): decides the namespaces and advertised name of every row this registry writes. Until the
+   * service sets the architecture.yaml resolver, nothing is mapped: bit.* goes to fleet/<origin>, functional tools
+   * to unassigned/<origin> (or external/<server>), so an unconfigured registry fails closed.
+   */
+  private namespaceResolver: NamespaceResolver = createNamespaceResolver(undefined, { services: [] });
 
   constructor(
     private readonly store: IDocumentStore,
@@ -46,42 +57,66 @@ export class ToolRegistry implements IToolRegistry {
     this.removalObserver = observer;
   }
 
+  /** Sprint 381: the resolver built from architecture.yaml `toolNamespaces` (see src/common/tool-namespaces/load.ts). */
+  setNamespaceResolver(resolver: NamespaceResolver): void {
+    this.namespaceResolver = resolver;
+  }
+
+  getNamespaceResolver(): NamespaceResolver {
+    return this.namespaceResolver;
+  }
+
   /**
-   * Register a new tool in the registry
-   * Sprint 67: Auto-assigns namespaces if not provided
+   * Sprint 381 (plan P-1): compares every row's namespaces and advertised name with the resolver and, by `mode`,
+   * reports (`tool_registry.namespace_drift`) or rewrites them; rows with `namespaceAssignment: 'manual'` are only
+   * reported. `rows` limits the check to those rows (a rediscovered row); default every row in the store.
+   */
+  async syncNamespaces(mode: NamespaceSyncMode, rows?: ToolRegistryDocument[]): Promise<NamespaceSyncResult> {
+    const all = rows ?? (await this.store.getAll<ToolRegistryDocument>(COLLECTION_NAME));
+    return syncNamespaces({
+      mode,
+      rows: all,
+      resolver: this.namespaceResolver,
+      logger: this.logger,
+      write: (id, updates) => this.updateTool(id, updates as Partial<ToolRegistryDocument>),
+    });
+  }
+
+  /** Sets a new row's namespaces and advertised name from the resolver, then makes sure every namespace is valid. */
+  private applyNamespaceAssignment(tool: ToolRegistryDocument): void {
+    applyAssignment(this.namespaceResolver, tool, this.logger);
+    tool.namespaces = this.normalizeNamespaces(tool.id, tool.namespaces ?? []);
+    this.validateNamespacePaths(tool.namespaces);
+  }
+
+  /**
+   * Register a new tool in the registry.
+   * Sprint 381: namespaces and advertised name from the toolNamespaces resolver; refused on a name collision.
    */
   async registerTool(tool: ToolRegistryDocument): Promise<void> {
     this.logger.debug('tool_registry.register_tool', { toolId: tool.id, source: tool.source });
 
-    // Check for duplicates before registering
-    const duplicates = await this.findDuplicates(tool);
-    if (duplicates.length > 0) {
-      this.logger.warn('tool_registry.duplicate_detected', {
+    // Sprint 381 (BL-007, TA 5.2): namespaces and the advertised-name override come from architecture.yaml
+    // toolNamespaces, whatever the writer passed (a manually assigned row keeps its namespaces). Before the name
+    // check, because the override is part of the name.
+    this.applyNamespaceAssignment(tool);
+
+    // Sprint 381 (TA 5.1, plan P-5): advertised names are unique without a namespace qualifier, so a row whose
+    // advertised name another row already has is refused and not written. `bit.*` rows are qualified by their
+    // service, so every Bit's control plane registers; two Bits sharing a functional tool name is the collision.
+    const collision = await this.findNameCollision(tool);
+    if (collision) {
+      this.logger.error('tool_registry.name_collision', {
         toolId: tool.id,
         canonicalName: tool.canonicalName,
-        existingTools: duplicates.map((t) => t.id),
+        advertisedName: collision.name,
+        existingToolId: collision.existing.id,
       });
       throw new Error(
-        `Tool with canonical name "${tool.canonicalName}" already exists. Use resolveConflict() to merge.`
+        `Tool "${tool.id}" would be advertised as "${collision.name}", which already exists on "${collision.existing.id}"; the row was not written.`
       );
     }
 
-    // Sprint 67: Auto-assign namespaces if not provided
-    if (!tool.namespaces || tool.namespaces.length === 0) {
-      tool.namespaces = this.assignNamespaces(tool);
-      this.logger.debug('tool_registry.namespaces_auto_assigned', {
-        toolId: tool.id,
-        canonicalName: tool.canonicalName,
-        namespaces: tool.namespaces,
-      });
-    }
-
-    // Sprint 75 (BL-028, TA 5.5): make every namespace valid before it is stored (lower-case, `-` for anything
-    // outside a-z0-9-, no empty segments, no duplicates), so a name such as "Tavily Web Search" cannot reach the registry.
-    tool.namespaces = this.normalizeNamespaces(tool.id, tool.namespaces);
-
-    // Sprint 67: Validate namespace paths (after normalising this cannot fail; it guards the invariant)
-    this.validateNamespacePaths(tool.namespaces);
 
     // Register the tool
     await this.store.set(COLLECTION_NAME, tool.id, tool);
@@ -91,23 +126,6 @@ export class ToolRegistry implements IToolRegistry {
       canonicalName: tool.canonicalName,
       source: tool.source,
       namespaces: tool.namespaces,
-    });
-
-    // Sprint 67: Update namespace metadata (tool counts)
-    // Run asynchronously to not block registration
-    setImmediate(async () => {
-      try {
-        if (tool.namespaces) {
-          for (const ns of tool.namespaces) {
-            await this.updateNamespaceToolCount(ns);
-          }
-        }
-      } catch (err) {
-        this.logger.warn('tool_registry.namespace_metadata_update_failed', {
-          toolId: tool.id,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
     });
   }
 
@@ -345,6 +363,22 @@ export class ToolRegistry implements IToolRegistry {
   }
 
   /**
+   * Sprint 381: the existing row (other than `tool.id`) that has the advertised name `tool` would get, if any.
+   * Deprecated and disabled rows count: they still hold their name.
+   */
+  async findNameCollision(tool: ToolRegistryDocument): Promise<{ name: string; existing: ToolRegistryDocument } | null> {
+    const wanted = advertisedName(tool);
+    if ('omitted' in wanted) return null;
+    const allTools = await this.store.getAll<ToolRegistryDocument>(COLLECTION_NAME);
+    for (const other of allTools) {
+      if (other.id === tool.id) continue;
+      const name = advertisedName(other);
+      if (!('omitted' in name) && name.name === wanted.name) return { name: wanted.name, existing: other };
+    }
+    return null;
+  }
+
+  /**
    * Find duplicate tools by canonical name
    */
   async findDuplicates(tool: ToolRegistryDocument): Promise<ToolRegistryDocument[]> {
@@ -498,7 +532,8 @@ export class ToolRegistry implements IToolRegistry {
             toolId: toolDoc.id,
           });
         } else {
-          // Register new tool
+          // Register new tool (Sprint 381: namespaces from the resolver)
+          this.applyNamespaceAssignment(toolDoc);
           await this.store.set(COLLECTION_NAME, toolDoc.id, toolDoc);
           this.logger.debug('tool_registry.import_mcp_registered', {
             toolId: toolDoc.id,
@@ -548,8 +583,8 @@ export class ToolRegistry implements IToolRegistry {
       // Remove MCP prefix and namespace/server prefixes to get base tool name
       // Examples:
       //   "mcp:scheduler/bit.health" → "bit.health"
-      //   "mcp:start_story" → "start_story"
-      //   "mcp:domain.storytelling.start_story" → "start_story"
+      //   "mcp:story.start" → "story.start"
+      //   "mcp:domain.storytelling.story.start" → "story.start"
       //   "composition.my_comp" → "my_comp"
       let canonicalName: string;
       if (bitTool.source === 'mcp') {
@@ -577,20 +612,6 @@ export class ToolRegistry implements IToolRegistry {
         canonicalName = sanitizedId;
       }
 
-      // Sprint 68: Clean namespace array (remove slashes, deduplicate)
-      // Extract namespace from originServer and ID structure
-      // Sprint 75 (BL-028): the origin server's name is made a valid namespace ("Tavily Web Search" gives
-      // "tavily-web-search"). This method writes rows straight to the store, so registerTool's check does not apply.
-      const namespaces: string[] = [];
-      if (bitTool.source === 'mcp' && bitTool.originServer) {
-        // Use originServer as primary namespace component
-        const originNamespace = normalizeNamespacePath(bitTool.originServer);
-        if (originNamespace !== null) namespaces.push(originNamespace);
-      }
-
-      // Additional namespaces can be derived from ID structure
-      // For now, keep it simple with just the origin server
-
       const toolDoc: ToolRegistryDocument = {
         id: sanitizedId,
         canonicalName,
@@ -598,7 +619,6 @@ export class ToolRegistry implements IToolRegistry {
         source: bitTool.source,
         sourceMetadata,
         inputSchema: bitTool.inputSchema,
-        namespaces, // Sprint 68: Clean namespace array
         rbac: {
           userRoles: {
             required: bitTool.requiredRoles || [],
@@ -657,7 +677,8 @@ export class ToolRegistry implements IToolRegistry {
             toolId: sanitizedId,
           });
         } else {
-          // Register new tool
+          // Register new tool (Sprint 381: namespaces from the resolver)
+          this.applyNamespaceAssignment(toolDoc);
           await this.store.set(COLLECTION_NAME, sanitizedId, toolDoc);
           this.logger.debug('tool_registry.import_bit_registered', {
             toolId: sanitizedId,
@@ -829,7 +850,14 @@ export class ToolRegistry implements IToolRegistry {
       lastUpdatedAt: new Date(),
     };
 
-    // Step 6: Store composition in registry
+    // Step 6: Store composition in registry. Sprint 381: namespaces from the resolver, so re-registering (a full
+    // replace) keeps them instead of dropping them; a manually assigned existing row keeps its own.
+    const previous = await this.getTool(compositionId);
+    if (previous?.namespaceAssignment === 'manual') {
+      compositionTool.namespaceAssignment = 'manual';
+      compositionTool.namespaces = previous.namespaces;
+    }
+    this.applyNamespaceAssignment(compositionTool);
     await this.store.set(COLLECTION_NAME, compositionId, compositionTool);
 
     this.logger.info('tool_registry.register_composition_success', {
@@ -1199,257 +1227,30 @@ export class ToolRegistry implements IToolRegistry {
   }
 
   /**
-   * Refresh the `platform_tool_namespaces` row of a namespace (tool count, display name, parent).
-   * Sprint 75 (BL-029): for rows written outside `registerTool` (the own-tool rows), so the namespace they
-   * live in has the metadata row every registered namespace has. Throws when the store fails.
+   * Sprint 381 (BL-008, TA 4.4): rebuild `platform_tool_namespaces` from architecture.yaml. One descriptive row per
+   * mapping entry, implied parent, `fleet/<service>` and used holding child; a path a registry row still uses but
+   * the mapping does not name is kept as `unlisted` (warn); every other row is deleted. No tool counts are stored:
+   * readers compute them from the registry. Throws when the store fails (the caller is fail-open).
    */
-  async refreshNamespaceMetadata(namespacePath: string): Promise<void> {
-    await this.updateNamespaceToolCount(namespacePath);
-  }
-
-  /**
-   * Update namespace metadata with current tool count
-   * Sprint 67: Tool Namespacing Foundation
-   *
-   * Creates or updates a document in platform_tool_namespaces collection with:
-   * - path: The namespace path (e.g., 'platform/admin')
-   * - displayName: Human-readable name (e.g., 'Platform Admin')
-   * - parent: Parent namespace path (e.g., 'platform')
-   * - toolCount: Number of tools in this namespace
-   * - tags: Optional categorization tags
-   *
-   * @param namespacePath - Namespace path to update
-   */
-  private async updateNamespaceToolCount(namespacePath: string): Promise<void> {
-    const NAMESPACE_COLLECTION = 'platform_tool_namespaces';
-
-    try {
-      // Determine parent namespace
-      const parent = namespacePath.includes('/')
-        ? namespacePath.substring(0, namespacePath.lastIndexOf('/'))
-        : null;
-
-      // Count tools in this namespace using array-overlap query
-      const tools = await this.queryTools({
-        namespaceFilter: [namespacePath],
-      });
-
-      const toolCount = tools.length;
-
-      // Generate display name
-      const displayName = this.generateDisplayName(namespacePath);
-
-      // Upsert namespace metadata
-      await this.store.set(NAMESPACE_COLLECTION, namespacePath, {
-        path: namespacePath,
-        displayName,
-        parent,
-        toolCount,
-        tags: [],
-        createdAt: new Date(),
-        lastUpdatedAt: new Date(),
-      });
-
-      this.logger.debug('tool_registry.namespace_metadata_updated', {
-        namespace: namespacePath,
-        toolCount,
-        parent,
-      });
-    } catch (err) {
-      this.logger.error('tool_registry.namespace_metadata_update_error', {
-        namespace: namespacePath,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      throw err;
-    }
-  }
-
-  /**
-   * Generate human-readable display name from namespace path
-   * Sprint 67: Tool Namespacing Foundation
-   *
-   * Examples:
-   * - 'platform/admin' → 'Platform Admin'
-   * - 'domain/creative' → 'Domain Creative'
-   * - 'ai/generation' → 'Ai Generation'
-   *
-   * @param path - Namespace path
-   * @returns Display name
-   */
-  private generateDisplayName(path: string): string {
-    return path
-      .split('/')
-      .map((segment) => {
-        // Capitalize first letter of each segment
-        return segment.charAt(0).toUpperCase() + segment.slice(1);
-      })
-      .join(' ');
-  }
-
-  /**
-   * Auto-assign namespaces based on tool naming conventions and source metadata
-   * Sprint 67: Tool Namespacing Foundation
-   *
-   * Returns hierarchical namespace paths for a tool based on:
-   * - Tool name prefix (bit.*, tool.*, model.*, composition.*)
-   * - Tool source (internal, mcp, composition)
-   * - Semantic categorization (keywords in name/description)
-   *
-   * @param tool - Tool document to categorize
-   * @returns Array of namespace paths (e.g., ['platform/admin', 'platform', 'admin'])
-   */
-  private assignNamespaces(tool: ToolRegistryDocument): string[] {
-    const namespaces: string[] = [];
-    const name = tool.canonicalName || '';
-    const nameLower = name.toLowerCase();
-    const description = tool.description?.toLowerCase() || '';
-
-    // Defensive validation: Handle missing canonicalName
-    if (!name || name.trim() === '') {
-      this.logger.warn('tool_registry.namespace_assignment_invalid_name', {
-        toolId: tool.id,
-        source: tool.source,
-        fallback: 'uncategorized',
-      });
-      return ['uncategorized'];
-    }
-
-    // ========================================
-    // Rule 1: Platform tools (bit.* prefix)
-    // ========================================
-    if (name.startsWith('bit.')) {
-      namespaces.push('platform/admin', 'platform', 'admin');
-
-      // Specialized sub-namespaces based on function area
-      if (name.startsWith('bit.config.')) {
-        namespaces.push('platform/config', 'configuration');
-      } else if (name.startsWith('bit.flags.')) {
-        namespaces.push('platform/flags', 'feature-flags');
-      } else if (name.startsWith('bit.log.')) {
-        namespaces.push('platform/logging', 'logging');
-      } else if (['bit.info', 'bit.health', 'bit.readiness'].includes(name)) {
-        namespaces.push('platform/monitoring', 'monitoring');
-      } else if (['bit.drain', 'bit.shutdown', 'bit.restart'].includes(name)) {
-        namespaces.push('platform/lifecycle');
-      }
-    }
-
-    // ========================================
-    // Rule 2: Tool registry admin (tool.* prefix)
-    // ========================================
-    else if (name.startsWith('tool.')) {
-      namespaces.push('platform/tools', 'platform/admin', 'admin', 'tooling');
-    }
-
-    // ========================================
-    // Rule 3: Model registry admin (model.* prefix)
-    // ========================================
-    else if (name.startsWith('model.')) {
-      namespaces.push('platform/models', 'platform/admin', 'admin', 'ai/models');
-    }
-
-    // ========================================
-    // Rule 4: Composition admin (composition.* prefix)
-    // ========================================
-    else if (name.startsWith('composition.')) {
-      namespaces.push('platform/compositions', 'platform/admin', 'admin', 'tooling');
-    }
-
-    // ========================================
-    // Rule 5: Domain tools (MCP or composition source)
-    // ========================================
-    else if (tool.source === 'mcp' || tool.source === 'composition') {
-      namespaces.push('domain');
-
-      // Semantic categorization based on keywords
-
-      // Creative tools: image generation, art, design
-      const isCreativeImage =
-        nameLower.includes('image') ||
-        nameLower.includes('generate') ||
-        nameLower.includes('create') ||
-        description.includes('image') ||
-        description.includes('generate');
-
-      if (isCreativeImage) {
-        namespaces.push('domain/creative', 'domain/image', 'creative/image', 'ai/generation');
-      }
-
-      // Streaming tools: OBS, scenes, video production
-      const isStreaming =
-        nameLower.includes('obs') ||
-        nameLower.includes('scene') ||
-        nameLower.includes('stream') ||
-        description.includes('obs') ||
-        description.includes('scene');
-
-      if (isStreaming) {
-        namespaces.push('domain/streaming', 'platforms/obs', 'video/production');
-      }
-
-      // Video tools: video processing, encoding
-      const isVideo =
-        nameLower.includes('video') ||
-        description.includes('video');
-
-      if (isVideo && !isStreaming) {
-        // Don't duplicate if already categorized as streaming
-        namespaces.push('domain/video', 'creative/video');
-      }
-
-      // Story/narrative tools: writing, storytelling, plot
-      const isStory =
-        nameLower.includes('story') ||
-        nameLower.includes('narrative') ||
-        nameLower.includes('plot') ||
-        nameLower.includes('character') ||
-        description.includes('story') ||
-        description.includes('narrative');
-
-      if (isStory) {
-        namespaces.push('domain/creative', 'domain/storytelling', 'creative/writing');
-      }
-
-      // Data/analytics tools: queries, analytics, data processing
-      const isData =
-        nameLower.includes('data') ||
-        nameLower.includes('analytics') ||
-        nameLower.includes('query') ||
-        nameLower.includes('analyze') ||
-        description.includes('data') ||
-        description.includes('analytics');
-
-      if (isData) {
-        namespaces.push('domain/data', 'domain/analytics');
-      }
-
-      // If no semantic match, keep just 'domain'
-      // This is acceptable - not all domain tools need subcategories
-    }
-
-    // ========================================
-    // Fallback: Uncategorized
-    // ========================================
-    if (namespaces.length === 0) {
-      this.logger.warn('tool_registry.namespace_assignment_no_match', {
-        toolId: tool.id,
-        canonicalName: name,
-        source: tool.source,
-        fallback: 'uncategorized',
-      });
-      namespaces.push('uncategorized');
-    }
-
-    // Remove duplicates and return
-    const uniqueNamespaces = Array.from(new Set(namespaces));
-
-    this.logger.debug('tool_registry.namespaces_assigned', {
-      toolId: tool.id,
-      canonicalName: name,
-      source: tool.source,
-      namespaces: uniqueNamespaces,
+  async rebuildNamespaceTable(input: { section: ToolNamespaces | undefined; services: readonly string[] }): Promise<NamespaceTablePlan> {
+    const rows = await this.store.getAll<ToolRegistryDocument>(COLLECTION_NAME);
+    const existing = await this.store.getAll<{ id?: string; path?: string }>(NAMESPACE_TABLE);
+    const plan = planNamespaceTable({
+      section: input.section,
+      services: input.services,
+      usedPaths: rows.flatMap((r) => r.namespaces ?? []),
+      existingPaths: existing.map((r) => r.path ?? r.id ?? '').filter((p) => p !== ''),
     });
-
-    return uniqueNamespaces;
+    const now = new Date();
+    for (const row of plan.upsert) await this.store.set(NAMESPACE_TABLE, row.path, { ...row, updatedAt: now });
+    for (const path of plan.remove) await this.store.delete(NAMESPACE_TABLE, path);
+    if (plan.unlisted.length > 0) {
+      this.logger.warn('tool_registry.namespace_unlisted', {
+        paths: plan.unlisted,
+        hint: 'Registry rows use namespaces architecture.yaml toolNamespaces does not name; TOOL_NAMESPACE_SYNC=apply moves them',
+      });
+    }
+    this.logger.info('tool_registry.namespace_table_rebuilt', { rows: plan.upsert.length, removed: plan.remove.length, unlisted: plan.unlisted.length });
+    return plan;
   }
 }

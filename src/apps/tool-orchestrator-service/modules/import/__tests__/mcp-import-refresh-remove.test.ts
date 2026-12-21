@@ -53,7 +53,7 @@ describe('re-import and removal (BL-008)', () => {
     const reply = h.replies[1];
     expect(isMcpImportCompletedEvent(reply)).toBe(true);
     expect(reply.payload?.tools).toEqual(expect.arrayContaining([
-      { name: 'echo', exposedName: 'external.ext-fixture.echo', status: 'updated', reason: 'changed: rbac.userRoles.required' },
+      { name: 'echo', exposedName: 'ext-fixture.echo', status: 'updated', reason: 'changed: rbac.userRoles.required' },
       { name: 'add', status: 'removed', reason: 'excluded by the new toolFilter or no longer valid' },
       { name: 'tool_1', status: 'removed', reason: 'excluded by the new toolFilter or no longer valid' },
     ]));
@@ -92,7 +92,7 @@ describe('re-import and removal (BL-008)', () => {
     await h.handler.handle(request({ options: { toolFilter: ['echo'] } }, 'corr-1'));
     h.toolEvents.publishRegistered.mockClear();
     await h.handler.handle(request({ options: { toolFilter: ['echo'] } }, 'corr-2'));
-    expect(h.replies[1].payload?.tools).toContainEqual({ name: 'echo', exposedName: 'external.ext-fixture.echo', status: 'skipped', reason: 'UNCHANGED: already imported and up to date' });
+    expect(h.replies[1].payload?.tools).toContainEqual({ name: 'echo', exposedName: 'ext-fixture.echo', status: 'skipped', reason: 'UNCHANGED: already imported and up to date' });
     expect(h.toolEvents.publishRegistered).not.toHaveBeenCalled();
     expect(h.toolEvents.publishFieldChanges).not.toHaveBeenCalled();
     expect(h.toolEvents.publishRemoved).not.toHaveBeenCalled();

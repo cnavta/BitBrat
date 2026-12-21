@@ -164,7 +164,7 @@ describe('tool-orchestrator MCP: own tools receive their arguments (BL-020)', ()
     s.toolGateway = { execute };
     await connect(await s.getMcpServerForNamespaces(['utility'], { includeSubnamespaces: true }));
 
-    await client.callTool({ name: 'utility.counter.list', arguments: ARGS, _meta: { userId: 'user-3' } });
+    await client.callTool({ name: 'counter.list', arguments: ARGS, _meta: { userId: 'user-3' } }); // same name as on root (sprint 381)
 
     expect(execute).toHaveBeenCalledWith('mcp:counter.list', ARGS, expect.objectContaining({ userId: 'user-3' }));
   });

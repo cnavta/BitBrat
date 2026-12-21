@@ -7,8 +7,9 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { z } from 'zod';
 import type { ToolRegistryDocument } from '../types';
+import { ToolNamespacesSchema } from '../../../../common/tool-namespaces/contract';
+import { createNamespaceResolver } from '../../../../common/tool-namespaces/resolver';
 import {
-  OWN_TOOL_NAMESPACE,
   OWN_TOOL_SERVICE,
   buildOwnToolRow,
   isOwnToolRow,
@@ -46,9 +47,8 @@ function storeOver(fake: FakeDocumentStore, over: Partial<OwnToolRowStore> = {})
 }
 
 describe('identity', () => {
-  it('row ID and namespace follow the architecture', () => {
+  it('row ID and service follow the architecture', () => {
     expect(ownToolRowId('tool.list')).toBe('internal:tool-orchestrator/tool.list');
-    expect(OWN_TOOL_NAMESPACE).toBe('tool-orchestrator');
     expect(OWN_TOOL_SERVICE).toBe('tool-orchestrator');
   });
 
@@ -80,11 +80,24 @@ describe('buildOwnToolRow', () => {
       status: 'active',
       tags: [],
       relatedTools: [],
-      namespaces: ['tool-orchestrator'],
+      namespaces: ['unassigned/tool-orchestrator'], // no resolver given: nothing is mapped (Sprint 381)
       importedAt: NOW,
       lastUpdatedAt: NOW,
     });
     expect(row.sourceMetadata.mcpServer).toBeUndefined(); // what lifecycle handling selects rows by
+  });
+
+  it('Sprint 381: takes namespaces from the resolver; bit.* goes to fleet/tool-orchestrator', () => {
+    const resolver = createNamespaceResolver(
+      ToolNamespacesSchema.parse({
+        'admin/tools': { kind: 'capability', description: 'd', tools: ['tool-orchestrator:tool.*'] },
+        'admin/diagnostics': { kind: 'view', description: 'd', tools: ['tool-orchestrator:tool.list'] },
+      }),
+      { services: ['tool-orchestrator'] },
+    );
+    expect(buildOwnToolRow('tool.list', listSpec, '1.2.3', NOW, OWN_TOOL_SERVICE, resolver).namespaces).toEqual(['admin/tools', 'admin/diagnostics']);
+    expect(buildOwnToolRow('bit.info', infoSpec, '1.2.3', NOW, OWN_TOOL_SERVICE, resolver).namespaces).toEqual(['fleet/tool-orchestrator']);
+    expect(buildOwnToolRow('bit.info', infoSpec, '1.2.3', NOW).namespaces).toEqual(['fleet/tool-orchestrator']);
   });
 });
 
@@ -157,7 +170,7 @@ describe('syncOwnToolRows', () => {
   it('refreshes only what the code determines and keeps what someone else changed', async () => {
     await sync(storeOver(fake));
     const id = 'internal:tool-orchestrator/tool.list';
-    // An admin disabled the row and set a role (tool.update_config), and health was updated by the health updater.
+    // An admin disabled the row and set a role (tool.configure), and health was updated by the health updater.
     await fake.set(TOOL_REGISTRY_COLLECTION, id, {
       status: 'disabled', rbac: { userRoles: { required: ['admin'], denied: [] }, modelRoles: { required: [], denied: [] }, modelTiers: { allowed: [], denied: [] } },
       config: { timeoutMs: 5000, retryPolicy: { maxAttempts: 1, backoffMs: 10 } }, health: { status: 'unhealthy', consecutiveFailures: 7 }, tags: ['kept'],
@@ -185,13 +198,13 @@ describe('syncOwnToolRows', () => {
     expect(after.status).toBe('disabled');
   });
 
-  it('puts back a namespace someone changed (it is identity, not configuration)', async () => {
+  it('Sprint 381: leaves an existing row\'s namespaces to the namespace sync (TOOL_NAMESPACE_SYNC)', async () => {
     await sync(storeOver(fake));
     const id = 'internal:tool-orchestrator/bit.info';
     await fake.set(TOOL_REGISTRY_COLLECTION, id, { namespaces: ['elsewhere'] }, true);
     const result = await sync(storeOver(fake), { now: LATER });
-    expect(result.updated).toEqual([{ id, fields: ['namespaces'] }]);
-    expect((await fake.get<any>(TOOL_REGISTRY_COLLECTION, id))!.namespaces).toEqual(['tool-orchestrator']);
+    expect(result.updated).toEqual([]);
+    expect((await fake.get<any>(TOOL_REGISTRY_COLLECTION, id))!.namespaces).toEqual(['elsewhere']);
   });
 
   it('deletes the rows of tools that no longer exist, and only own rows', async () => {

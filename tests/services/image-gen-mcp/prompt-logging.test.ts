@@ -21,7 +21,7 @@ jest.mock('../../../src/common/prompt-assembly/redaction', () => ({
   redactText: jest.fn((text: string) => text), // Default to no redaction for tests
 }));
 
-describe('image-gen-mcp generate_image — Prompt Logging', () => {
+describe('image-gen-mcp image.generate — Prompt Logging', () => {
   let server: ImageGenMcpServer;
   let mockAdd: jest.Mock;
   let mockCollection: jest.Mock;
@@ -87,7 +87,7 @@ describe('image-gen-mcp generate_image — Prompt Logging', () => {
   test('does NOT write to Firestore when the feature flag is disabled', async () => {
     features.setOverride('llm.promptLogging.enabled', 'false');
 
-    const result = await server.executeTool('generate_image', { prompt: 'a happy cat', aspect_ratio: '1:1' });
+    const result = await server.executeTool('image.generate', { prompt: 'a happy cat', aspect_ratio: '1:1' });
 
     expect(result.isError).toBeFalsy();
     expect(mockCollection).not.toHaveBeenCalled();
@@ -98,7 +98,7 @@ describe('image-gen-mcp generate_image — Prompt Logging', () => {
     features.setOverride('llm.promptLogging.enabled', 'true');
     (redactText as jest.Mock).mockImplementation((text: string) => `REDACTED: ${text}`);
 
-    const result = await server.executeTool('generate_image', { prompt: 'a happy cat', aspect_ratio: '16:9' });
+    const result = await server.executeTool('image.generate', { prompt: 'a happy cat', aspect_ratio: '16:9' });
 
     expect(result.isError).toBeFalsy();
     expect(mockCollection).toHaveBeenCalledWith('services');
@@ -123,7 +123,7 @@ describe('image-gen-mcp generate_image — Prompt Logging', () => {
     features.setOverride('llm.promptLogging.enabled', 'true');
     setModerationFlagged(true, { violence: true, hate: false });
 
-    const result = await server.executeTool('generate_image', { prompt: 'something nasty', aspect_ratio: '1:1' });
+    const result = await server.executeTool('image.generate', { prompt: 'something nasty', aspect_ratio: '1:1' });
 
     expect(result.isError).toBe(true);
     expect(mockAdd).toHaveBeenCalledTimes(1);
@@ -141,7 +141,7 @@ describe('image-gen-mcp generate_image — Prompt Logging', () => {
     features.setOverride('llm.promptLogging.enabled', 'true');
     mockGenerate.mockRejectedValue(new Error('model exploded'));
 
-    const result = await server.executeTool('generate_image', { prompt: 'a happy cat', aspect_ratio: '1:1' });
+    const result = await server.executeTool('image.generate', { prompt: 'a happy cat', aspect_ratio: '1:1' });
 
     expect(result.isError).toBe(true);
     expect(mockAdd).toHaveBeenCalledTimes(1);
@@ -159,7 +159,7 @@ describe('image-gen-mcp generate_image — Prompt Logging', () => {
     features.setOverride('llm.promptLogging.enabled', 'true');
     mockAdd.mockRejectedValue(new Error('Firestore Down'));
 
-    const result = await server.executeTool('generate_image', { prompt: 'a happy cat', aspect_ratio: '1:1' });
+    const result = await server.executeTool('image.generate', { prompt: 'a happy cat', aspect_ratio: '1:1' });
 
     // The tool still returns its normal success payload.
     expect(result.isError).toBeFalsy();

@@ -13,13 +13,15 @@ import { Logger } from '../../../common/logging';
 const EVENT = 'mcp_server.root_cap_applied';
 const SETTING = 'MCP_MAX_TOOLS_LIST';
 
-const mk = (id: string, canonicalName: string, namespaces: string[]) => ({
-  id, canonicalName, namespaces, status: 'active', source: 'mcp', description: id, inputSchema: { type: 'object', properties: {} },
+const mk = (id: string, canonicalName: string, namespaces: string[], origin = 'utility') => ({
+  id, canonicalName, namespaces, status: 'active', source: 'mcp', sourceMetadata: { mcpServer: { name: origin } },
+  description: id, inputSchema: { type: 'object', properties: {} },
 });
 
 /** A registry shaped like staging: 204 platform tools and 55 domain tools, stored platform first (the old cache order). */
 const stagingShaped = () => [
-  ...Array.from({ length: 204 }, (_, i) => mk(`internal:bit/${String(i).padStart(3, '0')}`, `bit.tool${i}`, [`bit${i}`])),
+  // Sprint 381 (TA 5.1): a bit.* tool is advertised as <origin service>.bit.*; each one has its own origin here.
+  ...Array.from({ length: 204 }, (_, i) => mk(`internal:bit/${String(i).padStart(3, '0')}`, `bit.tool${i}`, [`fleet/bit${i}`], `bit${i}`)),
   ...Array.from({ length: 55 }, (_, i) => mk(`mcp:domain-${String(i).padStart(2, '0')}`, `work${i}`, ['domain'])),
 ];
 
@@ -68,7 +70,7 @@ describe('tool-orchestrator root /mcp: order, cap and the cap warning (BL-027)',
     await start(stagingShaped());
     const names = await list();
 
-    const domain = names.filter((n) => n.startsWith('domain.work'));
+    const domain = names.filter((n) => n.startsWith('work'));
     const platform = names.filter((n) => /^bit\d+\.bit\.tool/.test(n));
     expect(domain).toHaveLength(55);
     expect(platform).toHaveLength(145);
@@ -76,7 +78,7 @@ describe('tool-orchestrator root /mcp: order, cap and the cap warning (BL-027)',
     expect(platform).toEqual(Array.from({ length: 145 }, (_, i) => `bit${i}.bit.tool${i}`));
     // 200 registry tools, then this service's own tools, which are outside the cap.
     expect(names.slice(0, 200)).toEqual([...domain, ...platform]);
-    expect(names.slice(200)).toEqual(expect.arrayContaining(['bit.info', 'bit.health']));
+    expect(names.slice(200)).toEqual(expect.arrayContaining(['tool-orchestrator.bit.info', 'tool-orchestrator.bit.health']));
   });
 
   it('warns once, with servable, advertised, omitted, omittedByGroup and cap, over many requests', async () => {
@@ -142,9 +144,9 @@ describe('tool-orchestrator root /mcp: order, cap and the cap warning (BL-027)',
   it('with an unusable MCP_MAX_TOOLS_LIST advertises no registry tool, only its own, and says so', async () => {
     await start(stagingShaped(), 'lots');
     const names = await list();
-    expect(names.some((n) => n.startsWith('domain.'))).toBe(false);
+    expect(names.some((n) => n.startsWith('work'))).toBe(false);
     expect(names.some((n) => /^bit\d/.test(n))).toBe(false);
-    expect(names).toEqual(expect.arrayContaining(['bit.info']));
+    expect(names).toEqual(expect.arrayContaining(['tool-orchestrator.bit.info']));
     expect(warnings()).toHaveLength(1);
     expect(warnings()[0]).toMatchObject({ servable: 259, advertised: 0, omitted: 259 });
     expect(Number.isNaN(warnings()[0].cap)).toBe(true);

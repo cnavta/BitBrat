@@ -99,7 +99,7 @@ describe('GET /api/v1/tools/catalog', () => {
     advertisements: names.map(([name, toolId]) => ({
       endpoint, name,
       identity: toolId
-        ? { kind: 'endpoint-asserted' as const, toolId, derivation: 'namespaced' as const, registryRecord: 'found' as const }
+        ? { kind: 'endpoint-asserted' as const, toolId, derivation: 'canonical' as const, registryRecord: 'found' as const }
         : { kind: 'unresolved' as const, reason: 'no-assertion' as const },
     })),
     ...over,
@@ -198,9 +198,9 @@ describe('GET /api/v1/tools/catalog', () => {
       expect(body.observedNames).toEqual([
         { name: 'Unasserted_Image', endpoint: 'root', capturedAt: observations.root.capturedAt, identity: { kind: 'unresolved', reason: 'no-assertion' } },
         { name: 'domain.creative.generate_image', endpoint: 'root', capturedAt: observations.root.capturedAt,
-          identity: { kind: 'endpoint-asserted', toolId: 'mcp:Generate_Image', derivation: 'namespaced', registryRecord: 'found' } },
+          identity: { kind: 'endpoint-asserted', toolId: 'mcp:Generate_Image', derivation: 'canonical', registryRecord: 'found' } },
         { name: 'utility.generate_image', endpoint: 'ns:utility', capturedAt: observations['ns:utility'].capturedAt,
-          identity: { kind: 'endpoint-asserted', toolId: 'mcp:Generate_Image', derivation: 'namespaced', registryRecord: 'found' } },
+          identity: { kind: 'endpoint-asserted', toolId: 'mcp:Generate_Image', derivation: 'canonical', registryRecord: 'found' } },
       ]);
       // the observer got the registry IDs of this snapshot, to resolve registryRecord
       expect(observeMany).toHaveBeenCalledWith(expect.any(Array), { registryIds: new Set(ROWS.map((r) => r.id)), refresh: false });

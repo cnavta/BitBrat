@@ -39,7 +39,7 @@ describe('McpImportHandler: happy path (new server)', () => {
     const rows = await h.rows();
     expect(rows.map((r) => r.id).sort()).toEqual(['mcp:ext-fixture/add', 'mcp:ext-fixture/echo']);
     expect(rows.find((r) => r.id === 'mcp:ext-fixture/echo')).toMatchObject({
-      canonicalName: 'ext-fixture.echo', namespaces: ['external'], status: 'active',
+      canonicalName: 'ext-fixture.echo', namespaces: ['external/ext-fixture'], status: 'active',
       rbac: { userRoles: { required: ['admin'] } },
       sourceMetadata: {
         mcpServer: { name: 'ext-fixture' },
@@ -81,8 +81,8 @@ describe('McpImportHandler: happy path (new server)', () => {
       action: 'import',
       serverName: 'ext-fixture',
       tools: [
-        { name: 'echo', exposedName: 'external.ext-fixture.echo', status: 'registered' },
-        { name: 'add', exposedName: 'external.ext-fixture.add', status: 'registered' },
+        { name: 'echo', exposedName: 'ext-fixture.echo', status: 'registered' },
+        { name: 'add', exposedName: 'ext-fixture.add', status: 'registered' },
         { name: 'fail', status: 'skipped', reason: 'FILTERED: not in toolFilter' },
       ],
       summary: { registered: 2, updated: 0, skipped: 1, removed: 0 },

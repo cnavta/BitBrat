@@ -17,7 +17,7 @@ const snapshot = (rows = REGISTRY_ROWS): RegistrySnapshot => ({
 type Served = Array<[name: string, toolId?: string]>;
 const listed = (served: Served) => served.map(([name, toolId]) => ({
   name, description: `about ${name}`, inputSchema: { type: 'object' },
-  ...(toolId && { _meta: { [REGISTRY_META_KEY]: { toolId, derivation: 'namespaced' } } }),
+  ...(toolId && { _meta: { [REGISTRY_META_KEY]: { toolId, derivation: 'canonical' } } }),
 }));
 
 /** What each endpoint advertises in the default scenario. */

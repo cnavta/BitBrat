@@ -257,7 +257,7 @@ class SchedulerServer extends Bit {
   private registerTools() {
     // Just-in-Time Context Provisioning (sprint-328, P0/P1 + sprint-338 P4 RAG): contribute the
     // scheduler usage guide and InternalEventV2 schema pack, expose both as MCP Resources for tool
-    // turns, and bind them to create_schedule so an agent understands both how to use the scheduler
+    // turns, and bind them to schedule.create so an agent understands both how to use the scheduler
     // and that a "prompt" is an AnnotationV1 of kind 'prompt' on a type: 'llm.request.v1' event.
     const schedulerPack = buildSchedulerGuidePack();
     const schemaPack = buildInternalEventSchemaPack();
@@ -283,7 +283,7 @@ class SchedulerServer extends Bit {
     );
 
     this.registerTool(
-      "list_schedules",
+      "schedule.list",
       "List all scheduled events",
       z.object({
         enabledOnly: z.boolean().optional().default(false),
@@ -298,7 +298,7 @@ class SchedulerServer extends Bit {
     );
 
     this.registerTool(
-      "get_schedule",
+      "schedule.get",
       "Get details of a specific scheduled event",
       ScheduleIdSchema,
       async (args) => {
@@ -317,7 +317,7 @@ class SchedulerServer extends Bit {
     );
 
     this.registerToolWithContext(
-      "create_schedule",
+      "schedule.create",
       "Create a new scheduled event. The 'event' is a full InternalEventV2: a 'prompt' is NOT an event type \u2014 it is an AnnotationV1 of kind 'prompt' (event.annotations[]), and the driving event type is typically 'llm.request.v1'. You may set 'event.egress' to address a delivery target, e.g. { connector: 'twitch', destination: 'twitch', channel: '#<channel>' } (egress defaults to { connector: 'system', destination: 'system' } when unset). An optional top-level 'topic' selects the publish topic (one of: internal.ingress.v1, internal.egress.v1; defaults to internal.ingress.v1). See the context://schema/internal-event-v2 resource for the full contract.",
       CreateScheduleSchema,
       async (args) => {
@@ -344,7 +344,7 @@ class SchedulerServer extends Bit {
     );
 
     this.registerTool(
-      "update_schedule",
+      "schedule.update",
       "Update an existing scheduled event",
       UpdateScheduleSchema.extend({ id: z.string() }),
       async (args) => {
@@ -382,7 +382,7 @@ class SchedulerServer extends Bit {
     );
 
     this.registerTool(
-      "delete_schedule",
+      "schedule.delete",
       "Remove a scheduled event",
       ScheduleIdSchema,
       async (args) => {
