@@ -20,8 +20,9 @@ services:
     healthcheck:
       # GET /mcp with the bearer token. The image only serves /mcp (no /sse); a GET
       # without an MCP session answers 400/405, which still proves the server is up
-      # and the token is accepted. Unhealthy: 401 (token mismatch), 5xx, or no answer.
-      test: ["CMD", "node", "-e", "require('http').get({ hostname: 'localhost', port: 8080, path: '/mcp', timeout: 2500, headers: { Authorization: 'Bearer ' + (process.env.MCP_AUTH_TOKEN || '') } }, (res) => { res.resume(); process.exit(res.statusCode === 401 || res.statusCode >= 500 ? 1 : 0); }).on('timeout', () => process.exit(1)).on('error', () => process.exit(1));"]
+      # and the token is accepted. Unhealthy: 401 (token mismatch), 404 (no /mcp, e.g. a
+      # stale pre-/mcp image), 5xx, or no answer.
+      test: ["CMD", "node", "-e", "require('http').get({ hostname: 'localhost', port: 8080, path: '/mcp', timeout: 2500, headers: { Authorization: 'Bearer ' + (process.env.MCP_AUTH_TOKEN || '') } }, (res) => { res.resume(); process.exit(res.statusCode === 401 || res.statusCode === 404 || res.statusCode >= 500 ? 1 : 0); }).on('timeout', () => process.exit(1)).on('error', () => process.exit(1));"]
       interval: 5s
       timeout: 3s
       retries: 10
