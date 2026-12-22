@@ -1,0 +1,11 @@
+id: sprint-384-kmvcr4
+title: Composition Registration & Deferred Bug Fixes
+goal: Fix the registration of compositions, and fix other bugs that were
+  discovered in recent sprints but deferred.
+owner: castiron-cnavta
+createdAt: 2026-12-22T17:09:39.943Z
+status: planning
+baseCommit: 69195c6b202f4b841e1cbf7a5f03de80845850fb
+links:
+  branch: feature/sprint-384-kmvcr4-composition-registration-defer
+notes: Sprint initialized via MCP start-sprint tool
