@@ -17,6 +17,25 @@ import * as yaml from 'js-yaml';
 // not exist on the remote filesystem and GCP auth fails.
 const REMOTE_ADC_RELATIVE_PATH = 'secrets/google-app-creds.json';
 
+/**
+ * Sprint 382: Bits that run a prebuilt registry image (`image:` set, no `entry`) among `names`.
+ *
+ * `docker compose up` only pulls an image that is missing on the host, so a host that already has
+ * `<image>:latest` keeps the old build forever (obs-mcp stayed on 56b3cb75 after f8d0ed32 was pushed).
+ * These services are pulled explicitly before `up`. Built Bits and infrastructure services
+ * (postgres, nats, ...) are not returned, so their behaviour is unchanged.
+ */
+export function prebuiltImageServices(
+  arch: { services?: Record<string, { image?: string; entry?: string } | undefined> },
+  names: readonly string[]
+): string[] {
+  const services = arch.services || {};
+  return [...new Set(names)].filter((name) => {
+    const svc = services[name];
+    return !!svc && typeof svc.image === 'string' && svc.image.trim() !== '' && !svc.entry;
+  });
+}
+
 export interface DockerOrchestratorOptions {
   repoRoot: string;
   target?: string;
@@ -235,6 +254,8 @@ export class DockerOrchestrator {
           await this.executeDockerCompose(targetConfig, rmArgs);
         }
 
+        await this.pullPrebuiltImages(targetConfig, composeArgs, arch, this.options.servicesToStart || services);
+
         // Up all services in one go. Since this runs remotely via SSH (in executeDockerCompose),
         // it doesn't hit local SSH connection limits, and respects COMPOSE_PARALLEL_LIMIT on the remote host.
         // If --service was specified, pass the service names to docker compose up to start only those services.
@@ -283,6 +304,8 @@ export class DockerOrchestrator {
         }
         await this.executeDockerCompose(targetConfig, buildArgs);
 
+        await this.pullPrebuiltImages(targetConfig, composeArgs, arch, services);
+
         const upArgs = [...composeArgs, 'up', '-d', '--no-build'];
         if (this.options.forceRecreate) {
           upArgs.push('--force-recreate');
@@ -298,6 +321,19 @@ export class DockerOrchestrator {
     } finally {
       this.cleanupEnvFile(tempEnvPath);
     }
+  }
+
+  /**
+   * Sprint 382: pull the current registry image of prebuilt-image Bits before `up`, so a tag such as
+   * `:latest` that the host already has is refreshed. A failed pull fails the deploy rather than
+   * silently keeping the old image.
+   * @private
+   */
+  private async pullPrebuiltImages(targetConfig: any, composeArgs: string[], arch: any, candidates: readonly string[]): Promise<void> {
+    const toPull = prebuiltImageServices(arch, candidates);
+    if (toPull.length === 0) return;
+    console.log(`[brat] Pulling prebuilt image(s): ${toPull.join(', ')}`);
+    await this.executeDockerCompose(targetConfig, [...composeArgs, 'pull', ...toPull]);
   }
 
   /**

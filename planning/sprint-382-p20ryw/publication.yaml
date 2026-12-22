@@ -1,0 +1,16 @@
+branch: feature/sprint-382-p20ryw-sprint-obs-mcp-platform-enable
+# The branch's configured upstream was origin/main; it is pushed with an explicit refspec to the feature branch.
+# Sprint commits: 027d5b9d, 778df8a4, cfcdb7c0 (human), 6f5686e6, then the completion commit that adds this file.
+# A file cannot name the commit that contains it, so the final head hash is reported to the human in the handoff.
+headCommit: 6f5686e6
+pushStatus: pushed
+completion:
+  mode: normal
+  declaredAt: 2026-12-22
+  turn: REQ-012
+pr:
+  desired: true
+  owner: human        # the human always creates PRs; the LLM never opens one
+  timing: after the human reviews the pushed branch
+  status: not-planned
+  url: null

@@ -4,7 +4,7 @@ description: >-
   Node/TypeScript, Twurple, Firestore, OpenAI. Deployed on Cloud Run.
 project:
   name: BitBrat Platform
-  version: 0.57.0
+  version: 0.58.0
   status: experimental
   description: >
     A cloud-native microservices suite that listens to Twitch, Kick and other events and provides tools to react to
@@ -1325,9 +1325,14 @@ toolNamespaces:
     tools: ["event-stream-analyzer:observer.*"]
   automation/stream:
     kind: capability
-    description: Control stream production (OBS scenes, sources, media); reserved while obs-mcp is inactive
+    description: Control stream production (OBS scenes, sources, media)
     audience: [operator, reflexes]
-    tools: ["obs-mcp:*"]
+    tools:
+    - "obs-mcp:*-scene-*"
+    - "obs-mcp:*-source-*"
+    - "obs-mcp:obs-*-stream"
+    - "obs-mcp:obs-trigger-hotkey-by-name"
+    - "obs-mcp:obs-trigger-media-input-action"
   admin:
     kind: group
     description: Administer the tool registry, compositions, models and identities
