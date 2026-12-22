@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-384-kmvcr4-backlog
-  updated_at: 2026-12-22T17:11:20Z
+  updated_at: 2026-12-22T19:42:02Z
   status_values:
     - todo
     - in-progress
@@ -21,7 +21,7 @@ items:
     title: composition.register stores a composition on Postgres
     priority: P0
     status: todo
-    approval: pending
+    approval: approved
     owner: llm
     dependencies: []
     blocked_reason: null
@@ -30,41 +30,65 @@ items:
       - A row written by register is read back, compiled and executed by the composition runner; existing hand-inserted rows (image.generate_with_notes:1) still load
       - Re-register and composition.delete work on a registered row
       - "On staging: composition.register through tool-orchestrator stores a new composition, it is listed and callable through its /mcp/<namespace> endpoint without SQL and without a restart"
+      - PostgresCompositionStore stores the raw definition (apiVersion, kind, metadata, spec) in the definition column, never the whole registry record
+      - "query({name, version}) returns only that version: with v1 and v2 stored, get(name, 1) returns v1 and composition.delete of v1 leaves v2 (test runs against the Postgres store's SQL branch and fails on the base code)"
+      - Deleting one version keeps the tool while other versions remain, re-registered from the latest remaining version; deleting the last version removes the tool
+      - composition.register returns an error when the tool registry write fails, instead of reporting success
     evidence: []
     notes: "Source: sprint-381 FOLLOW-001 / OBS-006, evidence/bl-017-composition.md finding 1. Confirmed at base 69195c6b: postgres-composition-store.ts put() requires top-level metadata+spec; registry.ts:293 passes {id,name,version,contentHash,definition,compiled}."
-    updated_at: 2026-12-22T17:11:20Z
+    updated_at: 2026-12-22T19:42:02Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
         to: todo
         reason: Backlog of deferred bugs found by scanning sprints 382, 381, 75, 74 and 73 (REQ-002); awaiting human approval
         turn_id: REQ-002
+      - at: 2026-12-22T19:41:18Z
+        from: todo
+        to: todo
+        reason: "Human accepted the revised scope: stored shape, version-aware lookup, delete and false-success fixes"
+        turn_id: REQ-005
+      - at: 2026-12-22T19:42:02Z
+        from: todo
+        to: todo
+        reason: Human set the scope to P0-P2; implementation still waits for execution plan approval
+        turn_id: REQ-005
   - id: BL-002
-    title: Tool execution refuses tools outside the caller's namespaces (POST /v1/tools/:tool and ToolGateway.execute)
+    title: Tool execution refuses tools in unassigned/* for every caller (POST /v1/tools/:tool and ToolGateway.execute)
     priority: P1
     status: todo
-    approval: pending
+    approval: approved
     owner: partnership
     dependencies: []
     blocked_reason: null
     acceptance:
-      - "Human decides the rule: which callers (reflex REST path, MCP token, compositions) may execute which namespaces, and how unassigned/* is treated"
-      - A tool in unassigned/<origin> is refused by POST /v1/tools/:tool with a clear error; test fails on the base code
+      - "Rule (human, REQ-005): a tool in unassigned/<origin> is refused for every caller (reflex REST path, MCP token, compositions); per-caller namespace rules are out of scope"
+      - POST /v1/tools/:tool and ToolGateway.execute refuse such a tool with a clear error; test fails on the base code
       - Reflexes that call mapped tools (e.g. mcp:obs-trigger-media-input-action, mcp:counter.increment) still execute on staging
     evidence: []
     notes: "Source: sprint-382 FOLLOW-001 (high) / OBS-005 / LEARN-003. 99 OBS tools in unassigned/obs-mcp are callable by registry ID with the MCP token. Needs a design decision before coding."
-    updated_at: 2026-12-22T17:11:20Z
+    updated_at: 2026-12-22T19:42:02Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
         to: todo
         reason: Backlog of deferred bugs found by scanning sprints 382, 381, 75, 74 and 73 (REQ-002); awaiting human approval
         turn_id: REQ-002
+      - at: 2026-12-22T19:42:02Z
+        from: todo
+        to: todo
+        reason: "Human accepted the suggested rule: refuse unassigned/* for all callers first; per-caller rules later"
+        turn_id: REQ-005
+      - at: 2026-12-22T19:42:02Z
+        from: todo
+        to: todo
+        reason: Human set the scope to P0-P2; implementation still waits for execution plan approval
+        turn_id: REQ-005
   - id: BL-003
     title: brat bit deploy reports failure when a container exits after start
     priority: P1
     status: todo
-    approval: pending
+    approval: approved
     owner: llm
     dependencies: []
     blocked_reason: null
@@ -74,18 +98,23 @@ items:
       - "Tests cover: container exits at startup -> deploy result failed, non-zero exit"
     evidence: []
     notes: "Source: sprint-381 FOLLOW-007 (high) / OBS-008: --all deploy said 20 succeeded while admin-ui crash-exited for 9 hours. The 'one source for staging overlays/secrets across worktrees' half of that follow-up is a human process decision and is not in this item."
-    updated_at: 2026-12-22T17:11:20Z
+    updated_at: 2026-12-22T19:42:02Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
         to: todo
         reason: Backlog of deferred bugs found by scanning sprints 382, 381, 75, 74 and 73 (REQ-002); awaiting human approval
         turn_id: REQ-002
+      - at: 2026-12-22T19:42:02Z
+        from: todo
+        to: todo
+        reason: Human set the scope to P0-P2; implementation still waits for execution plan approval
+        turn_id: REQ-005
   - id: BL-004
     title: Namespace sync publishes a tool event when it rewrites rows
     priority: P1
     status: todo
-    approval: pending
+    approval: approved
     owner: llm
     dependencies: []
     blocked_reason: null
@@ -94,18 +123,23 @@ items:
       - "On staging: after a namespace change, llm-bot's tool count updates without a restart"
     evidence: []
     notes: "Source: sprint-381 FOLLOW-002 (medium) / OBS-005 / LEARN-003. namespace-sync.ts has no publish call at base."
-    updated_at: 2026-12-22T17:11:20Z
+    updated_at: 2026-12-22T19:42:02Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
         to: todo
         reason: Backlog of deferred bugs found by scanning sprints 382, 381, 75, 74 and 73 (REQ-002); awaiting human approval
         turn_id: REQ-002
+      - at: 2026-12-22T19:42:02Z
+        from: todo
+        to: todo
+        reason: Human set the scope to P0-P2; implementation still waits for execution plan approval
+        turn_id: REQ-005
   - id: BL-005
     title: Context deploys use the secure directory of the target environment
     priority: P1
     status: todo
-    approval: pending
+    approval: approved
     owner: llm
     dependencies: []
     blocked_reason: null
@@ -114,18 +148,23 @@ items:
       - down(), ps() and logs() on a remote context do not run the remote cleanup and file sync
     evidence: []
     notes: "Source: sprint-74 FOLLOW-003 (medium). tools/brat/src/orchestration/docker/orchestrator.ts lines 583, 659, 791: envName = options.env || target.env || 'local'."
-    updated_at: 2026-12-22T17:11:20Z
+    updated_at: 2026-12-22T19:42:02Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
         to: todo
         reason: Backlog of deferred bugs found by scanning sprints 382, 381, 75, 74 and 73 (REQ-002); awaiting human approval
         turn_id: REQ-002
+      - at: 2026-12-22T19:42:02Z
+        from: todo
+        to: todo
+        reason: Human set the scope to P0-P2; implementation still waits for execution plan approval
+        turn_id: REQ-005
   - id: BL-006
     title: Provisioning an agent-dev context does not overwrite the repository's .env.brat
     priority: P1
     status: todo
-    approval: pending
+    approval: approved
     owner: llm
     dependencies: []
     blocked_reason: null
@@ -134,39 +173,54 @@ items:
       - Test fails on the base code
     evidence: []
     notes: "Source: sprint-74 FOLLOW-004 (medium). tools/brat/src/commands/context/create.ts:544."
-    updated_at: 2026-12-22T17:11:20Z
+    updated_at: 2026-12-22T19:42:02Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
         to: todo
         reason: Backlog of deferred bugs found by scanning sprints 382, 381, 75, 74 and 73 (REQ-002); awaiting human approval
         turn_id: REQ-002
+      - at: 2026-12-22T19:42:02Z
+        from: todo
+        to: todo
+        reason: Human set the scope to P0-P2; implementation still waits for execution plan approval
+        turn_id: REQ-005
   - id: BL-007
     title: image.generate_with_notes reads the caller's notes instead of a hard-coded user key
     priority: P2
     status: todo
-    approval: pending
+    approval: approved
     owner: partnership
     dependencies:
       - BL-001
     blocked_reason: null
     acceptance:
-      - The composition derives the notes key from the calling user's identity (human confirms the key rule)
+      - The composition reads user.fact.<platform>:<userId>.notes for the calling user (key rule chosen by the human, REQ-005); no user ID is hard-coded
       - The updated definition is stored with composition.register (no SQL) and returns an image on staging using the caller's notes
     evidence: []
     notes: "Source: sprint-381 FOLLOW-005. Key is fixed to user.fact.slack:UB1993GLB.notes in examples/compositions/image-generate-with-notes.yaml. Also serves as the end-to-end proof of BL-001."
-    updated_at: 2026-12-22T17:11:20Z
+    updated_at: 2026-12-22T19:42:02Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
         to: todo
         reason: Backlog of deferred bugs found by scanning sprints 382, 381, 75, 74 and 73 (REQ-002); awaiting human approval
         turn_id: REQ-002
+      - at: 2026-12-22T19:42:02Z
+        from: todo
+        to: todo
+        reason: Human accepted the suggested notes key rule
+        turn_id: REQ-005
+      - at: 2026-12-22T19:42:02Z
+        from: todo
+        to: todo
+        reason: Human set the scope to P0-P2; implementation still waits for execution plan approval
+        turn_id: REQ-005
   - id: BL-008
     title: admin-ui keeps a stable host port on --all deploys
     priority: P2
     status: todo
-    approval: pending
+    approval: approved
     owner: llm
     dependencies: []
     blocked_reason: null
@@ -175,18 +229,23 @@ items:
       - The ADMIN_UI_HOST_PORT pin in the staging overlay is no longer needed for port stability
     evidence: []
     notes: "Source: sprint-75 FOLLOW-001 (medium) / OBS-005 / D-22. Worked around in sprint-381 by pinning ADMIN_UI_HOST_PORT=3028 in a git-ignored overlay."
-    updated_at: 2026-12-22T17:11:20Z
+    updated_at: 2026-12-22T19:42:02Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
         to: todo
         reason: Backlog of deferred bugs found by scanning sprints 382, 381, 75, 74 and 73 (REQ-002); awaiting human approval
         turn_id: REQ-002
+      - at: 2026-12-22T19:42:02Z
+        from: todo
+        to: todo
+        reason: Human set the scope to P0-P2; implementation still waits for execution plan approval
+        turn_id: REQ-005
   - id: BL-009
     title: Find and fix the intermittent failure in src/services/oauth/routes.test.ts
     priority: P2
     status: todo
-    approval: pending
+    approval: approved
     owner: llm
     dependencies: []
     blocked_reason: null
@@ -195,13 +254,18 @@ items:
       - "If a cause is found: fix with a test that fails without it"
     evidence: []
     notes: "Source: sprint-75 FOLLOW-003 (medium) / OBS-006. One uncaptured failure in a full run."
-    updated_at: 2026-12-22T17:11:20Z
+    updated_at: 2026-12-22T19:42:02Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
         to: todo
         reason: Backlog of deferred bugs found by scanning sprints 382, 381, 75, 74 and 73 (REQ-002); awaiting human approval
         turn_id: REQ-002
+      - at: 2026-12-22T19:42:02Z
+        from: todo
+        to: todo
+        reason: Human set the scope to P0-P2; implementation still waits for execution plan approval
+        turn_id: REQ-005
   - id: BL-010
     title: Remove the duplicate per-row namespace sync in apply mode
     priority: P3
@@ -243,7 +307,7 @@ items:
   - id: BL-012
     title: Remove or implement the 'conditional' composition strategy that throws 'not yet implemented'
     priority: P3
-    status: todo
+    status: deferred
     approval: pending
     owner: partnership
     dependencies: []
@@ -253,13 +317,18 @@ items:
       - No production path throws 'Conditional composition not yet implemented' (tool-gateway.ts:1345)
     evidence: []
     notes: "Source: sprint-381 verification report, Deferred. Only reached when no composition runner is set."
-    updated_at: 2026-12-22T17:11:20Z
+    updated_at: 2026-12-22T19:42:02Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
         to: todo
         reason: Backlog of deferred bugs found by scanning sprints 382, 381, 75, 74 and 73 (REQ-002); awaiting human approval
         turn_id: REQ-002
+      - at: 2026-12-22T19:42:02Z
+        from: todo
+        to: deferred
+        reason: "Human: not implementing right now"
+        turn_id: REQ-005
   - id: BL-013
     title: admin-ui's bit.* control-plane tools appear in the tool registry
     priority: P3

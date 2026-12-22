@@ -54,3 +54,33 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Prompt**: "Create a handoff document for a different agent to handle this sprint"
 **Interpretation**: Write a self-contained document so another agent can take over the sprint from its current planning state. No scope or backlog change.
 **Result**: `planning/sprint-384-kmvcr4/handoff.md` (state, backlog summary, BL-001 detail, open human decisions, next steps, environment notes, sources). Sprint status unchanged (`planning`); no item approved.
+
+## Request 4 (REQ-004)
+**Timestamp**: 2026-12-22T18:05:00Z (approximate)
+**Prompt**: "Please familiarize yourself with the documentation in the sprint-384 planning directory and prepare for backlog execution. Do not start until I say."
+**Interpretation**: Read-only preparation. No file changed.
+**Result**: Reported that sprint-382 is merged (Release 0.58.0), that BL-001 is larger than described (stored shape, version ignored in lookups, delete removes the tool too early, register reports success on a failed registry write), and seven decisions for the human.
+
+## Request 5 (REQ-005)
+**Timestamp**: 2026-12-22T19:45:00Z (approximate)
+**Prompt**: Answers to the seven decisions, plus: raise the scope with `agent.sendProgressUpdate` as a P1 item right after the composition fix, consider other locations such as the utility Bit, and write a document recommending a path forward that becomes backlog items after approval.
+
+**Decisions (human)**:
+1. Scope: P0-P2 (BL-001 to BL-009).
+2. BL-001: include the revised scope.
+3. BL-002: refuse `unassigned/*` for every caller first; per-caller rules later.
+4. BL-007: notes key `user.fact.<platform>:<userId>.notes`.
+5. BL-012: not implementing right now (deferred).
+6. Protocol: use the updated `AGENTS.md` (committed on this branch by the human, `f4ceb848`).
+7. `agent.sendProgressUpdate`: in scope as P1, directly after BL-001.
+
+**Actions**:
+- Backlog (via `backlog-write`): BL-001, BL-002 and BL-007 acceptance revised; BL-012 deferred; BL-001 to BL-009 approved for scope. Other P3 items unchanged (outside the approved scope).
+- Manifest: goal extended with the progress tool; `baseCommit` updated to `50613c68`, the commit the branch now starts from (the branch had already been rebased when this turn began).
+- Wrote `progress-update-tool-recommendation.md`. Its backlog items are not added yet; they wait for approval.
+
+**Evidence**:
+- Throwaway Jest probe outside the repository (deleted): a base-class Bit handler received no `correlationId` or `userId`; `extra.mcpReq._meta` held both.
+- Read-only staging query: 0 registry rows for the progress tool; 0 stored compositions using it. Nothing was written to staging.
+
+**State**: `planning`. No code changed. Next: approval of the recommendation, then backlog items, `execution-plan.md` and `validate_deliverable.sh`.
