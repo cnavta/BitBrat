@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-382-p20ryw-backlog
-  updated_at: 2026-12-21T15:52:40Z
+  updated_at: 2026-12-22T17:00:00Z
   status_values:
     - todo
     - in-progress
@@ -12,8 +12,229 @@ meta:
     - pending
     - approved
     - not-required
+  notes: |
+    Items were created after the fact from the human's numbered task list (REQ-002) and later requests.
+    The human's list served as the approved plan; there is no execution-plan.md (see verification-report.md,
+    Deviations). Item numbering does not follow the human's step numbers: BL-001 = step 2, BL-002 = step 3,
+    BL-003 = step 4, BL-004 = step 5, BL-005 = step 6.
 sprint:
   id: sprint-382-p20ryw
-  goal: Short, focused sprint to get the obs-mcp service up and running on the platform. Scope to be defined by the human's next task.
-  status: planning
-items: []
+  goal: Get the obs-mcp service running on the platform (staging), its tools registered, and the OBS reflexes working end to end.
+  status: complete
+items:
+  - id: BL-001
+    title: obs-mcp health check calls /mcp with the bearer token
+    priority: P1
+    status: done
+    approval: approved
+    owner: llm
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - obs-mcp.compose.yaml checks GET /mcp with the bearer token instead of GET /sse
+      - 401 or 5xx (or no answer) is unhealthy; other responses are healthy
+      - The exact command passes on image f8d0ed32 with the right token and fails with a wrong token or nothing listening
+    evidence:
+      - commit 027d5b9d (infrastructure/docker-compose/services/obs-mcp.compose.yaml)
+      - "REQ-002: f8d0ed32 run locally: GET /mcp -> 400 right token, 401 wrong token; command exits 0 / 1 / 1"
+      - "REQ-003: staging container runs the new check"
+    updated_at: 2026-12-21T16:00:00Z
+    history:
+      - at: 2026-12-21T15:55:00Z
+        from: null
+        to: in-progress
+        reason: Human task list step 2
+        turn_id: REQ-002
+      - at: 2026-12-21T16:00:00Z
+        from: in-progress
+        to: done
+        reason: Health check changed and tested against f8d0ed32
+        turn_id: REQ-002
+
+  - id: BL-002
+    title: obs-mcp on staging runs f8d0ed32 and is healthy
+    priority: P1
+    status: done
+    approval: approved
+    owner: partnership
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - gcloud token checked by exit code before the deploy
+      - The human runs bit deploy obs-mcp --context staging
+      - bitbrat-staging-obs-mcp-1 runs sha256:f8d0ed32... and is healthy
+    evidence:
+      - "REQ-002: gcloud auth print-access-token exit 0"
+      - "REQ-003: first deploy left the container on 56b3cb75 (host :latest not pulled)"
+      - "REQ-004: after the human pulled the image and redeployed: image f8d0ed32, healthy"
+      - "REQ-011: still f8d0ed32 and healthy after the BL-007 deploy"
+    updated_at: 2026-12-21T21:25:00Z
+    history:
+      - at: 2026-12-21T16:00:00Z
+        from: null
+        to: in-progress
+        reason: Paused for the human's deploy (human task list step 3)
+        turn_id: REQ-002
+      - at: 2026-12-21T16:25:00Z
+        from: in-progress
+        to: blocked
+        reason: Deploy did not pull the new :latest; staging still on 56b3cb75
+        turn_id: REQ-003
+      - at: 2026-12-21T21:25:00Z
+        from: blocked
+        to: done
+        reason: Human pulled the image and redeployed; digest and health confirmed
+        turn_id: REQ-004
+
+  - id: BL-003
+    title: obs-mcp tools register in tool-orchestrator under the architecture.yaml namespace mapping
+    priority: P1
+    status: done
+    approval: approved
+    owner: partnership
+    dependencies: [BL-002]
+    blocked_reason: null
+    acceptance:
+      - tool-orchestrator connects to obs-mcp and stops logging connect_error
+      - mcp:obs-* rows land in automation/stream as mapped by architecture.yaml (revised REQ-005; the human narrowed the patterns, so the other obs tools intentionally stay in unassigned/obs-mcp)
+      - The reflex target IDs mcp:obs-set-scene-item-enabled and mcp:obs-trigger-media-input-action are in automation/stream
+      - llm-bot restarted only if it should see the tools
+    evidence:
+      - "REQ-004: mcp.client_manager.connected (obs-mcp) 2026-12-21T20:27:31Z, 0 connect_error after 20:30Z"
+      - "REQ-004: 127 mcp:obs-* rows active; 27 automation/stream, 100 unassigned/obs-mcp (intended, REQ-005)"
+      - "REQ-006: after the human added obs-trigger-media-input-action, both reflex target IDs in automation/stream"
+      - "REQ-004: llm-bot TOOL_ORCHESTRATOR_NAMESPACES are chat/* only; no restart needed"
+      - "Human commits in base 69195c6b..: architecture.yaml patterns (027d5b9d), description (cfcdb7c0)"
+    updated_at: 2026-12-22T00:55:00Z
+    history:
+      - at: 2026-12-21T21:25:00Z
+        from: null
+        to: in-progress
+        reason: Human task list step 4
+        turn_id: REQ-004
+      - at: 2026-12-21T21:40:00Z
+        from: in-progress
+        to: in-progress
+        reason: Acceptance revised; the human narrowed the automation/stream patterns on purpose
+        turn_id: REQ-005
+      - at: 2026-12-22T00:55:00Z
+        from: in-progress
+        to: done
+        reason: Human added obs-trigger-media-input-action; both reflex targets mapped
+        turn_id: REQ-006
+
+  - id: BL-004
+    title: The 5 OBS reflex rows name mcp:obs-* tools
+    priority: P1
+    status: done
+    approval: approved
+    owner: llm
+    dependencies: [BL-003]
+    blocked_reason: null
+    acceptance:
+      - Rows backed up before the change
+      - Dry run first (rolled back) shows exactly the 5 rows change and each new ID resolves in platform_tool_registry
+      - reflex-obs-fail, reflex-obs-biff, reflex-obs-powned, reflex-1787020618905-qo4yiw6, reflex-1787262508147-w6t3bek use mcp:obs-...
+      - No reflex row still contains mcp_obs-
+    evidence:
+      - "REQ-005: rolled-back dry run UPDATE 5, all new IDs resolve"
+      - "REQ-007: staging table reflexes_backup_s382 (5 rows); UPDATE 5; join shows each tool in automation/stream; still_old 0"
+    updated_at: 2026-12-22T00:56:00Z
+    history:
+      - at: 2026-12-21T21:40:00Z
+        from: null
+        to: in-progress
+        reason: Dry run prepared (human task list step 5)
+        turn_id: REQ-005
+      - at: 2026-12-22T00:56:00Z
+        from: in-progress
+        to: done
+        reason: Human said continue; backup and update applied
+        turn_id: REQ-007
+
+  - id: BL-005
+    title: An OBS reflex runs its tool end to end on staging
+    priority: P1
+    status: done
+    approval: approved
+    owner: llm
+    dependencies: [BL-004]
+    blocked_reason: null
+    acceptance:
+      - One OBS reflex triggered through chat
+      - tool-orchestrator logs show the obs-mcp tool ran successfully
+    evidence:
+      - "REQ-007: message_send '!quack' (staging, api), correlation a3a6bacffffb68b65ba72d875c59d531"
+      - "REQ-007: reflex 'Reflex execution successful' tool mcp:obs-trigger-media-input-action; tool-orchestrator rest_api.tool_execution.success 159 ms on obs-mcp; obs-mcp POST /mcp; OBS connected since 00:50:00Z"
+      - "On-screen effect not observed by the LLM (no screen access); left to the human"
+    updated_at: 2026-12-22T00:57:00Z
+    history:
+      - at: 2026-12-22T00:56:00Z
+        from: null
+        to: in-progress
+        reason: Human task list step 6
+        turn_id: REQ-007
+      - at: 2026-12-22T00:57:00Z
+        from: in-progress
+        to: done
+        reason: Tool execution confirmed in logs
+        turn_id: REQ-007
+
+  - id: BL-006
+    title: obs-mcp health check treats 404 as unhealthy
+    priority: P2
+    status: done
+    approval: approved
+    owner: llm
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - The pre-/mcp image (56b3cb75) fails the check; f8d0ed32 passes
+      - Wrong token and nothing listening still fail
+    evidence:
+      - commit 778df8a4
+      - "REQ-008: f8d0ed32 exit 0; 56b3cb75 exit 1; wrong token 1; nothing listening 1; live staging container 0"
+      - "REQ-011: staging container health check contains statusCode === 404"
+    updated_at: 2026-12-22T01:00:00Z
+    history:
+      - at: 2026-12-22T00:58:00Z
+        from: null
+        to: in-progress
+        reason: Human asked to resolve the 404 issue
+        turn_id: REQ-008
+      - at: 2026-12-22T01:00:00Z
+        from: in-progress
+        to: done
+        reason: Changed, tested on both images, committed
+        turn_id: REQ-008
+
+  - id: BL-007
+    title: bit deploy pulls prebuilt-image Bits before docker compose up
+    priority: P2
+    status: done
+    approval: approved
+    owner: llm
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - Bits with image and no entry in architecture.yaml are pulled before up (remote and local, single and bulk)
+      - Built Bits and infrastructure services are not pulled
+      - A failed pull fails the deploy; dry run runs nothing
+      - A real staging deploy of obs-mcp logs the pull and succeeds
+    evidence:
+      - commit 6f5686e6 (tools/brat/src/orchestration/docker/orchestrator.ts, orchestrator.prebuilt-pull.spec.ts)
+      - "REQ-010: 8 new tests; orchestrator suites 114 passed; deployment + bit suites 92 passed; npm run build OK; staging --dry-run planned pull obs-mcp and changed nothing"
+      - "REQ-011: human's staging deploy logged 'Pulling prebuilt image(s): obs-mcp' and 'Pulled'; obs-mcp f8d0ed32, healthy"
+      - "Not yet observed: a newer registry :latest replacing the host copy (latest unchanged during the sprint)"
+    updated_at: 2026-12-22T16:45:00Z
+    history:
+      - at: 2026-12-22T15:00:00Z
+        from: null
+        to: in-progress
+        reason: Human asked to fix it now
+        turn_id: REQ-010
+      - at: 2026-12-22T16:45:00Z
+        from: in-progress
+        to: done
+        reason: Staging deploy output confirmed the pull
+        turn_id: REQ-011
