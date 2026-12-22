@@ -1325,7 +1325,7 @@ toolNamespaces:
     tools: ["event-stream-analyzer:observer.*"]
   automation/stream:
     kind: capability
-    description: Control stream production (OBS scenes, sources, media); reserved while obs-mcp is inactive
+    description: Control stream production (OBS scenes, sources, media)
     audience: [operator, reflexes]
     tools:
     - "obs-mcp:*-scene-*"
