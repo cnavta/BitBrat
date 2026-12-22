@@ -19,6 +19,7 @@ import type {
 import type { ResolvedContext } from '../../context/types';
 import type { SecureFile } from '../../config/types';
 import { DockerOrchestrator, DockerOrchestratorOptions } from '../docker/orchestrator';
+import { ContainerStartError } from '../docker/start-check';
 import { SecureFilesValidator } from '../../validation/secure-files-validator';
 import { ComposeMerger } from '../docker/compose-merger';
 import { InfrastructureRegistry } from '../../infrastructure/registry';
@@ -229,6 +230,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
     // Sprint 74 (BL-004): the copy of the minimal compose file on a remote host, removed in `finally`.
     let remoteTempCompose: { sshHost: string; path: string } | null = null;
 
+    let orchestrator: DockerOrchestrator | undefined;
     try {
       // Extract deployment options from plan metadata
       const deployOptions = (plan.metadata.deployOptions || {}) as DeployOptions;
@@ -551,7 +553,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
       };
 
       // Create orchestrator and execute deployment
-      const orchestrator = new DockerOrchestrator(orchestratorOptions);
+      orchestrator = new DockerOrchestrator(orchestratorOptions);
 
       // ============================================================================
       // HOOK 2: PRE-BUILD (Sprint 15)
@@ -679,6 +681,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
         durationMs,
         metadata: {
           containerId: `bitbrat-${plan.context.name}-${plan.service.name}`, // Docker Compose container naming
+          warnings: orchestrator.warnings,
         },
       };
     } catch (error: any) {
@@ -690,6 +693,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
         service: plan.service.name,
         durationMs,
         error: error.message || String(error),
+        metadata: { warnings: orchestrator?.warnings },
       };
     } finally {
       // Sprint 49: ALWAYS delete temp compose file (success, failure, or early error)
@@ -1024,6 +1028,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
     // Sprint 15: Determine if this is a remote deployment
     const isRemote = context.deployment?.docker?.host?.startsWith('ssh://') || false;
     const serviceNames = services.map((s) => s.name);
+    let orchestrator: DockerOrchestrator | undefined;
 
     try {
       // ============================================================================
@@ -1653,7 +1658,7 @@ export class DockerComposeStrategy implements DeploymentStrategy {
         `[docker-compose-strategy] Orchestrator options: composeFile=${composeFilePath}, allServiceNames=${serviceNames.length} services`
       );
 
-      const orchestrator = new DockerOrchestrator(orchestratorOptions);
+      orchestrator = new DockerOrchestrator(orchestratorOptions);
 
       // ============================================================================
       // HOOK 2: PRE-BUILD (Sprint 15)
@@ -1785,10 +1790,27 @@ export class DockerComposeStrategy implements DeploymentStrategy {
         durationMs,
         metadata: {
           containerId: `bitbrat-${context.name}-${service.name}`,
+          warnings: orchestrator?.warnings,
         },
       }));
     } catch (error: any) {
       const durationMs = Date.now() - startTime;
+
+      // Sprint 384 (BL-003): everything was started, but some services did not stay up. Only those failed; the
+      // containers are left as they are, for their logs.
+      if (error instanceof ContainerStartError) {
+        console.error(`[docker-compose-strategy] ${error.message}`);
+        const reasons = new Map(error.failures.map((f) => [f.service, f.reason]));
+        const deployed = new Set(services.map((s) => s.name));
+        const infrastructure = error.failures.filter((f) => !deployed.has(f.service)).map((f) => f.service);
+        return [...services.map((s) => s.name), ...infrastructure].map((name) => ({
+          status: reasons.has(name) ? ('failed' as const) : ('success' as const),
+          service: name,
+          durationMs,
+          ...(reasons.has(name) && { error: reasons.get(name) }),
+          metadata: { containerId: `bitbrat-${context.name}-${name}`, warnings: orchestrator?.warnings },
+        }));
+      }
 
       console.error(`[docker-compose-strategy] Bulk deployment failed: ${error.message}`);
 

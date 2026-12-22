@@ -263,3 +263,14 @@ export class StrategyFactory {
     }
   }
 }
+
+/** The lines `brat bit deploy` ends with. `--all` gives every service the same warnings, so each is shown once. */
+export function deploySummary(results: readonly Pick<DeploymentResult, 'status' | 'service' | 'error' | 'metadata'>[]): string[] {
+  const failed = results.filter((r) => r.status === 'failed');
+  const warnings = new Set(results.flatMap((r) => (r.metadata?.warnings as string[] | undefined) ?? []));
+  return [
+    `Deployment complete: ${results.filter((r) => r.status === 'success').length} succeeded, ${failed.length} failed`,
+    ...failed.map((r) => `  FAILED ${r.service}: ${r.error}`),
+    ...[...warnings].map((w) => `  WARN: ${w}`),
+  ];
+}

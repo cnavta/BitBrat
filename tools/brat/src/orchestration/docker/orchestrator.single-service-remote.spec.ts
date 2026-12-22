@@ -23,14 +23,15 @@ describe('DockerOrchestrator single-service deploy on a remote host (Sprint 74 B
   let repoRoot: string;
   const target = { host: 'ssh://root@staging.example', remoteDir: REMOTE_DIR };
 
-  /** The docker compose argument lists that were run on the remote host, in order. */
+  /** The docker compose argument lists that were run on the remote host, in order, without the read-only checks after `up`. */
   function remoteComposeCommands(): string[] {
     return execCmdMock.mock.calls
       .filter(([cmd, args]) => cmd === 'ssh' && String(args[1]).includes('docker compose'))
       .map(([, args]) => {
         const m = /COMPOSE_PROJECT_NAME=\S+ docker compose (.*?) \|\| /.exec(String(args[1]));
         return m ? m[1] : String(args[1]);
-      });
+      })
+      .filter((c) => !/ (ps|config) /.test(c));
   }
 
   function makeOrchestrator(extra: Record<string, unknown> = {}): DockerOrchestrator {
@@ -81,7 +82,7 @@ describe('DockerOrchestrator single-service deploy on a remote host (Sprint 74 B
     await makeOrchestrator().up();
 
     const ssh = execCmdMock.mock.calls.filter(([cmd, args]) => cmd === 'ssh' && String(args[1]).includes('docker compose'));
-    expect(ssh).toHaveLength(3);
+    expect(ssh).toHaveLength(5); // base image, build, up, and the two checks after it (Sprint 384)
     for (const [, args] of ssh) {
       expect(args[0]).toBe('root@staging.example');
       expect(String(args[1])).toContain(`cd "${REMOTE_DIR}" && `);

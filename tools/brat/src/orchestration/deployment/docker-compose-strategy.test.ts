@@ -102,6 +102,10 @@ jest.mock('../../infrastructure/registry', () => {
   };
 });
 
+import { DockerOrchestrator } from '../docker/orchestrator';
+import { ContainerStartError } from '../docker/start-check';
+import { deploySummary } from './strategy';
+
 // Mock DockerOrchestrator
 jest.mock('../docker/orchestrator', () => ({
   DockerOrchestrator: jest.fn().mockImplementation(() => ({
@@ -453,6 +457,33 @@ services:
       expect(results[0].service).toBe('service-a');
       expect(results[1].service).toBe('service-b');
       expect(results[2].service).toBe('service-c');
+    });
+
+    it('fails only the services that did not stay up, and passes on the warnings (Sprint 384, BL-003)', async () => {
+      mockFs.existsSync.mockImplementation((path: any) => !(typeof path === 'string' && path.includes('services/')));
+      mockReadFile.mockResolvedValue('services:\n  service-a:\n    image: a\n  service-b:\n    image: b\n  service-c:\n    image: c\n');
+      (DockerOrchestrator as unknown as jest.Mock).mockImplementationOnce(() => ({
+        warnings: ['Compose variable is not set: X'],
+        up: jest.fn().mockRejectedValue(new ContainerStartError([
+          { service: 'service-b', reason: 'exited with code 1' },
+          { service: 'nats', reason: 'health check fails' },
+        ])),
+      }));
+
+      const results = await strategy.deployAll(mockServices, mockContext, {});
+
+      expect(results.map((r) => [r.service, r.status, r.error])).toEqual([
+        ['service-a', 'success', undefined],
+        ['service-b', 'failed', 'exited with code 1'],
+        ['service-c', 'success', undefined],
+        ['nats', 'failed', 'health check fails'],
+      ]);
+      expect(deploySummary(results)).toEqual([
+        'Deployment complete: 2 succeeded, 2 failed',
+        '  FAILED service-b: exited with code 1',
+        '  FAILED nats: health check fails',
+        '  WARN: Compose variable is not set: X',
+      ]);
     });
 
     it('should collect and merge service-specific compose files', async () => {

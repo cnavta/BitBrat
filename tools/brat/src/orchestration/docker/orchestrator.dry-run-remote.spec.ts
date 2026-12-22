@@ -140,7 +140,7 @@ describe('DockerOrchestrator dry run on a remote host (Sprint 74 BL-006)', () =>
     expect(run.some((c) => c.startsWith(`ssh ${SSH_HOST} cd "${REMOTE_DIR}" && rm -rf `))).toBe(true);
     expect(run.some((c) => c.startsWith('rsync -azR ') && c.endsWith(`${SSH_HOST}:${REMOTE_DIR}`))).toBe(true);
     expect(run.some((c) => c.startsWith('scp ') && c.includes('gcp-credentials.json'))).toBe(true);
-    expect(run.filter((c) => c.includes('docker compose'))).toHaveLength(4);
+    expect(run.filter((c) => c.includes('docker compose'))).toHaveLength(6); // the last two are the read-only checks after `up` (Sprint 384)
     expect(logged()).not.toContain('[dry-run]');
   });
   describe('the admin-ui web application (Sprint 75, BL-020)', () => {

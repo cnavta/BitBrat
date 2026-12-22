@@ -538,10 +538,11 @@ export async function scaffoldEnvironment(repoRoot: string, contextName: string,
     console.log(`   Infrastructure: ${Array.from(infrastructure).join(', ')}`);
 
     // Sprint 25: Generate .env.brat file with required defaults for Docker Compose
-    // Place at project root since Docker Compose runs with --project-directory .
+    // Sprint 384 (BL-006): in the context's own directory. A deploy writes the root .env.brat itself; writing it
+    // here replaced the file of whichever context was in use.
     console.log();
     console.log('Generating .env.brat file...');
-    const envBratPath = path.join(repoRoot, '.env.brat');
+    const envBratPath = path.join(envDir, '.env.brat');
     const envBratContent = generateEnvBrat(contextName, contextConfig);
     fs.writeFileSync(envBratPath, envBratContent, 'utf8');
     console.log(`   Generated: ${envBratPath}`);

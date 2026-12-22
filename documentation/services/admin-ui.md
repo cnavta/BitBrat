@@ -9,7 +9,7 @@ admin-ui (Sprint 75) is a Bit that serves an operator web application at `/` and
 | Shared contracts | `src/types/tool-workbench.ts` (Zod schemas used by the Bit, the web application (`@contracts`) and the dev MCP tools) |
 | Profile / kind | `gateway` / `gateway`, category `platform` |
 | MCP exposure | `platform-only`: only the `bit.*` control plane. The read API is HTTP, so tool-orchestrator never aggregates it into the chat LLM's tools |
-| Host port | `ADMIN_UI_HOST_PORT`, otherwise auto-assigned by PortManager (it can change between `--all` deploys; see [Deployment](#deployment)) |
+| Host port | `ADMIN_UI_HOST_PORT`, otherwise assigned by PortManager on the first deploy and kept by later ones (see [Deployment](#deployment)) |
 | Reads | tool-orchestrator (`/mcp`, `/mcp/<namespace>`, registry tools, `tool.explain`), llm-bot `GET /_debug/mcp`, PostgreSQL `api_tokens` and `auth_users` (read only) |
 
 ---
@@ -120,7 +120,7 @@ npm run brat -- bit deploy admin-ui --context staging
 ```
 
 - The image build runs `npm --prefix web/admin-ui ci && npm --prefix web/admin-ui run build` in the builder stage (`Dockerfile.base`); the staging sync list includes `web` without `node_modules` and `dist`.
-- `ADMIN_UI_PUBLIC_URL` must match how operators reach the Bit. The port is **not pinned** (Sprint 75 decision, REQ-010): PortManager can move admin-ui (staging moved it 3027 → 3028), so check `docker ps` after a deploy and update `ADMIN_UI_PUBLIC_URL` and `OPERATOR_LOGIN_CLIENTS` if it changed. Only share links and the OAuth callback depend on it.
+- `ADMIN_UI_PUBLIC_URL` must match how operators reach the Bit. Deploys keep the port of the running container (Sprint 384). The port can still change when admin-ui was not running at the time of the deploy; set `ADMIN_UI_HOST_PORT` to rule that out, or check `docker ps` and update `ADMIN_UI_PUBLIC_URL` and `OPERATOR_LOGIN_CLIENTS`. Only share links and the OAuth callback depend on it.
 - Staging order: migration 036, tool-orchestrator, oauth-flow, admin-ui, then grant `tool:inspect`.
 - Root scripts: `build:web`, `test:web` (Vitest), `lint:web`. Vitest does not type-check: run `build:web` too.
 

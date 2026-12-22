@@ -4,6 +4,7 @@ import { ComposeFactory } from './compose-factory';
 import { PortManager } from './port-manager';
 import { loadArchitecture, resolveServices } from '../../config/loader';
 import { ContextResolver } from '../../context/context-resolver';
+import { checkStarted, ContainerStartError, parseComposePs, parseUnsetVariables, type StartCheckTiming } from './start-check';
 import { shouldRebuildBase, computeBaseCacheKey, storeCacheKey } from './base-cache';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -51,6 +52,7 @@ export interface DockerOrchestratorOptions {
   composeFile?: string; // Sprint 378: Override compose file path (for bulk deployments)
   servicesToStart?: string[]; // Sprint 378: Explicit list of services to start (for bulk deployments)
   allServiceNames?: string[]; // Sprint 379: Service names for PortManager integration in bulk deployments
+  startCheck?: StartCheckTiming; // Sprint 384: how long up() watches the started containers
 }
 
 /**
@@ -83,6 +85,8 @@ export class DockerOrchestrator {
   private readonly envResolver: EnvironmentResolver;
   private readonly composeFactory: ComposeFactory;
   private readonly portManager: PortManager;
+  /** Sprint 384 (BL-003): problems up() found that do not fail the deploy; shown in the deploy summary. */
+  public readonly warnings: string[] = [];
 
   constructor(private readonly options: DockerOrchestratorOptions) {
     this.envResolver = new EnvironmentResolver(options.repoRoot);
@@ -318,8 +322,34 @@ export class DockerOrchestrator {
         }
         await this.executeDockerCompose(targetConfig, upArgs);
       }
+
+      await this.checkDeployed(targetConfig, composeArgs, this.options.servicesToStart || (this.options.service ? services : []));
     } finally {
       this.cleanupEnvFile(tempEnvPath);
+    }
+  }
+
+  /**
+   * Sprint 384 (BL-003): records variables Compose found unset, then fails when a started container does not stay up.
+   * @param services empty: every service of the project.
+   */
+  private async checkDeployed(targetConfig: any, composeArgs: string[], services: readonly string[]): Promise<void> {
+    if (this.options.dryRun) return;
+
+    const config = await this.captureDockerCompose(targetConfig, [...composeArgs, 'config', '--quiet']);
+    const unset = parseUnsetVariables(config.stderr);
+    if (unset.length > 0) this.warnings.push(`Compose variable is not set (an empty string was used): ${unset.join(', ')}`);
+
+    console.log('[brat] Checking that the deployed containers stay up...');
+    const failures = await checkStarted(
+      services,
+      async () => parseComposePs((await this.captureDockerCompose(targetConfig, [...composeArgs, 'ps', '--all', '--format', 'json'])).stdout),
+      this.options.startCheck,
+    );
+    if (failures === null) {
+      this.warnings.push('Could not list the containers, so it is not known whether the deployed services are running');
+    } else if (failures.length > 0) {
+      throw new ContainerStartError(failures);
     }
   }
 
@@ -390,7 +420,6 @@ export class DockerOrchestrator {
     const composeProjectName = contextName ? `bitbrat-${contextName}` : await this.getComposeProjectName(envName);
     try {
       const composeArgs = this.composeFactory.buildComposeArgs(composeFileSet, [tempEnvPath], composeProjectName);
-      await this.ensureRemoteSynced(targetConfig);
       await this.executeDockerCompose(targetConfig, [...composeArgs, 'down']);
     } finally {
       this.cleanupEnvFile(tempEnvPath);
@@ -404,7 +433,6 @@ export class DockerOrchestrator {
     const composeProjectName = contextName ? `bitbrat-${contextName}` : await this.getComposeProjectName(envName);
     try {
       const composeArgs = this.composeFactory.buildComposeArgs(composeFileSet, [tempEnvPath], composeProjectName);
-      await this.ensureRemoteSynced(targetConfig);
       const args = [...composeArgs, 'logs'];
       if (follow) args.push('-f');
       if (this.options.service) args.push(this.options.service.replace(/_/g, '-'));
@@ -421,7 +449,6 @@ export class DockerOrchestrator {
     const composeProjectName = contextName ? `bitbrat-${contextName}` : await this.getComposeProjectName(envName);
     try {
       const composeArgs = this.composeFactory.buildComposeArgs(composeFileSet, [tempEnvPath], composeProjectName);
-      await this.ensureRemoteSynced(targetConfig);
       await this.executeDockerCompose(targetConfig, [...composeArgs, 'ps']);
     } finally {
       this.cleanupEnvFile(tempEnvPath);
@@ -514,12 +541,9 @@ export class DockerOrchestrator {
     // Sprint 349: Use context-specific COMPOSE_PROJECT_NAME if execution context is provided
     const composeProjectName = contextName ? `bitbrat-${contextName}` : (env['COMPOSE_PROJECT_NAME'] as string || 'bitbratplatform');
 
-    // Sprint 74 (BL-004): a single-service operation runs while the rest of the project is up. Services
-    // keep the host ports their containers publish now; otherwise the target service's own port counts
-    // as taken and each deploy would move it (and rewrite every other port in .env.brat).
-    const portTarget = this.options.service && targetConfig
-      ? { ...targetConfig, keepPortsOfProject: composeProjectName }
-      : targetConfig;
+    // Sprint 74 (BL-004), Sprint 384 (BL-008, also for --all): services keep the host ports their containers
+    // publish now; otherwise each service's own port counts as taken and every deploy would move it.
+    const portTarget = targetConfig ? { ...targetConfig, keepPortsOfProject: composeProjectName } : targetConfig;
 
     // Sprint 379: PortManager now receives populated service files for bulk deployments
     const assignments = await this.portManager.resolvePorts(serviceFiles, env, portTarget);
@@ -583,12 +607,22 @@ export class DockerOrchestrator {
     }
   }
 
+  /** Only up() calls this: it replaces the remote files. down, logs and ps use what the last deploy left there (Sprint 384). */
   private async ensureRemoteSynced(targetConfig: any): Promise<void> {
     const isRemote = targetConfig.host?.startsWith('ssh://');
     if (isRemote && targetConfig.remoteDir) {
       await this.cleanupRemoteDeployment(targetConfig);
       await this.syncRemoteFiles(targetConfig);
     }
+  }
+
+  /** Sprint 384 (BL-005): a context deploy always uses the context's own environment, never `local` by default. */
+  private envNameOf(target: any): string {
+    return (this.options.context && target.env) || this.options.env || target.env || 'local';
+  }
+
+  private secureDirOf(target: any): string {
+    return target.secureDir || `.secure.${this.envNameOf(target)}`;
   }
 
   /**
@@ -616,8 +650,9 @@ export class DockerOrchestrator {
     }
 
     // Determine environment name for .secure.{ENV} cleanup
-    const envName = this.options.env || target.env || 'local';
-    const securePattern = `.secure.${envName}`;
+    const secureDir = this.secureDirOf(target);
+    // Removed only when there is a local copy to send instead.
+    const secureToClean = fs.existsSync(path.join(this.options.repoRoot, secureDir)) ? [secureDir] : [];
 
     // List of files/directories to remove (relative to remoteDir)
     // These will be re-synced with fresh content
@@ -640,7 +675,7 @@ export class DockerOrchestrator {
       // renamed file does not stay in the build context
       'web',
       // Sprint 374: Remove old .secure.{ENV} file/directory for fresh sync
-      securePattern,
+      ...secureToClean,
     ];
 
     // Sprint 74 (BL-006): a dry run changes nothing on the remote host.
@@ -692,8 +727,7 @@ export class DockerOrchestrator {
     //
     // Sprint 374: Sync .secure.{ENV}/ directories for secure file deployment
     // These contain .env files and credential files needed for deployment
-    const envName = this.options.env || target.env || 'local';
-    const secureDir = `.secure.${envName}`;
+    const secureDir = this.secureDirOf(target);
 
     const filesToSync = [
       'infrastructure/docker-compose',
@@ -824,10 +858,8 @@ export class DockerOrchestrator {
   private async syncAdcCredentials(target: any): Promise<void> {
     if (!target.remoteDir) return;
 
-    const envName = this.options.env || target.env || 'local';
-    const securePath = this.options.context ?
-      (await this.prepare()).securePath :
-      undefined;
+    const envName = this.envNameOf(target);
+    const securePath: string | undefined = target.secureDir;
     const env = this.envResolver.resolve(envName, securePath);
 
     let localKeyPath = env['GOOGLE_APPLICATION_CREDENTIALS'] as string | undefined;
@@ -994,18 +1026,21 @@ export class DockerOrchestrator {
         throw new Error(`Context '${this.options.context}' uses deployment type '${rawContext.deployment.type}' which is not supported by 'brat docker'`);
       }
 
+      const envName = rawContext.runtime.envOverlay?.path?.replace('env/', '') || this.options.context;
+      const securePath = rawContext.runtime.envOverlay?.secure; // Sprint 358: Context-specific secure file
+
       // Create a synthetic target config from the execution context
       // Sprint 15: Include additionalSyncPaths for hook script sync
+      // Sprint 384 (BL-005): include the environment, so the remote sync sends its secure directory
       const targetConfig = {
         name: `context:${this.options.context}`,
         host: rawContext.deployment.docker?.host || 'unix:///var/run/docker.sock',
         remoteDir: rawContext.deployment.docker?.remoteDir,
         maxConcurrent: rawContext.deployment.docker?.maxConcurrent,
         additionalSyncPaths: rawContext.deployment.docker?.additionalSyncPaths,
+        env: envName,
+        secureDir: securePath,
       };
-
-      const envName = rawContext.runtime.envOverlay?.path?.replace('env/', '') || this.options.context;
-      const securePath = rawContext.runtime.envOverlay?.secure; // Sprint 358: Context-specific secure file
 
       return { arch, targetConfig, envName, contextName: this.options.context, securePath };
     }
@@ -1023,7 +1058,22 @@ export class DockerOrchestrator {
     return { arch, targetConfig: { ...targetConfig, name: targetName }, envName };
   }
 
-  private async executeDockerCompose(target: any, args: string[]): Promise<void> {
+  /** Runs a read-only compose command and returns its output; a failure is in `code`, never thrown. */
+  private async captureDockerCompose(target: any, args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
+    let output = { code: -1, stdout: '', stderr: '' };
+    try {
+      await this.executeDockerCompose(target, args, (result) => { output = result; });
+    } catch (error: any) {
+      console.warn(`[brat] ${error?.message ?? error}`);
+    }
+    return output;
+  }
+
+  private async executeDockerCompose(
+    target: any,
+    args: string[],
+    capture?: (result: { code: number; stdout: string; stderr: string }) => void,
+  ): Promise<void> {
     const arch = loadArchitecture(this.options.repoRoot);
     let maxConcurrent = target.maxConcurrent || arch.deploymentDefaults?.maxConcurrentDeployments || 3;
 
@@ -1082,8 +1132,9 @@ export class DockerOrchestrator {
 
       const result = await execCmd('ssh', [sshTarget, remoteCmd], { 
         cwd: this.options.repoRoot,
-        stdio: 'inherit'
+        ...(!capture && { stdio: 'inherit' as const }),
       });
+      capture?.(result);
       if (result.code !== 0) {
         throw new Error(`Remote Docker command failed with exit code ${result.code}`);
       }
@@ -1107,6 +1158,7 @@ export class DockerOrchestrator {
       cwd: this.options.repoRoot,
       env
     });
+    capture?.(result);
 
     if (result.code !== 0) {
       // Truncate output to last 5000 characters to avoid overwhelming error messages

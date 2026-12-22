@@ -132,7 +132,15 @@ describe('PortManager (Sprint 74 BL-004)', () => {
     });
   });
 
-  describe('resolvePorts() without keepPortsOfProject (bulk deploys, unchanged)', () => {
+  it('gives up a kept port that another service now claims explicitly', async () => {
+    dockerPs(STAGING_ROWS);
+    const assignments = await new PortManager().resolvePorts(
+      files('utility', 'llm-bot'), { LLM_BOT_HOST_PORT: '3025' }, { ...remote, keepPortsOfProject: 'bitbrat-staging' },
+    );
+    expect(byService(assignments)).toEqual({ utility: 3002, 'llm-bot': 3025 });
+  });
+
+  describe('resolvePorts() without keepPortsOfProject', () => {
     it('treats every published port as taken, including the service\'s own', async () => {
       dockerPs(STAGING_ROWS);
       const assignments = await new PortManager().resolvePorts(files('utility', 'llm-bot'), {}, remote);

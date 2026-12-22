@@ -9,7 +9,7 @@
 
 import { Args, Flags } from '@oclif/core';
 import { BratCommand } from '../base';
-import { StrategyFactory } from '../../orchestration/deployment/strategy';
+import { StrategyFactory, deploySummary } from '../../orchestration/deployment/strategy';
 import type { ServiceWithName, DeployOptions } from '../../orchestration/deployment/strategy';
 import { loadArchitecture, resolveServices } from '../../config/loader';
 import { ContextResolver } from '../../context/context-resolver';
@@ -173,11 +173,10 @@ export default class BitDeploy extends BratCommand {
     }
 
     // Summary
-    const successful = results.filter(r => r.status === 'success').length;
     const failed = results.filter(r => r.status === 'failed').length;
 
     this.log('');
-    this.log(`Deployment complete: ${successful} succeeded, ${failed} failed`);
+    deploySummary(results).forEach((line) => this.log(line));
 
     if (failed > 0) {
       this.error(`${failed} deployment(s) failed`, { exit: 1 });

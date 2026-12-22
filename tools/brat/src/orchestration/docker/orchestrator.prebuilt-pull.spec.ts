@@ -88,6 +88,9 @@ describe('DockerOrchestrator pulls prebuilt images before up on a remote host', 
       `${prefix} build --pull obs-mcp`,
       `${prefix} pull obs-mcp`,
       `${prefix} up -d --no-build obs-mcp`,
+      // Sprint 384: the read-only checks after `up`
+      `${prefix} config --quiet`,
+      `${prefix} ps --all --format json`,
     ]);
   });
 

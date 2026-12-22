@@ -256,6 +256,25 @@ What it does on a docker-compose context:
 - Environment overlays (`env/<context>/*.yaml`) are resolved from the checkout that runs the deploy, as
   for `--all`.
 
+#### After the start: does it stay up?
+
+Since Sprint 384 every deploy (`<service>` and `--all`) watches the started containers for at least 15 seconds, and up to 2 minutes for a health check that has not passed. The summary lists what it found, and the exit code is 1 when a service failed:
+
+```
+Deployment complete: 19 succeeded, 1 failed
+  FAILED admin-ui: exited with code 1
+  WARN: Compose variable is not set (an empty string was used): ADMIN_UI_PUBLIC_URL
+```
+
+- **Failed**: the container exited, keeps restarting, was not created, or its health check fails. Containers are left as they are; read `docker logs <container>`.
+- **Unset variables** are a warning, by name only. They do not fail the deploy.
+
+#### Host ports and secrets
+
+- **`--all` keeps ports too** (Sprint 384): a running service stays on the host port it publishes now. A new service, or one whose port another service claims with `<SERVICE>_HOST_PORT`, gets the next free port from 3001.
+- **Secrets**: a remote deploy replaces the directory named by the context's `envOverlay.secure` (staging: `.secure.staging`). Without a local copy, the remote one is left alone.
+- **`docker down`, `docker ps` and `docker logs`** use the files of the last deploy. They no longer replace files on the remote host.
+
 #### `bit deploy --dry-run`
 
 `--dry-run` makes **no change on a remote host** (Sprint 74). It applies to `bit deploy --all` and to

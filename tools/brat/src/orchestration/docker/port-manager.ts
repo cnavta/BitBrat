@@ -109,17 +109,18 @@ export class PortManager {
     const usedPorts = targetConfig ? await this.discoverUsedPorts(targetConfig) : new Set<number>();
 
     // First pass: identify explicit ports from environment variables
+    const hostPortOf = (service: string) => env[`${service.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_HOST_PORT`];
+    const explicitPorts = new Set(
+      serviceFiles.map((file) => parseInt(String(hostPortOf(path.basename(file).replace('.compose.yaml', ''))), 10)),
+    );
     for (const file of serviceFiles) {
       const serviceName = path.basename(file).replace('.compose.yaml', '');
-      const upperSvc = serviceName.toUpperCase().replace(/[^A-Z0-9]/g, '_');
-      const portVar = `${upperSvc}_HOST_PORT`;
-
-      const hostPort = env[portVar];
+      const hostPort = hostPortOf(serviceName);
       if (hostPort !== undefined) {
         const port = parseInt(String(hostPort), 10);
         assignments.push({ service: serviceName, port, explicit: true });
         usedPorts.add(port);
-      } else if (currentPorts?.has(serviceName)) {
+      } else if (currentPorts?.has(serviceName) && !explicitPorts.has(currentPorts.get(serviceName)!)) {
         const port = currentPorts.get(serviceName)!;
         assignments.push({ service: serviceName, port, explicit: false, kept: true });
         usedPorts.add(port);
