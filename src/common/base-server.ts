@@ -1804,7 +1804,7 @@ export class Bit {
    * Sprint 377: Helper for publishing events (used by feedback middleware).
    * @private
    */
-  private async publishEvent(topic: string, event: InternalEventV2): Promise<void> {
+  protected async publishEvent(topic: string, event: InternalEventV2): Promise<void> {
     const prefix = this.config.busPrefix || '';
     const subject = prefix ? `${prefix}${topic}` : topic;
     const pub = createMessagePublisher(subject);

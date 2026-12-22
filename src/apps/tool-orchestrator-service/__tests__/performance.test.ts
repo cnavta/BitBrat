@@ -23,9 +23,9 @@ describe('ToolGateway - Performance Tests', () => {
 
   // Helper: Create internal tool (fast execution)
   const createInternalTool = (): ToolRegistryDocument => ({
-    id: 'agent.sendProgressUpdate',
-    canonicalName: 'agent.sendProgressUpdate',
-    description: 'Send progress update to user',
+    id: 'internal:test/test.echo',
+    canonicalName: 'test.echo',
+    description: 'Echo the message',
     source: 'internal',
     sourceMetadata: {},
     inputSchema: { type: 'object', properties: { message: { type: 'string' } } },
@@ -129,6 +129,10 @@ describe('ToolGateway - Performance Tests', () => {
       undefined, // No MCP client manager
       mockLogger
     );
+    toolGateway.registerInternalTool('internal:test/test.echo', async (args: any) => ({
+      content: [{ type: 'text', text: `echo: ${args.message}` }],
+      isError: false,
+    }));
   });
 
   describe('Load Test', () => {

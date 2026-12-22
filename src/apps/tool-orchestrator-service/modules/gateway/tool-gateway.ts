@@ -25,24 +25,10 @@ import {
   truncatePreview,
   ToolInvocationEvent,
 } from '../../types/tool-invocation-event';
-import { z } from 'zod';
 import { features, FF_TOOL_STATUS_ENFORCEMENT, FF_TOOL_EXECUTION_METRICS } from '../../../../common/feature-flags';
 import type { ExecutionOutcome, RecordExecutionInput } from '../metrics/tool-metrics-tracker';
 import { executionPolicy } from '../lifecycle/tool-status-policy';
 import { ToolUnavailableError } from './tool-unavailable-error';
-
-/**
- * Schema for agent.sendProgressUpdate tool.
- * Allows agents to send progress messages to users before long-running operations.
- * Sprint 60: Migrated from tool-gateway.ts
- */
-const SendProgressUpdateSchema = z.object({
-  message: z.string().describe('Progress message to send to the user (1-200 characters)'),
-  emoji: z.string().optional().describe('Optional emoji to prepend to the message (default: 🔄)'),
-  urgency: z.enum(['low', 'normal', 'high']).optional().describe('Message urgency level (default: normal)'),
-});
-
-type SendProgressUpdateArgs = z.infer<typeof SendProgressUpdateSchema>;
 
 /**
  * Internal Tool Handler Function Type
@@ -195,23 +181,9 @@ export class ToolGateway implements IToolGateway {
       this.config.cacheTtlMs
     );
 
-    // Initialize internal tools registry (Sprint 60: T2.2)
+    // Filled by registerInternalTool(). Sprint 384: the agent.sendProgressUpdate stub that was built in here, and
+    // delivered nothing, is gone; the utility Bit provides that tool.
     this.internalTools = new Map();
-    this.registerInternalTools();
-  }
-
-  /**
-   * Register built-in internal tools
-   * Sprint 60: T2.2 - Internal tool execution
-   */
-  private registerInternalTools(): void {
-    // Register agent.sendProgressUpdate
-    this.internalTools.set('agent.sendProgressUpdate', this.handleSendProgressUpdate.bind(this));
-
-    this.logger?.info('tool_gateway.internal_tools.registered', {
-      tools: Array.from(this.internalTools.keys()),
-      count: this.internalTools.size
-    });
   }
 
   /**
@@ -831,55 +803,6 @@ export class ToolGateway implements IToolGateway {
       });
       throw error;
     }
-  }
-
-  /**
-   * Handle agent.sendProgressUpdate tool invocation
-   * Sprint 60: T2.2 - Migrated from tool-gateway.ts
-   *
-   * Creates a simple success message indicating the progress update would be sent.
-   * In production, this would integrate with the event bus and feedback middleware.
-   */
-  private async handleSendProgressUpdate(
-    args: unknown,
-    context: ToolExecutionContext
-  ): Promise<ToolResult> {
-    // Validate args against schema
-    const validatedArgs = SendProgressUpdateSchema.parse(args) as SendProgressUpdateArgs;
-
-    this.logger?.debug('tool_gateway.send_progress_update.invoked', {
-      sessionId: context.sessionId,
-      correlationId: context.correlationId,
-      messageLength: validatedArgs.message.length,
-      emoji: validatedArgs.emoji,
-      urgency: validatedArgs.urgency,
-      userId: context.userId
-    });
-
-    // Build progress message
-    const emoji = validatedArgs.emoji || '🔄';
-    const progressMessage = `${emoji} ${validatedArgs.message}`;
-
-    // In production, this would:
-    // 1. Retrieve original event from claim check using correlationId
-    // 2. Create progress event with candidates[]
-    // 3. Route via Bit.next() for delivery
-    // For now, return success acknowledgment
-
-    this.logger?.info('tool_gateway.send_progress_update.success', {
-      sessionId: context.sessionId,
-      correlationId: context.correlationId,
-      message: progressMessage,
-      urgency: validatedArgs.urgency || 'normal'
-    });
-
-    return {
-      content: [{
-        type: 'text',
-        text: `Progress update acknowledged: "${progressMessage}"`
-      }],
-      isError: false
-    };
   }
 
   /**

@@ -116,7 +116,7 @@ TOOL_ORCHESTRATOR_URL: http://tool-orchestrator:3030/mcp
 # (documentation/guides/tool-namespaces.md). The chat profile lists the chat leaves, not `chat`:
 # `chat` would also include chat/moderation (user.ban), which is a deliberate opt-in.
 # Optional additions: chat/moderation, research/web. Never list fleet, unassigned or admin here.
-# TOOL_ORCHESTRATOR_NAMESPACES: chat/creative,chat/story,chat/bidding,chat/counters,chat/memory
+# TOOL_ORCHESTRATOR_NAMESPACES: chat/creative,chat/story,chat/bidding,chat/counters,chat/memory,chat/progress
 
 # Internal Prompt Engineering
 PROMPT_SUBHEADER_CONVERSATION_STATE: "Do not imitate prior assistant tone if it conflicts with current constraints."

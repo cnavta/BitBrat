@@ -3,11 +3,9 @@
  * Sprint 65 Task 2.2: Internal Tool Execution Integration Tests
  *
  * This test verifies:
- * 1. agent.sendProgressUpdate delivery (without MCP roundtrip)
- * 2. Concurrent progress updates to different users
- * 3. Invalid egress metadata handling
- * 4. Performance: Internal tool execution <10ms target
- * 5. Composition admin tools (register, list, get, delete, stats, list_tools)
+ * 1. agent.sendProgressUpdate (utility Bit, Sprint 384) sends nothing for a request that is not stored
+ * 2. Performance of an internal tool
+ * 3. Composition admin tools (register, list, get, delete, stats, list_tools)
  *
  * Prerequisites:
  * - tool-orchestrator service running and accessible
@@ -54,147 +52,31 @@ describe('Tool-Orchestrator Internal Tool Execution (Sprint 65 Task 2.2)', () =>
   });
 
   // ============================================================================
-  // Test 1: agent.sendProgressUpdate delivery
+  // Test 1: agent.sendProgressUpdate
   // ============================================================================
 
   (RUN_INTEGRATION_TESTS ? it : it.skip)(
-    'should deliver progress update via agent.sendProgressUpdate',
+    'should send no progress update for a request that is not stored',
     async () => {
       const transport = new StreamableHTTPClientTransport(new URL(TEST_URL), {
-        requestInit: {
-          headers: {
-            'Authorization': `Bearer ${process.env.MCP_AUTH_TOKEN || 'test-token'}`,
-            'x-agent-name': 'integration-test-client',
-            'x-user-id': 'test:user123',
-            'x-roles': 'user',
-            'x-correlation-id': 'test-correlation-123',
-          },
-        },
+        requestInit: { headers: { 'Authorization': `Bearer ${process.env.MCP_AUTH_TOKEN || 'test-token'}` } },
       });
-
       await client.connect(transport);
 
-      const startTime = Date.now();
       const result = await client.callTool({
         name: 'agent.sendProgressUpdate',
-        arguments: {
-          message: 'Processing your request...',
-          emoji: '🔄',
-          urgency: 'normal',
-        },
+        arguments: { message: 'Processing your request...' },
+        _meta: { userId: 'test:user123', userRoles: ['user'], correlationId: `not-stored-${Date.now()}` },
       });
-      const duration = Date.now() - startTime;
 
-      // Verify result
-      expect(result).toBeDefined();
-      expect(result.content).toBeDefined();
-      expect(Array.isArray(result.content)).toBe(true);
-      expect(result.content.length).toBeGreaterThan(0);
-
-      // Verify no error
       expect(result.isError).toBeFalsy();
-
-      // Verify fast execution (internal tools should not use MCP roundtrip)
-      console.log(`agent.sendProgressUpdate executed in ${duration}ms`);
-      expect(duration).toBeLessThan(100); // <100ms target (well under <10ms for internal execution)
+      expect(JSON.parse((result.content[0] as any).text)).toEqual({ sent: false, reason: 'request_not_found' });
     },
     5000
   );
 
   // ============================================================================
-  // Test 2: Concurrent progress updates to different users
-  // ============================================================================
-
-  (RUN_INTEGRATION_TESTS ? it : it.skip)(
-    'should handle concurrent progress updates to different users',
-    async () => {
-      const transport = new StreamableHTTPClientTransport(new URL(TEST_URL), {
-        requestInit: {
-          headers: {
-            'Authorization': `Bearer ${process.env.MCP_AUTH_TOKEN || 'test-token'}`,
-            'x-agent-name': 'integration-test-client',
-            'x-user-id': 'test:user123',
-            'x-roles': 'user',
-          },
-        },
-      });
-
-      await client.connect(transport);
-
-      // Send 5 concurrent progress updates
-      const promises = Array.from({ length: 5 }, (_, i) =>
-        client.callTool({
-          name: 'agent.sendProgressUpdate',
-          arguments: {
-            message: `Update ${i + 1} of 5`,
-            emoji: '📊',
-            urgency: i < 2 ? 'high' : 'normal',
-          },
-        })
-      );
-
-      const startTime = Date.now();
-      const results = await Promise.all(promises);
-      const duration = Date.now() - startTime;
-
-      // Verify all succeeded
-      expect(results.length).toBe(5);
-      results.forEach((result, i) => {
-        expect(result).toBeDefined();
-        expect(result.content).toBeDefined();
-        expect(result.isError).toBeFalsy();
-      });
-
-      // Verify reasonable concurrent performance
-      console.log(`5 concurrent progress updates completed in ${duration}ms`);
-      expect(duration).toBeLessThan(500); // Should complete within 500ms total
-    },
-    10000
-  );
-
-  // ============================================================================
-  // Test 3: Invalid egress metadata handling
-  // ============================================================================
-
-  (RUN_INTEGRATION_TESTS ? it : it.skip)(
-    'should handle missing/invalid egress metadata gracefully',
-    async () => {
-      const transport = new StreamableHTTPClientTransport(new URL(TEST_URL), {
-        requestInit: {
-          headers: {
-            'Authorization': `Bearer ${process.env.MCP_AUTH_TOKEN || 'test-token'}`,
-            'x-agent-name': 'integration-test-client',
-            // No x-user-id header (missing egress context)
-            'x-roles': 'user',
-          },
-        },
-      });
-
-      await client.connect(transport);
-
-      // Note: Current implementation (stub) acknowledges messages even without egress
-      // Full implementation should warn but not fail
-      const result = await client.callTool({
-        name: 'agent.sendProgressUpdate',
-        arguments: {
-          message: 'Test message without egress',
-          emoji: '⚠️',
-        },
-      });
-
-      // Should succeed but log warning
-      expect(result).toBeDefined();
-      expect(result.content).toBeDefined();
-
-      // Check if response indicates warning (stub implementation)
-      const responseText = (result.content[0] as any).text;
-      console.log(`Response without egress: ${responseText}`);
-    },
-    5000
-  );
-
-  // ============================================================================
-  // Test 4: Performance - Internal tool execution <10ms
+  // Test 2: Performance - Internal tool execution <10ms
   // ============================================================================
 
   (RUN_INTEGRATION_TESTS ? it : it.skip)(
@@ -219,10 +101,8 @@ describe('Tool-Orchestrator Internal Tool Execution (Sprint 65 Task 2.2)', () =>
       for (let i = 0; i < 10; i++) {
         const startTime = Date.now();
         await client.callTool({
-          name: 'agent.sendProgressUpdate',
-          arguments: {
-            message: `Iteration ${i + 1}`,
-          },
+          name: 'composition.stats',
+          arguments: {},
         });
         const duration = Date.now() - startTime;
         latencies.push(duration);
@@ -245,7 +125,7 @@ describe('Tool-Orchestrator Internal Tool Execution (Sprint 65 Task 2.2)', () =>
   );
 
   // ============================================================================
-  // Test 5: composition.register tool
+  // Test 3: composition.register tool
   // ============================================================================
 
   (RUN_INTEGRATION_TESTS ? it : it.skip)(
@@ -315,7 +195,7 @@ describe('Tool-Orchestrator Internal Tool Execution (Sprint 65 Task 2.2)', () =>
   );
 
   // ============================================================================
-  // Test 6: composition.list tool
+  // Test 4: composition.list tool
   // ============================================================================
 
   (RUN_INTEGRATION_TESTS ? it : it.skip)(
@@ -358,7 +238,7 @@ describe('Tool-Orchestrator Internal Tool Execution (Sprint 65 Task 2.2)', () =>
   );
 
   // ============================================================================
-  // Test 7: composition.get tool
+  // Test 5: composition.get tool
   // ============================================================================
 
   (RUN_INTEGRATION_TESTS ? it : it.skip)(
@@ -416,7 +296,7 @@ describe('Tool-Orchestrator Internal Tool Execution (Sprint 65 Task 2.2)', () =>
   );
 
   // ============================================================================
-  // Test 8: composition.stats tool
+  // Test 6: composition.stats tool
   // ============================================================================
 
   (RUN_INTEGRATION_TESTS ? it : it.skip)(
@@ -455,7 +335,7 @@ describe('Tool-Orchestrator Internal Tool Execution (Sprint 65 Task 2.2)', () =>
   );
 
   // ============================================================================
-  // Test 9: composition.list_tools tool
+  // Test 7: composition.list_tools tool
   // ============================================================================
 
   (RUN_INTEGRATION_TESTS ? it : it.skip)(
@@ -505,7 +385,7 @@ describe('Tool-Orchestrator Internal Tool Execution (Sprint 65 Task 2.2)', () =>
   );
 
   // ============================================================================
-  // Test 10: composition.delete tool
+  // Test 8: composition.delete tool
   // ============================================================================
 
   (RUN_INTEGRATION_TESTS ? it : it.skip)(
@@ -525,7 +405,7 @@ describe('Tool-Orchestrator Internal Tool Execution (Sprint 65 Task 2.2)', () =>
       await client.connect(transport);
 
       // Note: This test requires a test composition to exist
-      // Using the one created in Test 5 if available
+      // Using the one created in Test 3 if available
       const compositionName = 'test_integration_composition';
       const version = 1;
 
@@ -551,7 +431,7 @@ describe('Tool-Orchestrator Internal Tool Execution (Sprint 65 Task 2.2)', () =>
 
         console.log(`Deleted composition: ${compositionName} (version ${version})`);
       } catch (error: any) {
-        // Composition may not exist (if Test 5 was skipped)
+        // Composition may not exist (if Test 3 was skipped)
         console.warn(`Could not delete test composition: ${error.message}`);
       }
     },

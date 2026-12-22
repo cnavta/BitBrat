@@ -95,14 +95,13 @@ spec:
 
   steps:
     - id: send_notification
-      call: agent.sendProgressUpdate
+      call: mcp:agent.sendProgressUpdate
       with:
         message:
           $ref:
             namespace: input
             pointer: /action
         emoji: "🔄"
-        urgency: normal
 
   return:
     status: completed
@@ -213,11 +212,10 @@ Invoke an MCP tool:
 ```yaml
 steps:
   - id: send_message
-    call: agent.sendProgressUpdate
+    call: mcp:agent.sendProgressUpdate
     with:
       message: "Processing..."
       emoji: "⏳"
-      urgency: normal
 ```
 
 **Fields**:
@@ -465,7 +463,7 @@ Execute a step only if condition is true:
 ```yaml
 steps:
   - id: notify_admin
-    call: agent.sendProgressUpdate
+    call: mcp:agent.sendProgressUpdate
     when:
       equals:
         - { $ref: { namespace: input, pointer: /urgency } }
@@ -1185,7 +1183,7 @@ spec:
             else: "ℹ️"
 
     - id: progress_notification
-      call: agent.sendProgressUpdate
+      call: mcp:agent.sendProgressUpdate
       when:
         equals:
           - { $ref: { namespace: input, pointer: /urgency } }
@@ -1193,7 +1191,6 @@ spec:
       with:
         message: Processing high-urgency request
         emoji: "⚡"
-        urgency: high
 
   return:
     prefix:
@@ -1387,7 +1384,7 @@ spec:
 curl http://localhost:3002/v1/tools
 
 # Check tool availability
-curl http://localhost:3002/v1/tools/agent.sendProgressUpdate
+curl http://localhost:3002/v1/tools/mcp:agent.sendProgressUpdate
 ```
 
 #### 3. Reference Resolution Failed
@@ -1462,7 +1459,7 @@ docker logs -f tool-gateway
 // Add logging to composition
 steps:
   - id: debug_input
-    call: agent.sendProgressUpdate
+    call: mcp:agent.sendProgressUpdate
     with:
       message:
         $ref: { namespace: input, pointer: / }
@@ -1486,7 +1483,7 @@ POST /v1/compositions
     "steps": [
       {
         "id": "test",
-        "call": "agent.sendProgressUpdate",
+        "call": "mcp:agent.sendProgressUpdate",
         "with": { "message": "test", "emoji": "🧪" }
       }
     ],

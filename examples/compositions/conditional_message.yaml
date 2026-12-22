@@ -79,7 +79,7 @@ spec:
 
     # Step 3: Conditionally send progress update for high urgency
     - id: progress_notification
-      call: agent.sendProgressUpdate
+      call: mcp:agent.sendProgressUpdate
       when:
         equals:
           - { $ref: { namespace: input, pointer: /urgency } }
@@ -87,7 +87,6 @@ spec:
       with:
         message: Processing high-urgency request
         emoji: "⚡"
-        urgency: high
 
   # Combine prefix and content in the return value
   return:

@@ -646,19 +646,13 @@ User Request
 **Example**:
 ```typescript
 const result = await toolGateway.execute(
-  'agent.sendProgressUpdate',  // Internal tool
-  { message: 'Processing your request...' },
+  'internal:tool-orchestrator/composition.stats',  // Internal tool
+  {},
   context
 );
 ```
 
-**Built-in Internal Tools**:
-
-| Tool ID | Purpose | Handler |
-|---------|---------|---------|
-| `agent.sendProgressUpdate` | Send progress message to user | Publishes to message bus |
-| `bit.info` | Get service metadata | Returns service info |
-| `bit.health` | Health check | Returns service health |
+**Which tools are internal**: the tools tool-orchestrator registers itself (`tool.*`, `model.*`, `composition.*`, `bit.*`), under the row ID `internal:tool-orchestrator/<name>`. There are no others: `agent.sendProgressUpdate` was a built-in stub that delivered nothing until Sprint 384, and is now a tool of the utility Bit ([reference](../reference/platform-internal-tools.md)).
 
 **Performance**: Internal tools are **extremely fast** (< 1ms P95 latency) because they don't involve external calls.
 

@@ -146,13 +146,19 @@ describe('golden: architecture.yaml toolNamespaces × staging registry (TA §4)'
     expect(validateToolNamespaces(section, { services })).toEqual([]);
   });
 
-  it('declares the 16 capabilities, 3 views, 5 groups and 3 holdings of TA §3', () => {
+  it('declares the 16 capabilities of TA §3 plus chat/progress (Sprint 384), 3 views, 5 groups and 3 holdings', () => {
     const byKind = (k: string) => Object.keys(section).filter((p) => section[p].kind === k).sort();
-    expect(byKind('capability')).toHaveLength(16);
+    expect(byKind('capability')).toHaveLength(17);
+    expect(byKind('capability')).toContain('chat/progress');
     expect(byKind('capability')).toContain('automation/stream');
     expect(byKind('view')).toEqual(['admin/diagnostics', 'chat/memory', 'chat/moderation']);
     expect(byKind('group')).toEqual(['admin', 'automation', 'chat', 'data', 'research']);
     expect(byKind('holding')).toEqual(['external', 'fleet', 'unassigned']);
+  });
+
+  it('the progress tool lands only in chat/progress (Sprint 384; not in the fixture, which predates it)', () => {
+    const result = resolver.resolve({ originService: 'utility', canonicalName: 'agent.sendProgressUpdate', source: 'mcp' });
+    expect(result).toMatchObject({ namespaces: ['chat/progress'], reason: 'mapped' });
   });
 
   it('nothing is unassigned or external', () => {

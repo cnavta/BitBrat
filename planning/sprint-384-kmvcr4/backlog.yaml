@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-384-kmvcr4-backlog
-  updated_at: 2026-12-22T20:04:15Z
+  updated_at: 2026-12-22T20:06:21Z
   status_values:
     - todo
     - in-progress
@@ -580,7 +580,7 @@ items:
   - id: BL-024
     title: utility Bit delivers agent.sendProgressUpdate to the user's original channel
     priority: P1
-    status: in-progress
+    status: done
     approval: approved
     owner: llm
     dependencies:
@@ -592,9 +592,9 @@ items:
       - "Returns {sent: false, reason} without publishing for: missing correlation ID, expired event, event of another user, publish failure"
       - An identical message for the same request is sent once; at most 3 updates are sent per request
       - Tests cover each case above
-    evidence: []
+    evidence: ["src/services/utility/progress-update.test.ts: destination, new correlation ID and link, each refusal, duplicates, limit of 3, publish and Redis failures", "src/apps/utility-service.progress.test.ts: called by a real MCP client over HTTP"]
     notes: "Design: progress-update-tool-recommendation.md section 5."
-    updated_at: 2026-12-22T20:04:15Z
+    updated_at: 2026-12-22T20:06:21Z
     history:
       - at: 2026-12-22T19:52:09Z
         from: null
@@ -606,10 +606,15 @@ items:
         to: in-progress
         reason: BL-022 is done; starting
         turn_id: REQ-008
+      - at: 2026-12-22T20:06:21Z
+        from: in-progress
+        to: done
+        reason: All criteria met; live delivery is checked in BL-027
+        turn_id: REQ-008
   - id: BL-025
     title: chat/progress namespace holds agent.sendProgressUpdate
     priority: P1
-    status: todo
+    status: in-progress
     approval: approved
     owner: llm
     dependencies:
@@ -621,13 +626,18 @@ items:
       - env/local/llm-bot.yaml and the architecture.yaml comment list chat/progress in the chat profile
     evidence: []
     notes: Changes a protocol file. sprint-380-b9gt37 has an uncommitted edit to the same block; human approved this sprint's change (REQ-007).
-    updated_at: 2026-12-22T19:52:09Z
+    updated_at: 2026-12-22T20:06:21Z
     history:
       - at: 2026-12-22T19:52:09Z
         from: null
         to: todo
         reason: "Human approved the agent.sendProgressUpdate path: utility Bit, base class fix, architecture.yaml change, limit of 3 per request"
         turn_id: REQ-007
+      - at: 2026-12-22T20:06:21Z
+        from: todo
+        to: in-progress
+        reason: Namespace chat/progress added with BL-024
+        turn_id: REQ-008
   - id: BL-026
     title: Remove the agent.sendProgressUpdate stub from tool-orchestrator and correct the docs and examples
     priority: P1

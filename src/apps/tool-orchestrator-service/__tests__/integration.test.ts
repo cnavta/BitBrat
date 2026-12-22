@@ -380,10 +380,8 @@ describe('ToolOrchestrator - Integration Tests', () => {
       const latencies: number[] = [];
 
       const testPayload = {
-        toolId: 'agent.sendProgressUpdate',
-        args: {
-          message: 'Performance test'
-        },
+        toolId: 'internal:tool-orchestrator/composition.stats',
+        args: {},
         context: {
           userId: 'perf-test-user',
           userRoles: ['user'],

@@ -152,7 +152,7 @@ describeOrSkip('Composition E2E Integration', () => {
 
       // Step 3: progress_notification (call with when condition)
       expect(steps[2].id).toBe('progress_notification');
-      expect(steps[2].call).toBe('agent.sendProgressUpdate');
+      expect(steps[2].call).toBe('mcp:agent.sendProgressUpdate');
       expect(steps[2]).toHaveProperty('when');
     });
   });

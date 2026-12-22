@@ -838,7 +838,7 @@ services:
       - LLM_BOT_INSTANCE_MEM_TTL_MS
       - ENABLE_TOOL_ORCHESTRATOR  # Sprint 65: Feature flag for tool provider selection (tool-gateway vs tool-orchestrator)
       - TOOL_ORCHESTRATOR_URL  # Sprint 65: URL for tool-orchestrator MCP endpoint (default: http://tool-orchestrator:3000/mcp)
-      - TOOL_ORCHESTRATOR_NAMESPACES  # Sprint 73: comma-delimited namespaces (Sprint 381 chat profile: chat/creative,chat/story,chat/bidding,chat/counters,chat/memory; see documentation/guides/tool-namespaces.md); one connection per /mcp/<namespace> instead of root /mcp. Unset or empty: root /mcp. Set with no valid entry: no tool-orchestrator connection (fail closed)
+      - TOOL_ORCHESTRATOR_NAMESPACES  # Sprint 73: comma-delimited namespaces (Sprint 381 chat profile: chat/creative,chat/story,chat/bidding,chat/counters,chat/memory,chat/progress; see documentation/guides/tool-namespaces.md); one connection per /mcp/<namespace> instead of root /mcp. Unset or empty: root /mcp. Set with no valid entry: no tool-orchestrator connection (fail closed)
       - MCP_GATEWAY_URL  # Legacy: URL for tool-gateway MCP endpoint (used when ENABLE_TOOL_ORCHESTRATOR=false)
   persistence:
     category: platform
@@ -1148,7 +1148,7 @@ services:
     mcp:
       exposure: platform-only
     active: true
-    description: Platform Utilities - Counters and bidding session management with hybrid storage
+    description: Platform Utilities - Counters, bidding sessions and progress messages
     kind: pipeline-service
     stateful: false
     entry: src/apps/utility-service.ts
@@ -1160,7 +1160,8 @@ services:
         - persistence
     topics:
       consumes: []
-      produces: []
+      produces:
+        - internal.egress.v1
     env:
       - COUNTER_DEFAULT_TTL_SECONDS
       - COUNTER_MAX_TTL_SECONDS
@@ -1264,6 +1265,11 @@ toolNamespaces:
     description: Create and update audience counters
     audience: [chat]
     tools: ["utility:counter.*"]
+  chat/progress:
+    kind: capability
+    description: Tell the user what is happening during a long request
+    audience: [chat]
+    tools: ["utility:agent.sendProgressUpdate"]
   chat/moderation:
     kind: view
     description: Let a chat agent act on abusive users

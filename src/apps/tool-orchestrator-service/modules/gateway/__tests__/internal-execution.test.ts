@@ -6,7 +6,7 @@
  * - Internal tool execution success
  * - Internal tool error handling
  * - Internal handler missing
- * - Progress update tool (agent.sendProgressUpdate)
+ * - No built-in handlers (Sprint 384: the progress update stub is gone)
  * - Internal tool RBAC denial
  */
 
@@ -17,6 +17,8 @@ import { ToolRegistryDocument } from '../../types/tool-registry-document';
 import { ModelRegistryDocument } from '../../types/model-registry-document';
 import { ToolExecutionContext } from '../../../../../types/tools';
 
+const ECHO_ID = 'internal:test/test.echo';
+
 describe('ToolGateway - Internal Tool Execution', () => {
   let toolGateway: ToolGateway;
   let mockToolRegistry: jest.Mocked<IToolRegistry>;
@@ -25,9 +27,9 @@ describe('ToolGateway - Internal Tool Execution', () => {
 
   // Helper: Create internal tool
   const createInternalTool = (overrides?: Partial<ToolRegistryDocument>): ToolRegistryDocument => ({
-    id: 'agent.sendProgressUpdate',
-    canonicalName: 'agent.sendProgressUpdate',
-    description: 'Send progress update to user',
+    id: ECHO_ID,
+    canonicalName: 'test.echo',
+    description: 'Echo the message',
     source: 'internal',
     sourceMetadata: {},
     inputSchema: { type: 'object', properties: { message: { type: 'string' } } },
@@ -127,58 +129,20 @@ describe('ToolGateway - Internal Tool Execution', () => {
       undefined, // No MCP client manager needed for internal tools
       mockLogger
     );
+    toolGateway.registerInternalTool(ECHO_ID, async (args: any) => {
+      if (typeof args.message !== 'string') throw new Error('message must be a string');
+      return { content: [{ type: 'text', text: `echo: ${args.message}` }], isError: false };
+    });
   });
 
   describe('Internal Tool Success', () => {
-    it('should execute agent.sendProgressUpdate successfully', async () => {
-      const tool = createInternalTool();
-      const model = createModel();
-      const context = createContext();
-      const args = {
-        message: 'Analyzing data...',
-        emoji: '🔍',
-        urgency: 'normal',
-      };
+    it('runs the handler and returns its result', async () => {
+      mockToolRegistry.getTool.mockResolvedValue(createInternalTool());
+      mockModelRegistry.getModel.mockResolvedValue(createModel());
 
-      // Mock getTool and getModel
-      mockToolRegistry.getTool.mockResolvedValue(tool);
-      mockModelRegistry.getModel.mockResolvedValue(model);
+      const result = await toolGateway.execute(ECHO_ID, { message: 'Hello' }, createContext());
 
-      // Execute
-      const result = await toolGateway.execute(tool.id, args, context);
-
-      // Assertions
-      expect(result.isError).toBe(false);
-      expect(result.content).toHaveLength(1);
-      expect(result.content[0].type).toBe('text');
-      expect(result.content[0].text).toContain('Progress update acknowledged');
-      expect(result.content[0].text).toContain('🔍 Analyzing data...');
-
-      // Verify logging
-      expect(mockLogger.debug).toHaveBeenCalledWith(
-        'tool_gateway.send_progress_update.invoked',
-        expect.objectContaining({
-          sessionId: context.sessionId,
-          correlationId: context.correlationId,
-          messageLength: args.message.length,
-        })
-      );
-    });
-
-    it('should use default emoji when not provided', async () => {
-      const tool = createInternalTool();
-      const model = createModel();
-      const context = createContext();
-      const args = {
-        message: 'Processing request...',
-      };
-
-      mockToolRegistry.getTool.mockResolvedValue(tool);
-      mockModelRegistry.getModel.mockResolvedValue(model);
-
-      const result = await toolGateway.execute(tool.id, args, context);
-
-      expect(result.content[0].text).toContain('🔄 Processing request...');
+      expect(result).toMatchObject({ isError: false, content: [{ type: 'text', text: 'echo: Hello' }] });
     });
   });
 
@@ -203,12 +167,12 @@ describe('ToolGateway - Internal Tool Execution', () => {
         'tool_gateway.execute_internal_unsafe.handler_not_found',
         expect.objectContaining({
           toolId: tool.id,
-          availableTools: ['agent.sendProgressUpdate'],
+          availableTools: [ECHO_ID],
         })
       );
     });
 
-    it('should handle validation errors from Zod schema', async () => {
+    it('passes on an error the handler throws', async () => {
       const tool = createInternalTool();
       const model = createModel();
       const context = createContext();
@@ -221,53 +185,16 @@ describe('ToolGateway - Internal Tool Execution', () => {
 
       await expect(
         toolGateway.execute(tool.id, invalidArgs, context)
-      ).rejects.toThrow(); // Zod validation error
+      ).rejects.toThrow('message must be a string');
     });
   });
 
-  describe('Progress Update Tool', () => {
-    it('should handle all urgency levels', async () => {
-      const tool = createInternalTool();
-      const model = createModel();
-      const context = createContext();
+  it('has no built-in agent.sendProgressUpdate: a leftover row fails instead of claiming success', async () => {
+    const id = 'agent.sendProgressUpdate';
+    mockToolRegistry.getTool.mockResolvedValue(createInternalTool({ id, canonicalName: id }));
+    mockModelRegistry.getModel.mockResolvedValue(createModel());
 
-      mockToolRegistry.getTool.mockResolvedValue(tool);
-      mockModelRegistry.getModel.mockResolvedValue(model);
-
-      const urgencyLevels = ['low', 'normal', 'high'] as const;
-
-      for (const urgency of urgencyLevels) {
-        const args = {
-          message: `Test message with ${urgency} urgency`,
-          urgency,
-        };
-
-        const result = await toolGateway.execute(tool.id, args, context);
-
-        expect(result.isError).toBe(false);
-        expect(mockLogger.info).toHaveBeenCalledWith(
-          'tool_gateway.send_progress_update.success',
-          expect.objectContaining({ urgency })
-        );
-      }
-    });
-
-    it('should trim and format message correctly', async () => {
-      const tool = createInternalTool();
-      const model = createModel();
-      const context = createContext();
-      const args = {
-        message: 'Testing progress update',
-        emoji: '⚡',
-      };
-
-      mockToolRegistry.getTool.mockResolvedValue(tool);
-      mockModelRegistry.getModel.mockResolvedValue(model);
-
-      const result = await toolGateway.execute(tool.id, args, context);
-
-      expect(result.content[0].text).toContain('⚡ Testing progress update');
-    });
+    await expect(toolGateway.execute(id, { message: 'hi' }, createContext())).rejects.toThrow(`Internal tool handler not found: ${id}`);
   });
 
   describe('Internal Tool RBAC', () => {
@@ -354,13 +281,13 @@ describe('ToolGateway - Internal Tool Execution', () => {
       expect(result.content[0].text).toBe('second');
     });
 
-    it('does not replace the built-in handler of another ID', async () => {
+    it('does not replace the handler of another ID', async () => {
       toolGateway.registerInternalTool(ROW_ID, async () => reply('x'));
       mockToolRegistry.getTool.mockResolvedValue(createInternalTool());
       mockModelRegistry.getModel.mockResolvedValue(createModel());
       mockToolRegistry.getTool.mockResolvedValue(createInternalTool());
-      const result = await toolGateway.execute('agent.sendProgressUpdate', { message: 'hi' }, createContext());
-      expect(result.content[0].text).not.toBe('x');
+      const result = await toolGateway.execute(ECHO_ID, { message: 'hi' }, createContext());
+      expect(result.content[0].text).toBe('echo: hi');
     });
 
     it('a row whose handler was never registered fails with "handler not found"', async () => {

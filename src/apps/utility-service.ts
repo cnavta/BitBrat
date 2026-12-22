@@ -5,6 +5,8 @@ import type { InternalEventV2 } from '../types';
 import { ScopeResolver } from '../services/utility/scope-resolver';
 import { CounterManager } from '../services/utility/counter-manager';
 import { BidManager } from '../services/utility/bid-manager';
+import { MAX_UPDATES_PER_REQUEST, PROGRESS_TOOL, ProgressUpdateSender } from '../services/utility/progress-update';
+import { ClaimCheckService } from '../services/claim-check/claim-check-service';
 import { z } from 'zod';
 
 /**
@@ -41,6 +43,9 @@ import { z } from 'zod';
  * - bid.session.list - Query sessions by scope
  * - bid.results - Get historical results
  *
+ * Progress (Sprint 384):
+ * - agent.sendProgressUpdate - Send a progress message to the channel the request came from
+ *
  * Profile: core
  * MCP Exposure: platform-only
  * Kind: pipeline-service
@@ -51,6 +56,7 @@ export class UtilityService extends Bit {
   private counterManager?: CounterManager;
   private bidManager?: BidManager;
   private scopeResolver?: ScopeResolver;
+  private progressSender?: ProgressUpdateSender;
   private setupComplete = false;
 
   constructor() {
@@ -78,6 +84,7 @@ export class UtilityService extends Bit {
       // Register MCP tools
       this.registerCounterTools();
       this.registerBidTools();
+      this.registerProgressTool();
 
       this.setupComplete = true;
       this.getLogger().info('utility.setup.complete');
@@ -219,6 +226,42 @@ export class UtilityService extends Bit {
 
     this.getLogger().info('utility.bid_manager.initialized');
     return this.bidManager;
+  }
+
+  /** Lazy, like the managers: Redis may not be ready during setup. */
+  private ensureProgressSender(): ProgressUpdateSender | null {
+    this.redis ??= this.getResource<RedisClientType>('redis');
+    if (!this.progressSender && this.redis) {
+      this.progressSender = new ProgressUpdateSender(
+        new ClaimCheckService(this.redis, this.getConfig(), this.getLogger()),
+        this.redis,
+        (topic, event) => this.publishEvent(topic, event),
+        this.serviceName,
+        this.getLogger()
+      );
+    }
+    return this.progressSender ?? null;
+  }
+
+  private registerProgressTool(): void {
+    this.registerTool(
+      PROGRESS_TOOL,
+      'Send the user a short progress message while you work on a request that takes more than a few seconds. ' +
+        `It appears in the chat the request came from. At most ${MAX_UPDATES_PER_REQUEST} per request. ` +
+        'Do not use it for the final answer. If the result says sent: false, continue without retrying.',
+      z.object({
+        message: z.string().trim().min(1).max(200).describe('What you are doing now, in 1-200 characters'),
+        emoji: z.string().trim().min(1).max(16).optional().describe('One emoji shown before the message'),
+      }),
+      async (args, extra) => {
+        const result = (await this.ensureProgressSender()?.send({
+          ...args,
+          correlationId: extra?.correlationId,
+          userId: extra?.userId,
+        })) ?? { sent: false, reason: 'unavailable' };
+        return { content: [{ type: 'text', text: JSON.stringify(result) }] };
+      }
+    );
   }
 
   /**

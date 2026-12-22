@@ -33,6 +33,7 @@ Generated children, never listed in the mapping:
 | `chat/story` | capability | `story.start`, `story.get_scene`, `story.take_action`, `story.save_scene`, `story.update_world` |
 | `chat/bidding` | capability | `bid.*` |
 | `chat/counters` | capability | `counter.*` |
+| `chat/progress` | capability | `agent.sendProgressUpdate` |
 | `chat/moderation` | view | `user.ban` |
 | `chat/memory` | view | `state.get` |
 | `research/web` | capability | `web.search`, `web.extract` (Tavily) |
@@ -123,9 +124,9 @@ A row whose namespaces a person set (`namespaceAssignment: 'manual'`, sprint 380
 
 | Consumer | `TOOL_ORCHESTRATOR_NAMESPACES` | Tools | ~Tokens |
 |---|---|---|---|
-| llm-bot (chat) | `chat/creative,chat/story,chat/bidding,chat/counters,chat/memory` | 22 | 2,560 |
-| + moderation (deliberate opt-in) | add `chat/moderation` | 23 | 2,675 |
-| + web research | add `research/web` | 24 | 3,330 |
+| llm-bot (chat) | `chat/creative,chat/story,chat/bidding,chat/counters,chat/memory,chat/progress` | 23 | 2,730 |
+| + moderation (deliberate opt-in) | add `chat/moderation` | 24 | 2,845 |
+| + web research | add `research/web` | 25 | 3,500 |
 | Operator agent | `automation,data/state` | 23 | 6,000 |
 | Admin agent | `admin` | 26 | 3,780 |
 | Troubleshooting | `admin/diagnostics` | 9 | 935 |

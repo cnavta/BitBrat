@@ -68,7 +68,7 @@ spec:
 
     # Step 2: Send initial progress notification (conditional)
     - id: initial_notification
-      call: agent.sendProgressUpdate
+      call: mcp:agent.sendProgressUpdate
       when:
         all:
           - equals:
@@ -83,7 +83,6 @@ spec:
             namespace: input
             pointer: /action
         emoji: "🔄"
-        urgency: normal
 
     # Step 3: Process the data based on action type
     - id: processing
@@ -117,7 +116,7 @@ spec:
 
     # Step 4: Send completion notification (conditional)
     - id: completion_notification
-      call: agent.sendProgressUpdate
+      call: mcp:agent.sendProgressUpdate
       when:
         all:
           - equals:
@@ -129,7 +128,6 @@ spec:
       with:
         message: Processing complete
         emoji: "✅"
-        urgency: normal
 
   # Return comprehensive result combining data from all steps
   return:

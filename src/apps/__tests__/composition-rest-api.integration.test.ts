@@ -68,7 +68,7 @@ describeOrSkip('Composition REST API Integration', () => {
       steps: [
         {
           id: 'step1',
-          call: 'agent.sendProgressUpdate',
+          call: 'mcp:agent.sendProgressUpdate',
           with: { message: 'test', emoji: '🔄' },
         },
       ],

@@ -790,7 +790,7 @@ npm run brat -- bit deploy claim-check
 
 2. **Tool-gateway integration** (T4.4)
    - Auto-inject McpClientProfile
-   - Enhance `agent.sendProgressUpdate` to use claim check
+   - (Done in Sprint 384: `agent.sendProgressUpdate`, now in the utility Bit, uses claim check)
 
 3. **Compression**
    - Gzip events >10KB before storing
