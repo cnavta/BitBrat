@@ -84,3 +84,24 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - Read-only staging query: 0 registry rows for the progress tool; 0 stored compositions using it. Nothing was written to staging.
 
 **State**: `planning`. No code changed. Next: approval of the recommendation, then backlog items, `execution-plan.md` and `validate_deliverable.sh`.
+
+## Request 6 (REQ-006)
+**Timestamp**: 2026-12-22T20:10:00Z (approximate)
+**Prompt**: "What would be the increased scope taken on if we want to fix the shared base Bit class?"
+**Result**: Read-only review of every tool handler. One active Bit is affected, image-gen-mcp (rate limit starts to apply, user ID in public image metadata, prompt logs). Recommended the base class fix instead of the helper.
+
+## Request 7 (REQ-007)
+**Timestamp**: 2026-12-22T20:20:00Z (approximate)
+**Prompt**: "Let's move things to the utility bit, fix the base class, and go ahead with the architecture.yaml change and limit of 3 per request"
+**Decisions (human)**: utility Bit; base class fix; `architecture.yaml` change; limit of 3 updates per request.
+**Interpretation**: The question the human answered also proposed keeping the 5-minute image limit and leaving user IDs out of image metadata. The human did not object, so both are planned (BL-023) and restated with the plan for approval.
+**Actions**:
+- Backlog: BL-022 to BL-027 added after BL-001, approved for scope.
+- Recommendation updated to the decided design; `touches` added to the manifest.
+- Wrote `execution-plan.md` and `validate_deliverable.sh`.
+
+**Baseline (`validate_deliverable.sh`, full run, 36 s, no code changed)**: build, config validation and ESLint (4 accepted errors) pass; full Jest 589 suites and 7103 tests pass (38 suites and 317 tests skipped, 42 todo). The three sprint outcome checks (BL-007, BL-025, BL-026) fail, as expected before implementation.
+
+**Tooling note**: the updated `AGENTS.md` cites `npm run compress:check`, `npm run backlog:check` and `npm run changelog:compose`, and `AGENTS-uncompressed.md`; none exist in this repository at the base commit. The backlog is checked with the `backlog-read` MCP tool instead.
+
+**State**: `planning`. Waiting for approval of `execution-plan.md`.

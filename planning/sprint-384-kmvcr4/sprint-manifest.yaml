@@ -7,6 +7,23 @@ owner: castiron-cnavta
 createdAt: 2026-12-22T17:09:39.943Z
 status: planning
 baseCommit: 50613c68e9f23c99c83b5174e4ca81c0510910e8
+touches:
+  - AGENTS.md
+  - architecture.yaml
+  - src/common/base-server.ts
+  - src/common/composition/**
+  - src/apps/tool-orchestrator-service.ts
+  - src/apps/tool-orchestrator-service/modules/**
+  - src/apps/utility-service.ts
+  - src/services/utility/**
+  - src/services/image-gen-mcp/**
+  - src/services/oauth/**
+  - tools/brat/src/orchestration/**
+  - tools/brat/src/commands/context/**
+  - examples/compositions/**
+  - env/local/llm-bot.yaml
+  - documentation/**
+  - changelog.d/sprint-384-kmvcr4.md
 links:
   branch: feature/sprint-384-kmvcr4-composition-registration-defer
 notes: Sprint initialized via MCP start-sprint tool

@@ -1,6 +1,6 @@
 # Recommendation: `agent.sendProgressUpdate`
 
-**Sprint**: sprint-384-kmvcr4 | **Request**: REQ-005 | **Date**: 2026-12-22 | **Status**: awaiting human approval
+**Sprint**: sprint-384-kmvcr4 | **Requests**: REQ-005 to REQ-007 | **Date**: 2026-12-22 | **Status**: approved (REQ-007)
 
 ## 1. Recommendation
 
@@ -10,7 +10,7 @@ Move `agent.sendProgressUpdate` to the **utility** Bit, with a handler that real
 - The handler looks up the original event by correlation ID and publishes the message to that event's own channel.
 - When it cannot deliver, it says so. It never claims a message was sent when it was not.
 
-Five backlog items are proposed in §7. Four decisions are needed in §8.
+The backlog items are in §7 and the decisions in §8.
 
 ## 2. Current State
 
@@ -45,12 +45,15 @@ Bugs in the old handler:
 
 **Bits built on the base class do not receive the caller's correlation ID or user ID.** Callers send them in the MCP request's `_meta`. `base-server.ts` (about line 2008) looks in `args._meta`, which is empty; the values are in `ctx.mcpReq._meta`. A throwaway test against the real base class and MCP client confirmed it: the handler got neither value, while `extra.mcpReq._meta` held both.
 
-| Option | Effect |
-|---|---|
-| **A. Small shared helper, used by this tool only (recommended)** | Reads `extra.mcpReq._meta`. No other Bit changes behavior |
-| B. Fix the base class now | Correct for every Bit, but image-gen-mcp would start enforcing its per-user rate limit. It is skipped today because every caller looks `anonymous`. The default is one image per 5 minutes; staging overrides it to 100 ms |
+**Decision (REQ-007): fix the base class.** A review of every tool handler found one active Bit that uses these details, image-gen-mcp. tool-orchestrator has its own version of this code and already works. For the other Bits, only the logs change: they show the real user and correlation IDs.
 
-I recommend A in this sprint and B as a recorded follow-up.
+What changes in image-gen-mcp once it sees real users:
+
+- **Rate limit**: the documented limit of one image per 5 minutes per user starts to apply. It is skipped today because every caller looks `anonymous`. Staging overrides the limit to 100 ms.
+- **Stored images**: the user ID would be written to the file metadata of images that have public URLs. It is removed from that metadata.
+- **Prompt logs**: they record the real user, when prompt logging is on.
+
+The caller supplies these details, so they suit logging, rate limits and event lookup. They are not proof of identity and must not be used for permissions.
 
 ## 5. Design
 
@@ -80,30 +83,29 @@ The lookup fails if the original event has expired (default 5 minutes) or has no
 - **Two kinds of progress message.** llm-bot's automatic timer messages ("Still working on it...") continue, so a user may see both. I suggest observing this on staging before changing it.
 - **Tool steps.** llm-bot allows 5 steps per request; a progress update made on its own uses one.
 - **The LLM decides when to call it.** The tool description will say to use it only before slow work. Automatic messages remain the safety net.
-- **`architecture.yaml` changes.** The new namespace goes there. sprint-380 has an uncommitted edit to the same `toolNamespaces` block, and only one active sprint may change that file. The 0.58.0 release already contains every pattern in sprint-380's edit, so that edit looks obsolete.
+- **`architecture.yaml` changes.** The new namespace goes there. sprint-380 has an uncommitted edit to the same `toolNamespaces` block. The 0.58.0 release already contains every pattern in that edit, so it looks obsolete; sprint-380 should drop it.
 - **Staging setting.** `chat/progress` must be added to `TOOL_ORCHESTRATOR_NAMESPACES` in the git-ignored `env/staging/llm-bot.yaml`.
 
-## 7. Proposed Backlog Items
+## 7. Backlog Items
 
-All P1, placed directly after BL-001. IDs are assigned when they are added.
+All P1, placed directly after BL-001. Acceptance criteria are in `backlog.yaml`.
 
-| # | Item | Done when |
+| Item | Outcome | Depends on |
 |---|---|---|
-| 1 | Caller-context helper | A handler reads correlation ID and user ID sent by a real MCP client; the test fails without the helper |
-| 2 | Tool in utility | Tests cover delivery to the original channel, new correlation ID, wrong user, expired event, duplicate, flood limit and publish failure |
-| 3 | `chat/progress` namespace | The tool resolves to `chat/progress`, not `unassigned/utility`; the `architecture.yaml` and namespace guide entries agree |
-| 4 | Remove the stub, update docs and examples | No code path reports success without sending; `platform-internal-tools.md`, `tool-orchestrator.md` and the composition examples match the new tool |
-| 5 | Staging rollout and proof | A chat request that triggers the tool shows the update before the final answer, in the same channel; the original request is not marked final early; the tool is still listed after a tool-orchestrator restart |
+| BL-022 | Base Bit class passes the caller's details to handlers | - |
+| BL-023 | image-gen-mcp handles real caller identities | BL-022 |
+| BL-024 | utility delivers `agent.sendProgressUpdate` | BL-022 |
+| BL-025 | `chat/progress` namespace | BL-024 |
+| BL-026 | Stub removed; docs and examples corrected | BL-024 |
+| BL-027 | Proven end to end on staging | BL-023, BL-025, BL-026 |
 
-Item 2 depends on 1. Item 3 depends on 2. Item 4 depends on 2. Item 5 depends on 3 and 4 and needs your confirmation before any staging write.
+**Follow-up, not in this sprint**: consider pausing llm-bot's timer messages after an explicit update.
 
-**Follow-ups, not proposed for this sprint**: fix caller context in the base class (option B); consider pausing timer messages after an explicit update.
+## 8. Decisions (REQ-007)
 
-## 8. Decisions Needed
-
-| # | Question | Recommendation |
-|---|---|---|
-| 1 | Move the tool to utility? | Yes |
-| 2 | Helper only (A), or fix the base class now (B)? | A |
-| 3 | May this sprint change `architecture.yaml`, with sprint-380 dropping its edit? | Yes |
-| 4 | Limit of 3 updates per request? | Yes |
+| Question | Decision |
+|---|---|
+| Move the tool to utility? | Yes |
+| Helper only, or fix the base class? | Fix the base class |
+| May this sprint change `architecture.yaml`? | Yes |
+| Limit of 3 updates per request? | Yes |

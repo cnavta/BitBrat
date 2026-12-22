@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-384-kmvcr4-backlog
-  updated_at: 2026-12-22T19:42:02Z
+  updated_at: 2026-12-22T19:52:09Z
   status_values:
     - todo
     - in-progress
@@ -508,3 +508,139 @@ items:
         to: todo
         reason: Backlog of deferred bugs found by scanning sprints 382, 381, 75, 74 and 73 (REQ-002); awaiting human approval
         turn_id: REQ-002
+  - id: BL-022
+    title: Base Bit class passes the caller's details to MCP tool, resource and prompt handlers
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - A handler on a base-class Bit receives userId, userRoles, correlationId and sessionId sent in _meta by a real MCP client, for tools, resources and prompts; test fails on the base code
+      - The HTTP header fallback works (Headers.get), _meta wins over headers, and a call with neither still succeeds
+      - tool-orchestrator's own handling is unchanged (its existing tests pass)
+      - Documentation states that these details are asserted by the caller and must not be used as proof of identity or for permissions
+    evidence: []
+    notes: base-server.ts about line 2008 reads args._meta, which is empty; the values are in ctx.mcpReq._meta. Confirmed by a throwaway probe (REQ-005).
+    updated_at: 2026-12-22T19:52:09Z
+    history:
+      - at: 2026-12-22T19:52:09Z
+        from: null
+        to: todo
+        reason: "Human approved the agent.sendProgressUpdate path: utility Bit, base class fix, architecture.yaml change, limit of 3 per request"
+        turn_id: REQ-007
+  - id: BL-023
+    title: image-gen-mcp handles real caller identities
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    dependencies:
+      - BL-022
+    blocked_reason: null
+    acceptance:
+      - The documented per-user rate limit applies per real user (default 5 minutes unchanged); two users do not block each other
+      - Stored image metadata contains no user ID (images have public URLs)
+      - The caller's correlation ID is used in logs and prompt logs instead of a generated one
+    evidence: []
+    notes: "Direct consequence of BL-022: today every caller looks 'anonymous', which skips the limit. Staging sets IMAGE_GEN_RATE_LIMIT_MS=100."
+    updated_at: 2026-12-22T19:52:09Z
+    history:
+      - at: 2026-12-22T19:52:09Z
+        from: null
+        to: todo
+        reason: "Human approved the agent.sendProgressUpdate path: utility Bit, base class fix, architecture.yaml change, limit of 3 per request"
+        turn_id: REQ-007
+  - id: BL-024
+    title: utility Bit delivers agent.sendProgressUpdate to the user's original channel
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    dependencies:
+      - BL-022
+    blocked_reason: null
+    acceptance:
+      - The update is published to internal.egress.v1 with the original event's ingress, identity and egress, a new correlation ID and a derived_from annotation
+      - The original event is found by correlation ID through the claim check; the caller cannot supply a channel or destination
+      - "Returns {sent: false, reason} without publishing for: missing correlation ID, expired event, event of another user, publish failure"
+      - An identical message for the same request is sent once; at most 3 updates are sent per request
+      - Tests cover each case above
+    evidence: []
+    notes: "Design: progress-update-tool-recommendation.md section 5."
+    updated_at: 2026-12-22T19:52:09Z
+    history:
+      - at: 2026-12-22T19:52:09Z
+        from: null
+        to: todo
+        reason: "Human approved the agent.sendProgressUpdate path: utility Bit, base class fix, architecture.yaml change, limit of 3 per request"
+        turn_id: REQ-007
+  - id: BL-025
+    title: chat/progress namespace holds agent.sendProgressUpdate
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    dependencies:
+      - BL-024
+    blocked_reason: null
+    acceptance:
+      - architecture.yaml toolNamespaces maps utility:agent.sendProgressUpdate to chat/progress (capability, audience chat); the resolver returns chat/progress, not unassigned/utility
+      - brat config validate passes; the namespace guide and utility's topics.produces match
+      - env/local/llm-bot.yaml and the architecture.yaml comment list chat/progress in the chat profile
+    evidence: []
+    notes: Changes a protocol file. sprint-380-b9gt37 has an uncommitted edit to the same block; human approved this sprint's change (REQ-007).
+    updated_at: 2026-12-22T19:52:09Z
+    history:
+      - at: 2026-12-22T19:52:09Z
+        from: null
+        to: todo
+        reason: "Human approved the agent.sendProgressUpdate path: utility Bit, base class fix, architecture.yaml change, limit of 3 per request"
+        turn_id: REQ-007
+  - id: BL-026
+    title: Remove the agent.sendProgressUpdate stub from tool-orchestrator and correct the docs and examples
+    priority: P1
+    status: todo
+    approval: approved
+    owner: llm
+    dependencies:
+      - BL-024
+    blocked_reason: null
+    acceptance:
+      - No handler in tool-orchestrator answers agent.sendProgressUpdate; no code path reports success without sending
+      - platform-internal-tools.md, tool-orchestrator.md and composition-usage.md describe the utility tool
+      - examples/compositions that call the tool use its current ID and inputs
+    evidence: []
+    updated_at: 2026-12-22T19:52:09Z
+    history:
+      - at: 2026-12-22T19:52:09Z
+        from: null
+        to: todo
+        reason: "Human approved the agent.sendProgressUpdate path: utility Bit, base class fix, architecture.yaml change, limit of 3 per request"
+        turn_id: REQ-007
+  - id: BL-027
+    title: Prove agent.sendProgressUpdate end to end on staging
+    priority: P1
+    status: todo
+    approval: approved
+    owner: partnership
+    dependencies:
+      - BL-023
+      - BL-025
+      - BL-026
+    blocked_reason: null
+    acceptance:
+      - Human confirms the staging writes first
+      - The registry row mcp:agent.sendProgressUpdate exists in chat/progress and is still advertised after a tool-orchestrator restart
+      - A chat request that triggers the tool shows the update before the final answer, in the same channel
+      - The original request is not marked final before its real answer
+      - image-gen-mcp generates an image and logs the real user
+    evidence: []
+    updated_at: 2026-12-22T19:52:09Z
+    history:
+      - at: 2026-12-22T19:52:09Z
+        from: null
+        to: todo
+        reason: "Human approved the agent.sendProgressUpdate path: utility Bit, base class fix, architecture.yaml change, limit of 3 per request"
+        turn_id: REQ-007
