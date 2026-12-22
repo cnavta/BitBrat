@@ -347,6 +347,11 @@ export class WeatherMCP extends Bit {
 }
 ```
 
+**Who is calling?** The handler's second argument carries `userId`, `userRoles`, `correlationId` and `sessionId`, read
+from the request's `_meta`, then from its `x-*` headers (tools, resources and prompts alike). Each is undefined when the
+caller sent none. The caller asserts these values and nothing verifies them: use them for logs, rate limits and
+per-user settings, never as proof of identity or for permissions.
+
 #### 3. Add Environment Variables
 
 Add secrets to `.secure.local/.env`:

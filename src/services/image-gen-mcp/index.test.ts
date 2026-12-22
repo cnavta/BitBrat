@@ -94,4 +94,47 @@ describe('image-gen-mcp', () => {
 
     fetchSpy.mockRestore();
   });
+
+  describe('caller details (Sprint 384)', () => {
+    let upload: jest.Mock;
+    let tool: any;
+
+    beforeEach(() => {
+      upload = jest.fn().mockResolvedValue({ fileName: 'a.png', publicUrl: 'https://storage.example.com/a.png', size: 16, uploadedAt: '' });
+      jest.spyOn(server as any, 'getSecret').mockResolvedValue('test-openai-key');
+      jest.spyOn(server as any, 'getResource').mockReturnValue({ name: 'mock-driver', upload });
+      jest.spyOn(global as any, 'fetch').mockResolvedValue({
+        ok: true,
+        json: async () => ({ results: [{ flagged: false, categories: {} }] }),
+      } as any);
+      (server as any).lastRequestByUser.clear();
+      tool = (server as any).registeredTools.get('image.generate');
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    const generate = (extra: any) => tool.handler({ prompt: 'a tree', aspect_ratio: '1:1' }, extra);
+
+    it('limits one user without blocking another', async () => {
+      expect((await generate({ userId: 'alice' })).isError).toBeFalsy();
+      expect((await generate({ userId: 'bob' })).isError).toBeFalsy();
+      const again = await generate({ userId: 'alice' });
+      expect(again.isError).toBe(true);
+      expect(again.content[0].text).toContain('Rate limit exceeded');
+      expect(upload).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not limit calls without a user', async () => {
+      expect((await generate({})).isError).toBeFalsy();
+      expect((await generate({})).isError).toBeFalsy();
+    });
+
+    it('stores the correlation ID of the request, and no user ID', async () => {
+      await generate({ userId: 'alice', correlationId: 'corr-1' });
+      const { customMetadata } = upload.mock.calls[0][2];
+      expect(customMetadata.correlationId).toBe('corr-1');
+      expect(JSON.stringify(customMetadata)).not.toContain('alice');
+      expect(customMetadata).not.toHaveProperty('userId');
+    });
+  });
 });

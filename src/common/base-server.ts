@@ -37,6 +37,7 @@ import { features } from './feature-flags';
 // MCP SDK 2.0 imports (Sprint 28)
 import { McpServer, CallToolResult, GetPromptResult, ReadResourceResult, ServerContext, createMcpHandler } from "@modelcontextprotocol/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
+import { readMcpCallerContext } from './mcp/caller-context';
 import { publishPersistenceSnapshot } from './events/persistence-snapshots';
 import { FeedbackMiddleware } from './middleware/feedback-middleware';
 import type { PublisherResource } from './resources/publisher-manager';
@@ -2004,15 +2005,7 @@ export class Bit {
             description: tool.description,
             inputSchema: tool.schema,
           }, async (args, ctx) => {
-            // Extract context from MCP v2.0 ctx
-            const meta = (args as any)._meta;
-            const combinedExtra = {
-              ...ctx,
-              userId: meta?.userId || (ctx as any)?.http?.req?.headers?.['x-user-id'] || (ctx as any)?.http?.req?.headers?.['x-bitbrat-user-id'],
-              userRoles: meta?.userRoles || (ctx as any)?.http?.req?.headers?.['x-roles'] || (ctx as any)?.http?.req?.headers?.['x-bitbrat-roles'],
-              correlationId: meta?.correlationId || (ctx as any)?.http?.req?.headers?.['x-correlation-id'],
-              sessionId: meta?.sessionId || (ctx as any)?.http?.req?.headers?.['x-session-id'],
-            };
+            const combinedExtra = { ...ctx, ...readMcpCallerContext(ctx) };
             return await this.traceMcpOperation(`tool:${name}`, () => tool.handler(args, combinedExtra), combinedExtra);
           });
         } catch (toolErr: any) {
@@ -2033,13 +2026,7 @@ export class Bit {
           server.registerResource(resource.name, uri, {
             description: resource.description,
           }, async (uriParam: URL, ctx: ServerContext) => {
-            const combinedExtra = {
-              ...ctx,
-              userId: (ctx as any)?.http?.req?.headers?.['x-user-id'] || (ctx as any)?.http?.req?.headers?.['x-bitbrat-user-id'],
-              userRoles: (ctx as any)?.http?.req?.headers?.['x-roles'] || (ctx as any)?.http?.req?.headers?.['x-bitbrat-roles'],
-              correlationId: (ctx as any)?.http?.req?.headers?.['x-correlation-id'],
-              sessionId: (ctx as any)?.http?.req?.headers?.['x-session-id'],
-            };
+            const combinedExtra = { ...ctx, ...readMcpCallerContext(ctx) };
             return await this.traceMcpOperation(`resource:${resource.name}`, () => resource.handler(uri, combinedExtra), combinedExtra);
           });
         } catch (resourceErr: any) {
@@ -2058,19 +2045,20 @@ export class Bit {
       for (const [name, prompt] of this.registeredPrompts.entries()) {
         try {
           this.getLogger().trace?.('mcp_server.registering_prompt', { name });
-          server.registerPrompt(name, {
-            description: prompt.description,
-            argsSchema: prompt.args.length > 0 ? prompt.args as any : undefined,
-          }, async (promptArgs, ctx) => {
-            const combinedExtra = {
-              ...ctx,
-              userId: (ctx as any)?.http?.req?.headers?.['x-user-id'] || (ctx as any)?.http?.req?.headers?.['x-bitbrat-user-id'],
-              userRoles: (ctx as any)?.http?.req?.headers?.['x-roles'] || (ctx as any)?.http?.req?.headers?.['x-bitbrat-roles'],
-              correlationId: (ctx as any)?.http?.req?.headers?.['x-correlation-id'],
-              sessionId: (ctx as any)?.http?.req?.headers?.['x-session-id'],
-            };
+          const run = async (promptArgs: any, ctx: any) => {
+            const combinedExtra = { ...ctx, ...readMcpCallerContext(ctx) };
             return await this.traceMcpOperation(`prompt:${name}`, () => prompt.handler(name, promptArgs, combinedExtra), combinedExtra);
-          });
+          };
+          if (prompt.args.length > 0) {
+            const argsSchema = z.object(Object.fromEntries(prompt.args.map((arg) => {
+              const value = arg.description ? z.string().describe(arg.description) : z.string();
+              return [arg.name, arg.required ? value : value.optional()];
+            })));
+            server.registerPrompt(name, { description: prompt.description, argsSchema }, run);
+          } else {
+            // Without a schema the SDK passes the context as the only argument.
+            server.registerPrompt(name, { description: prompt.description }, (ctx: any) => run({}, ctx));
+          }
         } catch (promptErr: any) {
           this.getLogger().error('mcp_server.prompt_registration_failed', {
             prompt: name,

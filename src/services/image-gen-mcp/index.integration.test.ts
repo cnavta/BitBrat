@@ -107,7 +107,6 @@ describe.skip('Image Generation Integration Tests', () => {
         size: 18, // Buffer.from('test-image-content').length
       });
       expect(metaContent.customMetadata).toMatchObject({
-        userId: 'anonymous',
         prompt: expect.any(String), // Redacted
         aspectRatio: '1:1',
         model: 'gpt-image-1',
@@ -206,7 +205,6 @@ describe.skip('Image Generation Integration Tests', () => {
           contentType: 'image/png',
           size: 18,
           customMetadata: expect.objectContaining({
-            userId: 'anonymous',
             aspectRatio: '1:1',
             model: 'gpt-image-1',
           }),

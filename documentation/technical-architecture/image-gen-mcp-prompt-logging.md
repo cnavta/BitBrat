@@ -149,7 +149,7 @@ Shared base fields, with the **text-oriented `prompt`/`response` mapped onto the
 | `size` | string | Resolved pixel size sent to the model (e.g. `1024x1024`). |
 | `image` | object? | On success: `{ url, bucket, fileName, contentType: 'image/png' }`. |
 | `moderation` | object? | `{ flagged: boolean, categories: string[] }` from the moderation step. |
-| `userId` | string | From MCP `extra._meta` (`anonymous` if absent). |
+| `userId` | string | `extra.userId`, which the base class reads from the request's `_meta` or headers (`anonymous` if absent). |
 | `error` | string? | Redacted error message when `status: 'error'`. |
 | `usage` | object? | Omitted by default — the image API does not return token usage; reserved for parity/future use. |
 | `createdAt` | Date | `new Date()` at log time. |
@@ -177,12 +177,10 @@ In all cases the log write is **fire-and-forget** and occurs **just before** the
 Unlike `llm-bot`/`query-analyzer`, which read `correlationId` from the `InternalEventV2` envelope,
 `image-gen-mcp` is an MCP **request/response** tool with no event envelope. Resolution order:
 
-1. `extra._meta?.correlationId` if the caller (tool-gateway) propagates one;
-2. otherwise generate one with `uuidv4()` (already imported in `index.ts`).
+1. `extra.correlationId`, which the base class reads from the request's `_meta` or headers (Sprint 384);
+2. otherwise generate one with `uuidv4()`.
 
-This keeps each log row traceable while not requiring a contract change. (Propagating a real
-correlationId end-to-end through the MCP `_meta` is a desirable follow-up but is **not** required
-for this sprint.)
+This keeps each log row traceable to the chat request that asked for the image.
 
 ### 5.5 Integration point (illustrative pseudo-code)
 Implemented inside the `image.generate` handler in `src/services/image-gen-mcp/index.ts`, factored

@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-384-kmvcr4-backlog
-  updated_at: 2026-12-22T20:01:28Z
+  updated_at: 2026-12-22T20:04:15Z
   status_values:
     - todo
     - in-progress
@@ -34,9 +34,9 @@ items:
       - "query({name, version}) returns only that version: with v1 and v2 stored, get(name, 1) returns v1 and composition.delete of v1 leaves v2 (test runs against the Postgres store's SQL branch and fails on the base code)"
       - Deleting one version keeps the tool while other versions remain, re-registered from the latest remaining version; deleting the last version removes the tool
       - composition.register returns an error when the tool registry write fails, instead of reporting success
-    evidence: []
+    evidence: ["Code and tests committed (request-log.md, REQ-008 work log): 13 new tests, 11 fail on the base code; store tests also pass on a real PostgreSQL 15", "Still open: the staging acceptance criterion"]
     notes: "Source: sprint-381 FOLLOW-001 / OBS-006, evidence/bl-017-composition.md finding 1. Confirmed at base 69195c6b: postgres-composition-store.ts put() requires top-level metadata+spec; registry.ts:293 passes {id,name,version,contentHash,definition,compiled}."
-    updated_at: 2026-12-22T19:58:57Z
+    updated_at: 2026-12-22T20:02:03Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
@@ -516,7 +516,7 @@ items:
   - id: BL-022
     title: Base Bit class passes the caller's details to MCP tool, resource and prompt handlers
     priority: P1
-    status: in-progress
+    status: done
     approval: approved
     owner: llm
     dependencies: []
@@ -526,9 +526,9 @@ items:
       - The HTTP header fallback works (Headers.get), _meta wins over headers, and a call with neither still succeeds
       - tool-orchestrator's own handling is unchanged (its existing tests pass)
       - Documentation states that these details are asserted by the caller and must not be used as proof of identity or for permissions
-    evidence: []
+    evidence: ["src/common/base-server.mcp-caller-context.test.ts: 10 tests pass with a real MCP client over HTTP (tools, resources, prompts, header fallback); fail on base sources", src/common and tool-orchestrator suites pass, documentation/guides/extending-bitbrat.md states the details are caller-asserted]
     notes: base-server.ts about line 2008 reads args._meta, which is empty; the values are in ctx.mcpReq._meta. Confirmed by a throwaway probe (REQ-005).
-    updated_at: 2026-12-22T20:01:28Z
+    updated_at: 2026-12-22T20:04:15Z
     history:
       - at: 2026-12-22T19:52:09Z
         from: null
@@ -540,10 +540,15 @@ items:
         to: in-progress
         reason: Starting; BL-001 code is done and waits only for its staging check
         turn_id: REQ-008
+      - at: 2026-12-22T20:04:15Z
+        from: in-progress
+        to: done
+        reason: All criteria met
+        turn_id: REQ-008
   - id: BL-023
     title: image-gen-mcp handles real caller identities
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     dependencies:
@@ -553,19 +558,29 @@ items:
       - The documented per-user rate limit applies per real user (default 5 minutes unchanged); two users do not block each other
       - Stored image metadata contains no user ID (images have public URLs)
       - The caller's correlation ID is used in logs and prompt logs instead of a generated one
-    evidence: []
+    evidence: ["src/services/image-gen-mcp/index.test.ts: per-user limit, no user ID in metadata, caller correlation ID"]
     notes: "Direct consequence of BL-022: today every caller looks 'anonymous', which skips the limit. Staging sets IMAGE_GEN_RATE_LIMIT_MS=100."
-    updated_at: 2026-12-22T19:52:09Z
+    updated_at: 2026-12-22T20:04:15Z
     history:
       - at: 2026-12-22T19:52:09Z
         from: null
         to: todo
         reason: "Human approved the agent.sendProgressUpdate path: utility Bit, base class fix, architecture.yaml change, limit of 3 per request"
         turn_id: REQ-007
+      - at: 2026-12-22T20:04:15Z
+        from: todo
+        to: in-progress
+        reason: Implemented together with BL-022
+        turn_id: REQ-008
+      - at: 2026-12-22T20:04:15Z
+        from: in-progress
+        to: done
+        reason: All criteria met
+        turn_id: REQ-008
   - id: BL-024
     title: utility Bit delivers agent.sendProgressUpdate to the user's original channel
     priority: P1
-    status: todo
+    status: in-progress
     approval: approved
     owner: llm
     dependencies:
@@ -579,13 +594,18 @@ items:
       - Tests cover each case above
     evidence: []
     notes: "Design: progress-update-tool-recommendation.md section 5."
-    updated_at: 2026-12-22T19:52:09Z
+    updated_at: 2026-12-22T20:04:15Z
     history:
       - at: 2026-12-22T19:52:09Z
         from: null
         to: todo
         reason: "Human approved the agent.sendProgressUpdate path: utility Bit, base class fix, architecture.yaml change, limit of 3 per request"
         turn_id: REQ-007
+      - at: 2026-12-22T20:04:15Z
+        from: todo
+        to: in-progress
+        reason: BL-022 is done; starting
+        turn_id: REQ-008
   - id: BL-025
     title: chat/progress namespace holds agent.sendProgressUpdate
     priority: P1

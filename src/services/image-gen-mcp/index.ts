@@ -50,10 +50,10 @@ export class ImageGenMcpServer extends Bit {
         const start = Date.now();
 
         // 0. Rate Limiting (RBAC handled by tool-gateway)
-        const userId = (extra as any)?._meta?.userId || (extra as any)?.userId || 'anonymous';
-        // MCP is a request/response tool (no event envelope), so prefer a correlationId
-        // propagated by the caller via _meta, otherwise generate one. (TA §5.4)
-        const correlationId = (extra as any)?._meta?.correlationId || uuidv4();
+        // Sprint 384 (BL-023): the base class reads both from the request's _meta or headers. The caller asserts
+        // them, which is enough for a rate limit and for logs. A call without a user is not limited.
+        const userId = extra?.userId || 'anonymous';
+        const correlationId = extra?.correlationId || uuidv4();
 
         this.getLogger().info('Image generation requested', { prompt, aspectRatio, userId, correlationId });
 
@@ -179,8 +179,8 @@ export class ImageGenMcpServer extends Bit {
             contentType: 'image/png',
             size: imageBuffer.length,
             createdAt: new Date().toISOString(),
+            // No user ID: the image has a public URL, and storage metadata can be readable with it.
             customMetadata: {
-              userId,
               correlationId,
               prompt: redactText(prompt),
               aspectRatio,

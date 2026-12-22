@@ -12,7 +12,10 @@ the `tool-gateway`.
 - **Image Generation**: Uses the **Vercel AI SDK** (`experimental_generateImage`) against the
   configured OpenAI image model.
 - **GCS Persistence**: Generated images are uploaded to a GCS bucket and returned as a public URL.
-- **Rate Limiting**: One generation per user per `IMAGE_GEN_RATE_LIMIT_MS` window (default 5 minutes).
+- **Rate Limiting**: One generation per user per `IMAGE_GEN_RATE_LIMIT_MS` window (default 5 minutes). The user
+  is the one the caller names in the MCP request; a call without a user is not limited.
+- **Stored metadata**: correlation ID, redacted prompt, aspect ratio and model. The user ID is left out
+  (Sprint 384), because the image has a public URL.
 - **Prompt Logging**: Logs each `image.generate` invocation (success, moderation rejection, and
   error) to the database for audit and training purposes, mirroring `llm-bot` and `query-analyzer`.
 
