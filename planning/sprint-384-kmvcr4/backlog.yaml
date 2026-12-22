@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-384-kmvcr4-backlog
-  updated_at: 2026-12-22T20:08:53Z
+  updated_at: 2026-12-22T20:21:20Z
   status_values:
     - todo
     - in-progress
@@ -97,7 +97,7 @@ items:
   - id: BL-003
     title: brat bit deploy reports failure when a container exits after start
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     dependencies: []
@@ -106,9 +106,9 @@ items:
       - After up, the deploy checks each deployed container is still running (and healthy where a health check exists) and counts an exited container as failed
       - Compose warnings 'variable is not set' are surfaced in the deploy summary
       - "Tests cover: container exits at startup -> deploy result failed, non-zero exit"
-    evidence: []
+    evidence: ["start-check.test.ts, orchestrator.context-remote.spec.ts, docker-compose-strategy.test.ts: exit, unhealthy, restarting and missing containers fail; unset variables are in the summary"]
     notes: "Source: sprint-381 FOLLOW-007 (high) / OBS-008: --all deploy said 20 succeeded while admin-ui crash-exited for 9 hours. The 'one source for staging overlays/secrets across worktrees' half of that follow-up is a human process decision and is not in this item."
-    updated_at: 2026-12-22T19:42:02Z
+    updated_at: 2026-12-22T20:18:12Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
@@ -120,6 +120,16 @@ items:
         to: todo
         reason: Human set the scope to P0-P2; implementation still waits for execution plan approval
         turn_id: REQ-005
+      - at: 2026-12-22T20:18:12Z
+        from: todo
+        to: in-progress
+        reason: Implemented and committed with BL-005, BL-006 and BL-008
+        turn_id: REQ-008
+      - at: 2026-12-22T20:18:12Z
+        from: in-progress
+        to: done
+        reason: All criteria met; exercised for real by the staging deploys of BL-027
+        turn_id: REQ-008
   - id: BL-004
     title: Namespace sync publishes a tool event when it rewrites rows
     priority: P1
@@ -153,7 +163,7 @@ items:
   - id: BL-005
     title: Context deploys use the secure directory of the target environment
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     dependencies: []
@@ -161,9 +171,9 @@ items:
     acceptance:
       - A --context staging deploy syncs .secure.staging, not .secure.local; test fails on the base code
       - down(), ps() and logs() on a remote context do not run the remote cleanup and file sync
-    evidence: []
+    evidence: ["orchestrator.context-remote.spec.ts: .secure.staging is synced, .secure.local never; down, ps and logs change no remote file; fails on base sources"]
     notes: "Source: sprint-74 FOLLOW-003 (medium). tools/brat/src/orchestration/docker/orchestrator.ts lines 583, 659, 791: envName = options.env || target.env || 'local'."
-    updated_at: 2026-12-22T19:42:02Z
+    updated_at: 2026-12-22T20:18:12Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
@@ -175,10 +185,20 @@ items:
         to: todo
         reason: Human set the scope to P0-P2; implementation still waits for execution plan approval
         turn_id: REQ-005
+      - at: 2026-12-22T20:18:12Z
+        from: todo
+        to: in-progress
+        reason: Implemented and committed
+        turn_id: REQ-008
+      - at: 2026-12-22T20:18:12Z
+        from: in-progress
+        to: done
+        reason: All criteria met
+        turn_id: REQ-008
   - id: BL-006
     title: Provisioning an agent-dev context does not overwrite the repository's .env.brat
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     dependencies: []
@@ -186,9 +206,9 @@ items:
     acceptance:
       - agent_dev.provision / context create leaves an existing repo-root .env.brat byte-identical; context values go to a context-scoped file
       - Test fails on the base code
-    evidence: []
+    evidence: ["create-env-brat.test.ts: root .env.brat byte-identical, values in env/<context>/.env.brat; fails on base sources"]
     notes: "Source: sprint-74 FOLLOW-004 (medium). tools/brat/src/commands/context/create.ts:544."
-    updated_at: 2026-12-22T19:42:02Z
+    updated_at: 2026-12-22T20:18:12Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
@@ -200,6 +220,16 @@ items:
         to: todo
         reason: Human set the scope to P0-P2; implementation still waits for execution plan approval
         turn_id: REQ-005
+      - at: 2026-12-22T20:18:12Z
+        from: todo
+        to: in-progress
+        reason: Implemented and committed
+        turn_id: REQ-008
+      - at: 2026-12-22T20:18:12Z
+        from: in-progress
+        to: done
+        reason: All criteria met
+        turn_id: REQ-008
   - id: BL-007
     title: image.generate_with_notes reads the caller's notes instead of a hard-coded user key
     priority: P2
@@ -234,7 +264,7 @@ items:
   - id: BL-008
     title: admin-ui keeps a stable host port on --all deploys
     priority: P2
-    status: todo
+    status: done
     approval: approved
     owner: llm
     dependencies: []
@@ -242,9 +272,9 @@ items:
     acceptance:
       - PortManager does not count a service's own running port as taken when redeploying it; an --all deploy leaves each service on its current port (test fails on the base code)
       - The ADMIN_UI_HOST_PORT pin in the staging overlay is no longer needed for port stability
-    evidence: []
+    evidence: ["orchestrator.context-remote.spec.ts: a bulk deploy keeps 3025 and 3028 without a pin; fails on base sources", "port-manager.test.ts: an explicit claim wins over a kept port"]
     notes: "Source: sprint-75 FOLLOW-001 (medium) / OBS-005 / D-22. Worked around in sprint-381 by pinning ADMIN_UI_HOST_PORT=3028 in a git-ignored overlay."
-    updated_at: 2026-12-22T19:42:02Z
+    updated_at: 2026-12-22T20:18:12Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
@@ -256,10 +286,20 @@ items:
         to: todo
         reason: Human set the scope to P0-P2; implementation still waits for execution plan approval
         turn_id: REQ-005
+      - at: 2026-12-22T20:18:12Z
+        from: todo
+        to: in-progress
+        reason: Implemented and committed
+        turn_id: REQ-008
+      - at: 2026-12-22T20:18:12Z
+        from: in-progress
+        to: done
+        reason: All criteria met; the staging pin can be removed by the human, it is no longer needed
+        turn_id: REQ-008
   - id: BL-009
     title: Find and fix the intermittent failure in src/services/oauth/routes.test.ts
     priority: P2
-    status: todo
+    status: done
     approval: approved
     owner: llm
     dependencies: []
@@ -267,9 +307,9 @@ items:
     acceptance:
       - Cause identified and recorded (or the test shown stable over 20 full-suite-equivalent repeats with the reason for the earlier failure stated as unknown)
       - "If a cause is found: fix with a test that fails without it"
-    evidence: []
+    evidence: ["20 of 20 repeats of routes.test.ts pass while the full Jest suite runs (2 at a time), plus the full run itself: 598 suites, 7180 tests pass", 20 of 20 earlier repeats pass alone and with src/services/oauth + src/services/auth, "200000 generateState/verifyState round trips: 0 failures", "Cause of the single sprint-75 failure: unknown (its log was deleted, sprint-75 OBS-006)"]
     notes: "Source: sprint-75 FOLLOW-003 (medium) / OBS-006. One uncaptured failure in a full run."
-    updated_at: 2026-12-22T19:42:02Z
+    updated_at: 2026-12-22T20:21:20Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
@@ -281,6 +321,16 @@ items:
         to: todo
         reason: Human set the scope to P0-P2; implementation still waits for execution plan approval
         turn_id: REQ-005
+      - at: 2026-12-22T20:19:37Z
+        from: todo
+        to: in-progress
+        reason: Repeat runs and state probe under way
+        turn_id: REQ-008
+      - at: 2026-12-22T20:21:20Z
+        from: in-progress
+        to: done
+        reason: Stable over 20 repeats under full-suite load; earlier cause unknown, so no code change
+        turn_id: REQ-008
   - id: BL-010
     title: Remove the duplicate per-row namespace sync in apply mode
     priority: P3
