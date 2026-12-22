@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-384-kmvcr4-backlog
-  updated_at: 2026-12-22T19:52:09Z
+  updated_at: 2026-12-22T20:01:28Z
   status_values:
     - todo
     - in-progress
@@ -15,12 +15,12 @@ meta:
 sprint:
   id: sprint-384-kmvcr4
   goal: Fix the registration of compositions, and fix other bugs that were discovered in recent sprints but deferred.
-  status: planning
+  status: in-progress
 items:
   - id: BL-001
     title: composition.register stores a composition on Postgres
     priority: P0
-    status: todo
+    status: in-progress
     approval: approved
     owner: llm
     dependencies: []
@@ -36,7 +36,7 @@ items:
       - composition.register returns an error when the tool registry write fails, instead of reporting success
     evidence: []
     notes: "Source: sprint-381 FOLLOW-001 / OBS-006, evidence/bl-017-composition.md finding 1. Confirmed at base 69195c6b: postgres-composition-store.ts put() requires top-level metadata+spec; registry.ts:293 passes {id,name,version,contentHash,definition,compiled}."
-    updated_at: 2026-12-22T19:42:02Z
+    updated_at: 2026-12-22T19:58:57Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
@@ -53,6 +53,11 @@ items:
         to: todo
         reason: Human set the scope to P0-P2; implementation still waits for execution plan approval
         turn_id: REQ-005
+      - at: 2026-12-22T19:58:57Z
+        from: todo
+        to: in-progress
+        reason: Execution plan approved; starting implementation
+        turn_id: REQ-008
   - id: BL-002
     title: Tool execution refuses tools in unassigned/* for every caller (POST /v1/tools/:tool and ToolGateway.execute)
     priority: P1
@@ -511,7 +516,7 @@ items:
   - id: BL-022
     title: Base Bit class passes the caller's details to MCP tool, resource and prompt handlers
     priority: P1
-    status: todo
+    status: in-progress
     approval: approved
     owner: llm
     dependencies: []
@@ -523,13 +528,18 @@ items:
       - Documentation states that these details are asserted by the caller and must not be used as proof of identity or for permissions
     evidence: []
     notes: base-server.ts about line 2008 reads args._meta, which is empty; the values are in ctx.mcpReq._meta. Confirmed by a throwaway probe (REQ-005).
-    updated_at: 2026-12-22T19:52:09Z
+    updated_at: 2026-12-22T20:01:28Z
     history:
       - at: 2026-12-22T19:52:09Z
         from: null
         to: todo
         reason: "Human approved the agent.sendProgressUpdate path: utility Bit, base class fix, architecture.yaml change, limit of 3 per request"
         turn_id: REQ-007
+      - at: 2026-12-22T20:01:28Z
+        from: todo
+        to: in-progress
+        reason: Starting; BL-001 code is done and waits only for its staging check
+        turn_id: REQ-008
   - id: BL-023
     title: image-gen-mcp handles real caller identities
     priority: P1

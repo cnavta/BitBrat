@@ -569,6 +569,9 @@ export class CompositionRegistry {
 
         // Compile definition to get executable composition
         const compiled = this.compiler.compile(definition);
+        // The row's own id and version, as in compiledOf(): the definition may name another version or none.
+        compiled.id = dbRow.id;
+        compiled.metadata.version = dbRow.version;
 
         // Construct properly-typed CompositionRecord
         // Handle both snake_case (database) and camelCase (TypeScript) field names

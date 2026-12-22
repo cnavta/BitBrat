@@ -12,6 +12,22 @@
 import { Pool } from 'pg';
 import { DocumentStore } from './registry';
 
+/** Columns every read selects. */
+const COLUMNS = 'id, name, version, content_hash, definition, created_at, updated_at';
+
+/** A `compositions` row in the field names CompositionRegistry uses. */
+function toRecord(row: any): Record<string, unknown> {
+  return {
+    id: row.id,
+    name: row.name,
+    version: row.version,
+    contentHash: row.content_hash,
+    definition: row.definition,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 /**
  * PostgreSQL Composition Store
  *
@@ -20,7 +36,7 @@ import { DocumentStore } from './registry';
  * - name (TEXT): Composition name (MCP tool ID)
  * - version (INTEGER): Version number
  * - content_hash (TEXT): SHA-256 hash for deduplication
- * - definition (JSONB): Full composition definition
+ * - definition (JSONB): Raw composition definition (apiVersion, kind, metadata, spec), never the compiled form
  * - created_at (TIMESTAMP): Creation time
  * - updated_at (TIMESTAMP): Last update time
  *
@@ -39,7 +55,7 @@ import { DocumentStore } from './registry';
  *   name: 'test',
  *   version: 1,
  *   contentHash: 'sha256:...',
- *   ...definition
+ *   definition // raw definition: { apiVersion, kind, metadata, spec }
  * });
  *
  * // Retrieve composition
@@ -86,12 +102,12 @@ export class PostgresCompositionStore implements DocumentStore {
     }
 
     const comp = data as any;
-    if (!comp.name || !comp.version || !comp.contentHash || !comp.metadata || !comp.spec) {
-      throw new Error('Invalid composition data: missing required fields (name, version, contentHash, metadata, spec)');
+    if (!comp.name || !comp.version || !comp.contentHash || !comp.definition?.metadata || !comp.definition?.spec) {
+      throw new Error('Invalid composition data: missing required fields (name, version, contentHash, definition.metadata, definition.spec)');
     }
 
-    // Store full composition as JSONB in definition column
-    const definition = JSON.stringify(comp);
+    // Only the raw definition is stored: the registry compiles it on read, and the other fields have columns.
+    const definition = JSON.stringify(comp.definition);
 
     await this.pool.query(
       `
@@ -114,7 +130,7 @@ export class PostgresCompositionStore implements DocumentStore {
    *
    * @param collection - Must be 'compositions'
    * @param id - Composition ID
-   * @returns Composition data or null if not found
+   * @returns Composition record (id, name, version, contentHash, definition, ...) or null if not found
    */
   async get(collection: string, id: string): Promise<unknown | null> {
     if (collection !== 'compositions') {
@@ -123,7 +139,7 @@ export class PostgresCompositionStore implements DocumentStore {
 
     const result = await this.pool.query(
       `
-      SELECT definition
+      SELECT ${COLUMNS}
       FROM compositions
       WHERE id = $1
       `,
@@ -134,8 +150,7 @@ export class PostgresCompositionStore implements DocumentStore {
       return null;
     }
 
-    // definition is already parsed by pg driver
-    return result.rows[0].definition;
+    return toRecord(result.rows[0]);
   }
 
   /**
@@ -161,8 +176,8 @@ export class PostgresCompositionStore implements DocumentStore {
   /**
    * Query compositions
    *
-   * Supports queries on composition metadata fields.
-   * Uses JSONB operators for efficient querying of definition field.
+   * All given filters apply (AND). `name`, `version` and `contentHash` use their columns; other fields use
+   * JSONB containment on the definition. Latest version first per name.
    *
    * @param collection - Must be 'compositions'
    * @param query - Query filters (e.g., { name: 'test' })
@@ -173,60 +188,24 @@ export class PostgresCompositionStore implements DocumentStore {
       throw new Error(`PostgresCompositionStore only supports 'compositions' collection, got: ${collection}`);
     }
 
-    let sql: string;
-    let params: unknown[];
+    // Fields with a column of their own are compared there; anything else must be contained in the definition.
+    const { name, version, contentHash, ...rest } = query;
+    const where: string[] = [];
+    const params: unknown[] = [];
+    const add = (condition: (param: string) => string, value: unknown) => {
+      params.push(value);
+      where.push(condition(`$${params.length}`));
+    };
+    if (name !== undefined) add((p) => `name = ${p}`, name);
+    if (version !== undefined) add((p) => `version = ${p}`, version);
+    if (contentHash !== undefined) add((p) => `content_hash = ${p}`, contentHash);
+    if (Object.keys(rest).length > 0) add((p) => `definition @> ${p}::jsonb`, JSON.stringify(rest));
 
-    if (Object.keys(query).length === 0) {
-      // No filters - return all compositions
-      // Sprint 42: Return full row data (id, name, version, content_hash, definition, created_at, updated_at)
-      sql = `
-        SELECT id, name, version, content_hash, definition, created_at, updated_at
-        FROM compositions
-        ORDER BY name ASC, version DESC
-      `;
-      params = [];
-    } else if (query.name && typeof query.name === 'string') {
-      // Filter by name (most common case)
-      sql = `
-        SELECT id, name, version, content_hash, definition, created_at, updated_at
-        FROM compositions
-        WHERE name = $1
-        ORDER BY version DESC
-      `;
-      params = [query.name];
-    } else if (query.contentHash && typeof query.contentHash === 'string') {
-      // Filter by content hash (deduplication check)
-      sql = `
-        SELECT id, name, version, content_hash, definition, created_at, updated_at
-        FROM compositions
-        WHERE content_hash = $1
-        ORDER BY version DESC
-      `;
-      params = [query.contentHash];
-    } else if (query.name && query.version) {
-      // Filter by name and version (specific version lookup)
-      sql = `
-        SELECT id, name, version, content_hash, definition, created_at, updated_at
-        FROM compositions
-        WHERE name = $1 AND version = $2
-      `;
-      params = [query.name, query.version];
-    } else {
-      // Use JSONB containment operator for complex queries
-      const queryJson = JSON.stringify(query);
-      sql = `
-        SELECT id, name, version, content_hash, definition, created_at, updated_at
-        FROM compositions
-        WHERE definition @> $1::jsonb
-        ORDER BY name ASC, version DESC
-      `;
-      params = [queryJson];
-    }
-
-    const result = await this.pool.query(sql, params);
-
-    // Sprint 42: Return full row with all database columns, not just definition
-    return result.rows;
+    const result = await this.pool.query(
+      `SELECT ${COLUMNS} FROM compositions${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY name ASC, version DESC`,
+      params
+    );
+    return result.rows.map(toRecord);
   }
 
   /**

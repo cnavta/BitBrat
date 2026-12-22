@@ -58,7 +58,8 @@ import { BitLifecycleCoordinator, TOOL_REGISTRY_COLLECTION, type ToolTransitionB
 import { isToolUnavailableError } from './tool-orchestrator-service/modules/gateway/tool-unavailable-error';
 import { isServableTool } from './tool-orchestrator-service/modules/lifecycle/tool-status-policy';
 import { loadToolNamespaces, type LoadedToolNamespaces } from '../common/tool-namespaces/load';
-import { DEFAULT_NAMESPACE_SYNC_MODE, parseNamespaceSyncMode, TOOL_NAMESPACE_SYNC_ENV, type NamespaceSyncMode } from './tool-orchestrator-service/modules/registry/namespace-sync';
+import { sameJson } from './tool-orchestrator-service/modules/import/external-tool-rows';
+import { DEFAULT_NAMESPACE_SYNC_MODE, MANUAL_NAMESPACE_ASSIGNMENT, parseNamespaceSyncMode, TOOL_NAMESPACE_SYNC_ENV, type NamespaceSyncMode } from './tool-orchestrator-service/modules/registry/namespace-sync';
 import { ownToolGatewayHandler, ownToolRowId, rootPlanInputs, syncOwnToolRows, isOwnToolRow } from './tool-orchestrator-service/modules/registry/own-tool-rows';
 import { RegistryWatcher } from '../common/mcp/registry-watcher';
 import {
@@ -1490,13 +1491,24 @@ Returns composition metadata (id, name, version, contentHash).`,
         names: compositions.map((c) => c.name),
       });
 
-      // Register each composition as an MCP tool
+      // One tool per name, from the latest version: that is the version a call runs.
+      const latest = new Map<string, (typeof compositions)[number]>();
       for (const record of compositions) {
-        await this.registerCompositionTool(record.compiled);
+        const seen = latest.get(record.name);
+        if (!seen || record.version > seen.version) latest.set(record.name, record);
+      }
+      let registered = 0;
+      for (const record of latest.values()) {
+        try {
+          await this.registerCompositionTool(record.compiled);
+          registered++;
+        } catch {
+          // Logged by registerCompositionTool; one bad composition must not stop the others or startup.
+        }
       }
 
       this.getLogger().info('tool_orchestrator.compositions.registered', {
-        count: compositions.length,
+        count: registered,
       });
     } catch (err) {
       this.getLogger().error('tool_orchestrator.compositions.load_failed', {
@@ -1510,8 +1522,10 @@ Returns composition metadata (id, name, version, contentHash).`,
   /**
    * Register a composition as an MCP tool in the ToolRegistry.
    * Sprint 65 Task 1.3: Composition tool registration
+   * Sprint 384 (BL-001): throws when the registry write fails (it used to log and return, so composition.register
+   * reported success). A re-registration keeps namespaces a person assigned.
    */
-  private async registerCompositionTool(composition: any): Promise<void> {
+  private async registerCompositionTool(composition: any): Promise<{ row: ToolRegistryDocument; previous: ToolRegistryDocument | null }> {
     const toolId = composition.metadata.name;
     const description = composition.metadata.description || `Composition: ${toolId}`;
     const jsonSchema = composition.spec.inputSchema;
@@ -1519,7 +1533,10 @@ Returns composition metadata (id, name, version, contentHash).`,
     try {
       // Register in ToolRegistry (PostgreSQL-backed)
       const now = new Date().toISOString();
-      await this.toolRegistry!.registerTool({
+      const previous = await this.toolRegistry!.getTool(toolId);
+      const manual = previous?.namespaceAssignment === MANUAL_NAMESPACE_ASSIGNMENT;
+      const row: ToolRegistryDocument = {
+        ...(manual && { namespaceAssignment: MANUAL_NAMESPACE_ASSIGNMENT, namespaces: previous!.namespaces }),
         id: toolId,
         canonicalName: toolId,
         description,
@@ -1560,20 +1577,41 @@ Returns composition metadata (id, name, version, contentHash).`,
         relatedTools: [],
         importedAt: composition.createdAt || now,
         lastUpdatedAt: composition.updatedAt || now,
-      });
+      } as ToolRegistryDocument;
+      await this.toolRegistry!.registerTool(row);
 
       this.getLogger().debug('tool_orchestrator.composition.registered', {
         toolId,
         version: composition.metadata.version,
         hasInputSchema: !!jsonSchema,
       });
+      return { row, previous };
     } catch (err) {
       this.getLogger().error('tool_orchestrator.composition.registration_failed', {
         toolId,
         error: err instanceof Error ? err.message : String(err),
       });
+      throw err;
     }
   }
+
+  /**
+   * Sprint 384 (BL-001): write a composition's registry row and make the change visible now: reload the tool cache
+   * the MCP endpoints serve from, and tell connected clients (they refresh on tool.*.v2 events).
+   */
+  private async publishCompositionTool(composition: any): Promise<void> {
+    const { row, previous } = await this.registerCompositionTool(composition);
+    await this.loadToolsFromRegistry();
+    if (!previous) {
+      void this.toolEvents?.publishRegistered(row, { trigger: 'admin' });
+      return;
+    }
+    const changes = (['description', 'inputSchema'] as const)
+      .filter((field) => !sameJson(previous[field], row[field]))
+      .map((field) => ({ field, oldValue: previous[field], newValue: row[field] }));
+    void this.toolEvents?.publishFieldChanges({ id: row.id }, changes, { trigger: 'admin', reason: 'composition version changed' });
+  }
+
 
   /**
    * Get all tools from in-memory cache (synchronous).
@@ -2148,10 +2186,21 @@ Returns composition metadata (id, name, version, contentHash).`,
     try {
       // Register composition (same logic as REST POST /v1/compositions)
       // Cast to any because Zod schema uses z.string() for apiVersion but type requires literal "mcp-compose/v1"
+      const name = args.definition.metadata.name;
+      const before = await this.compositionRegistry.listVersions(name);
       const compiled = await this.compositionRegistry.register(args.definition as any);
 
-      // Register as MCP tool in ToolRegistry
-      await this.registerCompositionTool(compiled);
+      // Register as MCP tool in ToolRegistry. The tool always describes the latest version, which is the one a call
+      // runs; an older version's content registered again (deduplicated) must not replace it.
+      try {
+        await this.publishCompositionTool((await this.compositionRegistry.get(name)) ?? compiled);
+      } catch (err) {
+        // No tool, so no new version either: otherwise a refused registration would stay stored.
+        if (!before.some((record) => record.id === compiled.id)) {
+          await this.compositionRegistry.delete(name, compiled.metadata.version!);
+        }
+        throw err;
+      }
 
       logger.info('composition_admin.register.success', {
         name: compiled.metadata.name,
@@ -2384,11 +2433,17 @@ Returns composition metadata (id, name, version, contentHash).`,
       // Delete composition (same logic as REST DELETE /v1/compositions/:name/:version)
       await this.compositionRegistry.delete(args.name, args.version);
 
-      // Delete from ToolRegistry
+      // The tool follows the latest remaining version; it goes only with the last one.
       if (this.toolRegistry) {
-        await this.toolRegistry.deleteTool(args.name, {
-          trigger: 'admin', removedBy: 'admin', reason: `composition deleted (version ${args.version})`,
-        });
+        const remaining = await this.compositionRegistry.get(args.name);
+        if (remaining) {
+          await this.publishCompositionTool(remaining);
+        } else {
+          await this.toolRegistry.deleteTool(args.name, {
+            trigger: 'admin', removedBy: 'admin', reason: `composition deleted (version ${args.version})`,
+          });
+          await this.loadToolsFromRegistry();
+        }
       }
 
       logger.info('composition_admin.delete.success', {

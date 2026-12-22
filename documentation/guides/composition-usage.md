@@ -660,6 +660,8 @@ const result = await toolGateway.invokeTool('composition.register', {
 }
 ```
 
+**Versions (Sprint 384)**: new content for an existing name is stored as the next version. Content that is already stored returns its existing version. The tool always describes and runs the latest version, and is listed immediately, without a restart. If the tool cannot be registered (for example, its name is taken), the call returns an error and the new version is not kept.
+
 #### composition.list
 
 List all registered compositions with optional filtering and pagination.
@@ -730,7 +732,7 @@ const result = await toolGateway.invokeTool('composition.get', {
 
 #### composition.delete
 
-Delete a specific composition version.
+Delete a specific composition version. Other versions stay; the tool then follows the latest remaining version and is removed with the last one.
 
 ```typescript
 const result = await toolGateway.invokeTool('composition.delete', {

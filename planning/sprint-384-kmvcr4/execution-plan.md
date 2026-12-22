@@ -1,6 +1,6 @@
 # Execution Plan – sprint-384-kmvcr4
 
-**Status**: awaiting human approval | **Base**: `50613c68` (Release 0.58.0) | **Requests**: REQ-001 to REQ-007
+**Status**: approved (REQ-008) | **Base**: `50613c68` (Release 0.58.0) | **Requests**: REQ-001 to REQ-007
 
 ## Objective
 

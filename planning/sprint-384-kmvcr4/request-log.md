@@ -105,3 +105,12 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Tooling note**: the updated `AGENTS.md` cites `npm run compress:check`, `npm run backlog:check` and `npm run changelog:compose`, and `AGENTS-uncompressed.md`; none exist in this repository at the base commit. The backlog is checked with the `backlog-read` MCP tool instead.
 
 **State**: `planning`. Waiting for approval of `execution-plan.md`.
+
+## Request 8 (REQ-008)
+**Timestamp**: 2026-12-22T19:58:57Z
+**Prompt**: "Approved, please begin, being sure to keep backog items up to date as they change."
+**Decision (human)**: `execution-plan.md` approved as presented, including the 5-minute image limit default and no user IDs in image metadata.
+**Interpretation**: Begin implementation in plan order, starting with BL-001; update each item's status as it changes. Staging writes still need a separate confirmation.
+
+### Work log (REQ-008)
+- **BL-001 code**: store saves the raw definition and maps columns to record fields; `{name, version}` lookups use both; the tool row follows the latest version on register, delete and startup; a failed registry write is reported and the new version is not kept; the tool cache is reloaded and clients are notified; manually assigned namespaces are kept. Evidence: 7 store tests pass on a fake pool and on a throwaway PostgreSQL 15 container; 6 handler tests; 11 of these 13 fail on the base sources; composition, tool-orchestrator and tool-gateway suites pass (1167 tests); tsc and ESLint clean. Staging check pending.
