@@ -1327,7 +1327,12 @@ toolNamespaces:
     kind: capability
     description: Control stream production (OBS scenes, sources, media); reserved while obs-mcp is inactive
     audience: [operator, reflexes]
-    tools: ["obs-mcp:*"]
+    tools:
+    - "obs-mcp:*-scene-*"
+    - "obs-mcp:*-source-*"
+    - "obs-mcp:obs-*-stream"
+    - "obs-mcp:obs-trigger-hotkey-by-name"
+    - "obs-mcp:obs-trigger-media-input-action"
   admin:
     kind: group
     description: Administer the tool registry, compositions, models and identities

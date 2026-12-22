@@ -1,0 +1,11 @@
+id: sprint-382-p20ryw
+title: "Sprint: obs-mcp Platform Enablement"
+goal: Short, focused sprint to get the obs-mcp service up and running on the
+  platform. Scope to be defined by the human's next task.
+owner: castiron-cnavta
+createdAt: 2026-12-21T15:52:40.993Z
+status: planning
+baseCommit: 69195c6b202f4b841e1cbf7a5f03de80845850fb
+links:
+  branch: feature/sprint-382-p20ryw-sprint-obs-mcp-platform-enable
+notes: Sprint initialized via MCP start-sprint tool

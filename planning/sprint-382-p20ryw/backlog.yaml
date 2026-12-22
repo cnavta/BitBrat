@@ -1,0 +1,19 @@
+meta:
+  backlog_id: sprint-382-p20ryw-backlog
+  updated_at: 2026-12-21T15:52:40Z
+  status_values:
+    - todo
+    - in-progress
+    - blocked
+    - done
+    - deferred
+    - cancelled
+  approval_values:
+    - pending
+    - approved
+    - not-required
+sprint:
+  id: sprint-382-p20ryw
+  goal: Short, focused sprint to get the obs-mcp service up and running on the platform. Scope to be defined by the human's next task.
+  status: planning
+items: []
