@@ -48,3 +48,9 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - sprint-382 is complete but not merged to main; this sprint is based on `69195c6b`, without 382's changes. BL-002 and BL-018 relate to 382 findings.
 - BL-002 and BL-012 need a design decision before coding.
 - No execution-plan.md yet; it follows once the human confirms which items are in scope.
+
+## Request 3 (REQ-003)
+**Timestamp**: 2026-12-22T17:45:00Z
+**Prompt**: "Create a handoff document for a different agent to handle this sprint"
+**Interpretation**: Write a self-contained document so another agent can take over the sprint from its current planning state. No scope or backlog change.
+**Result**: `planning/sprint-384-kmvcr4/handoff.md` (state, backlog summary, BL-001 detail, open human decisions, next steps, environment notes, sources). Sprint status unchanged (`planning`); no item approved.
