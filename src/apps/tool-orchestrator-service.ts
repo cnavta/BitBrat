@@ -59,7 +59,8 @@ import { isToolUnavailableError } from './tool-orchestrator-service/modules/gate
 import { isServableTool } from './tool-orchestrator-service/modules/lifecycle/tool-status-policy';
 import { loadToolNamespaces, type LoadedToolNamespaces } from '../common/tool-namespaces/load';
 import { sameJson } from './tool-orchestrator-service/modules/import/external-tool-rows';
-import { DEFAULT_NAMESPACE_SYNC_MODE, MANUAL_NAMESPACE_ASSIGNMENT, parseNamespaceSyncMode, TOOL_NAMESPACE_SYNC_ENV, type NamespaceSyncMode } from './tool-orchestrator-service/modules/registry/namespace-sync';
+import { isUnassigned } from '../common/tool-namespaces/resolver';
+import { DEFAULT_NAMESPACE_SYNC_MODE, MANUAL_NAMESPACE_ASSIGNMENT, parseNamespaceSyncMode, TOOL_NAMESPACE_SYNC_ENV, type NamespaceSyncMode, type NamespaceSyncObserver } from './tool-orchestrator-service/modules/registry/namespace-sync';
 import { ownToolGatewayHandler, ownToolRowId, rootPlanInputs, syncOwnToolRows, isOwnToolRow } from './tool-orchestrator-service/modules/registry/own-tool-rows';
 import { RegistryWatcher } from '../common/mcp/registry-watcher';
 import {
@@ -442,7 +443,7 @@ export class ToolOrchestratorServer extends Bit {
       await this.syncOwnToolRowsAtStartup();
 
       // Sprint 381 (BL-007, plan P-1): bring existing rows' namespaces in line with architecture.yaml (by mode).
-      await this.syncToolNamespacesAtStartup();
+      const announceNamespaceChanges = await this.syncToolNamespacesAtStartup();
 
       // Sprint 62: Task 1.4 - Load tools from PostgreSQL BEFORE starting MCP server
       // CRITICAL: This must happen before MCP server initialization so aggregated tools
@@ -487,6 +488,9 @@ export class ToolOrchestratorServer extends Bit {
       this.getLogger().info('tool_orchestrator.namespace_mcp_routes_registered', {
         endpoints: ['/mcp/*', '/mcp'],
       });
+
+      // Only now: a client that reacts by listing its tools must find the endpoints and the new namespaces.
+      announceNamespaceChanges();
 
       // TODO: Seed model registry (Task 3.1) - run scripts/seed-model-registry.ts
       // TODO: Import tools from tool-gateway (Task 3.2) - to be done in integration testing
@@ -1398,12 +1402,14 @@ Returns composition metadata (id, name, version, contentHash).`,
   /**
    * Sprint 381 (plan P-1, BL-008): runs the namespace sync over every row once at startup, then rebuilds
    * platform_tool_namespaces from the mapping. Each step is fail-open.
+   * @returns announces the rewritten rows to connected clients (Sprint 384, BL-004); call it once the tools are served.
    */
-  private async syncToolNamespacesAtStartup(): Promise<void> {
-    if (!this.toolRegistry) return;
+  private async syncToolNamespacesAtStartup(): Promise<() => void> {
+    if (!this.toolRegistry) return () => undefined;
+    const rewritten: Parameters<NamespaceSyncObserver>[] = [];
     if (this.namespaceSyncMode !== 'off') {
       try {
-        await this.toolRegistry.syncNamespaces(this.namespaceSyncMode);
+        await this.toolRegistry.syncNamespaces(this.namespaceSyncMode, undefined, (...change) => rewritten.push(change));
       } catch (err) {
         this.getLogger().error('tool_orchestrator.namespace_sync_failed', { error: err instanceof Error ? err.message : String(err) });
       }
@@ -1412,6 +1418,19 @@ Returns composition metadata (id, name, version, contentHash).`,
       await this.toolRegistry.rebuildNamespaceTable({ section: this.toolNamespaces?.section, services: this.toolNamespaces?.services ?? [] });
     } catch (err) {
       this.getLogger().error('tool_orchestrator.namespace_table_rebuild_failed', { error: err instanceof Error ? err.message : String(err) });
+    }
+    return () => this.announceNamespaceChanges(rewritten);
+  }
+
+  /** Sprint 384 (BL-004): llm-bot re-lists its tools on these events; without them it kept the old set until a restart. */
+  private announceNamespaceChanges(rewritten: Parameters<NamespaceSyncObserver>[]): void {
+    this.toolGateway?.invalidateTools(rewritten.map(([row]) => row.id));
+    for (const [row, changes] of rewritten) {
+      void this.toolEvents?.publishFieldChanges(
+        { id: row.id, origin: row.sourceMetadata?.mcpServer?.name },
+        changes,
+        { trigger: 'discovery', reason: 'namespaces follow architecture.yaml toolNamespaces' },
+      );
     }
   }
 
@@ -1599,17 +1618,18 @@ Returns composition metadata (id, name, version, contentHash).`,
    * Sprint 384 (BL-001): write a composition's registry row and make the change visible now: reload the tool cache
    * the MCP endpoints serve from, and tell connected clients (they refresh on tool.*.v2 events).
    */
-  private async publishCompositionTool(composition: any): Promise<void> {
+  private async publishCompositionTool(composition: any): Promise<ToolRegistryDocument> {
     const { row, previous } = await this.registerCompositionTool(composition);
     await this.loadToolsFromRegistry();
     if (!previous) {
       void this.toolEvents?.publishRegistered(row, { trigger: 'admin' });
-      return;
+      return row;
     }
     const changes = (['description', 'inputSchema'] as const)
       .filter((field) => !sameJson(previous[field], row[field]))
       .map((field) => ({ field, oldValue: previous[field], newValue: row[field] }));
     void this.toolEvents?.publishFieldChanges({ id: row.id }, changes, { trigger: 'admin', reason: 'composition version changed' });
+    return row;
   }
 
 
@@ -2192,8 +2212,9 @@ Returns composition metadata (id, name, version, contentHash).`,
 
       // Register as MCP tool in ToolRegistry. The tool always describes the latest version, which is the one a call
       // runs; an older version's content registered again (deduplicated) must not replace it.
+      let row: ToolRegistryDocument;
       try {
-        await this.publishCompositionTool((await this.compositionRegistry.get(name)) ?? compiled);
+        row = await this.publishCompositionTool((await this.compositionRegistry.get(name)) ?? compiled);
       } catch (err) {
         // No tool, so no new version either: otherwise a refused registration would stay stored.
         if (!before.some((record) => record.id === compiled.id)) {
@@ -2218,6 +2239,10 @@ Returns composition metadata (id, name, version, contentHash).`,
                 name: compiled.metadata.name,
                 version: compiled.metadata.version,
                 contentHash: compiled.contentHash,
+                namespaces: row.namespaces,
+                ...(isUnassigned(row.namespaces) && {
+                  warning: `Stored, but calls are refused until "composition:${name}" is listed in a capability of architecture.yaml toolNamespaces`,
+                }),
               },
               null,
               2
@@ -2824,7 +2849,14 @@ Returns composition metadata (id, name, version, contentHash).`,
             });
             // Sprint 381 (plan P-1): in apply mode a rediscovered row is brought in line with architecture.yaml too
             // (report mode reports once, at startup, rather than on every Bit restart).
-            if (this.namespaceSyncMode === 'apply') await this.toolRegistry!.syncNamespaces('apply', [existing]);
+            if (this.namespaceSyncMode === 'apply') {
+              const rewritten: Parameters<NamespaceSyncObserver>[] = [];
+              await this.toolRegistry!.syncNamespaces('apply', [existing], (...change) => rewritten.push(change));
+              if (rewritten.length > 0) {
+                await this.loadToolsFromRegistry();
+                this.announceNamespaceChanges(rewritten);
+              }
+            }
             return;
           }
 

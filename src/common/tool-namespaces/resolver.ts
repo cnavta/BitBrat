@@ -22,6 +22,11 @@ import { COMPOSITION_ORIGIN, globToRegExp, parseToolEntry, type ToolNamespaceKin
 export const FLEET_NAMESPACE = 'fleet';
 export const EXTERNAL_NAMESPACE = 'external';
 export const UNASSIGNED_NAMESPACE = 'unassigned';
+
+/** True when a row's only namespaces are `unassigned/*`: nobody has decided yet who may use the tool. */
+export function isUnassigned(namespaces: readonly string[] | null | undefined): boolean {
+  return !!namespaces?.length && namespaces.every((ns) => ns.split('/')[0].toLowerCase() === UNASSIGNED_NAMESPACE);
+}
 /** Origin segment used when the origin cannot be made a valid segment. */
 export const UNKNOWN_ORIGIN = 'unknown';
 

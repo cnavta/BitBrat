@@ -23,7 +23,7 @@ Generated children, never listed in the mapping:
 |---|---|
 | `fleet/<service>` | The `bit.*` control plane of one Bit, and nothing else |
 | `external/<server>` | Imported external MCP tools that no entry maps yet |
-| `unassigned/<service>` | Functional tools no entry maps. **Fail closed**: no consumer profile includes it. Logged as `tool_registry.namespace_unassigned` (warn) |
+| `unassigned/<service>` | Functional tools no entry maps. **Fail closed**: no consumer profile includes it, and a call is refused for every caller (Sprint 384, below). Logged as `tool_registry.namespace_unassigned` (warn) |
 
 ## The tree
 
@@ -100,7 +100,11 @@ Rules, checked by `npm run brat -- config validate`:
 3. Otherwise add it to one capability's `tools`, or add a capability (with a `group` parent if the top level is new).
 4. Run `npm run brat -- config validate` and the golden test.
 
-Until step 3 is deployed, the tool sits in `unassigned/<service>` and no consumer sees it.
+Until step 3 is deployed, the tool sits in `unassigned/<service>`: no consumer sees it, and tool-orchestrator refuses to run it.
+
+### Calls to an unassigned tool
+
+Since Sprint 384, tool-orchestrator refuses a tool whose only namespace is `unassigned/*`, whatever the caller's roles, on every path: an MCP client, `POST /v1/tools/:tool` (HTTP 403, used by reflexes) and a composition step. The error names the tool and says to map it. This also applies to a composition itself: `composition.register` stores a new one, but its result carries a `warning` until `composition:<name>` is in a capability's `tools`. Which callers may use a mapped tool is still decided by roles only.
 
 ### Adding a view
 
@@ -116,7 +120,7 @@ A new row always gets the mapping's namespaces. For rows that already exist:
 |---|---|
 | `off` | Nothing |
 | `report` (default) | At startup, logs each difference as `tool_registry.namespace_drift` with `actual` and `expected`; writes nothing |
-| `apply` | At startup and when a row is rediscovered, rewrites each drifted row (`tool_registry.namespace_synced`) |
+| `apply` | At startup and when a row is rediscovered, rewrites each drifted row (`tool_registry.namespace_synced`) and publishes `internal.tool.updated.v2` for it, so llm-bot lists its tools again without a restart (Sprint 384) |
 
 A row whose namespaces a person set (`namespaceAssignment: 'manual'`, sprint 380 editing) is never rewritten. Every run ends with `tool_registry.namespace_sync_complete`. If the mapping is missing or invalid, tool-orchestrator logs `tool_orchestrator.tool_namespaces_unavailable` (error) and maps nothing. Details: [environment variables](../reference/environment-variables.md#tool_namespace_sync).
 

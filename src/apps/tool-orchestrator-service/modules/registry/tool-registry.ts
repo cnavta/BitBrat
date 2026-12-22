@@ -28,7 +28,7 @@ import { advertisedName } from '../advertisement/advertisement-builder';
 import { createNamespaceResolver, type NamespaceResolver } from '../../../../common/tool-namespaces/resolver';
 import { NAMESPACE_TABLE, planNamespaceTable, type NamespaceTablePlan } from './namespace-table';
 import type { ToolNamespaces } from '../../../../common/tool-namespaces/contract';
-import { applyAssignment, syncNamespaces, type NamespaceSyncMode, type NamespaceSyncResult } from './namespace-sync';
+import { applyAssignment, syncNamespaces, type NamespaceSyncMode, type NamespaceSyncObserver, type NamespaceSyncResult } from './namespace-sync';
 
 const COLLECTION_NAME = 'platform_tool_registry';
 
@@ -71,7 +71,7 @@ export class ToolRegistry implements IToolRegistry {
    * reports (`tool_registry.namespace_drift`) or rewrites them; rows with `namespaceAssignment: 'manual'` are only
    * reported. `rows` limits the check to those rows (a rediscovered row); default every row in the store.
    */
-  async syncNamespaces(mode: NamespaceSyncMode, rows?: ToolRegistryDocument[]): Promise<NamespaceSyncResult> {
+  async syncNamespaces(mode: NamespaceSyncMode, rows?: ToolRegistryDocument[], onApplied?: NamespaceSyncObserver): Promise<NamespaceSyncResult> {
     const all = rows ?? (await this.store.getAll<ToolRegistryDocument>(COLLECTION_NAME));
     return syncNamespaces({
       mode,
@@ -79,6 +79,7 @@ export class ToolRegistry implements IToolRegistry {
       resolver: this.namespaceResolver,
       logger: this.logger,
       write: (id, updates) => this.updateTool(id, updates as Partial<ToolRegistryDocument>),
+      onApplied,
     });
   }
 

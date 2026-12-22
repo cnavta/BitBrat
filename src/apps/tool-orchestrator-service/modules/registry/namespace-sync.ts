@@ -121,15 +121,19 @@ export interface NamespaceSyncResult {
  */
 export type NamespaceSyncWriter = (toolId: string, updates: { namespaces: string[]; advertisedName: string | null }) => Promise<void>;
 
+/** Called after each rewritten row with what changed, so the change can be announced (Sprint 384, BL-004). */
+export type NamespaceSyncObserver = (row: ToolRegistryDocument, changes: Array<{ field: string; oldValue: unknown; newValue: unknown }>) => void;
+
 /** Compares every row with the resolver and, by `mode`, reports or rewrites the drift. Never throws for one row. */
 export async function syncNamespaces(input: {
   mode: NamespaceSyncMode;
   rows: ToolRegistryDocument[];
   resolver: NamespaceResolver;
   write: NamespaceSyncWriter;
+  onApplied?: NamespaceSyncObserver;
   logger: Logger;
 }): Promise<NamespaceSyncResult> {
-  const { mode, rows, resolver, write, logger } = input;
+  const { mode, rows, resolver, write, onApplied, logger } = input;
   const result: NamespaceSyncResult = { mode, checked: 0, drifted: 0, applied: 0, skippedManual: 0, failed: 0 };
   if (mode === 'off') return result;
 
@@ -147,6 +151,13 @@ export async function syncNamespaces(input: {
       await write(drift.toolId, { namespaces: drift.expected.namespaces, advertisedName: drift.expected.advertisedName ?? null });
       result.applied++;
       logger.info('tool_registry.namespace_synced', { toolId: drift.toolId, from: drift.actual, to: drift.expected });
+      const { actual, expected } = drift;
+      onApplied?.(row, [
+        ...(sameSet(actual.namespaces, expected.namespaces) ? [] : [{ field: 'namespaces', oldValue: actual.namespaces, newValue: expected.namespaces }]),
+        ...(actual.advertisedName === expected.advertisedName
+          ? []
+          : [{ field: 'advertisedName', oldValue: actual.advertisedName ?? null, newValue: expected.advertisedName ?? null }]),
+      ]);
     } catch (err) {
       result.failed++;
       logger.error('tool_registry.namespace_sync_failed', { toolId: drift.toolId, error: err instanceof Error ? err.message : String(err) });

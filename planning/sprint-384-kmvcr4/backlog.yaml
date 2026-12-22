@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-384-kmvcr4-backlog
-  updated_at: 2026-12-22T20:06:21Z
+  updated_at: 2026-12-22T20:08:53Z
   status_values:
     - todo
     - in-progress
@@ -61,7 +61,7 @@ items:
   - id: BL-002
     title: Tool execution refuses tools in unassigned/* for every caller (POST /v1/tools/:tool and ToolGateway.execute)
     priority: P1
-    status: todo
+    status: in-progress
     approval: approved
     owner: partnership
     dependencies: []
@@ -72,7 +72,7 @@ items:
       - Reflexes that call mapped tools (e.g. mcp:obs-trigger-media-input-action, mcp:counter.increment) still execute on staging
     evidence: []
     notes: "Source: sprint-382 FOLLOW-001 (high) / OBS-005 / LEARN-003. 99 OBS tools in unassigned/obs-mcp are callable by registry ID with the MCP token. Needs a design decision before coding."
-    updated_at: 2026-12-22T19:42:02Z
+    updated_at: 2026-12-22T20:08:53Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
@@ -89,6 +89,11 @@ items:
         to: todo
         reason: Human set the scope to P0-P2; implementation still waits for execution plan approval
         turn_id: REQ-005
+      - at: 2026-12-22T20:08:53Z
+        from: todo
+        to: in-progress
+        reason: Starting
+        turn_id: REQ-008
   - id: BL-003
     title: brat bit deploy reports failure when a container exits after start
     priority: P1
@@ -118,7 +123,7 @@ items:
   - id: BL-004
     title: Namespace sync publishes a tool event when it rewrites rows
     priority: P1
-    status: todo
+    status: in-progress
     approval: approved
     owner: llm
     dependencies: []
@@ -128,7 +133,7 @@ items:
       - "On staging: after a namespace change, llm-bot's tool count updates without a restart"
     evidence: []
     notes: "Source: sprint-381 FOLLOW-002 (medium) / OBS-005 / LEARN-003. namespace-sync.ts has no publish call at base."
-    updated_at: 2026-12-22T19:42:02Z
+    updated_at: 2026-12-22T20:08:53Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
@@ -140,6 +145,11 @@ items:
         to: todo
         reason: Human set the scope to P0-P2; implementation still waits for execution plan approval
         turn_id: REQ-005
+      - at: 2026-12-22T20:08:53Z
+        from: todo
+        to: in-progress
+        reason: Same files as BL-002; done together
+        turn_id: REQ-008
   - id: BL-005
     title: Context deploys use the secure directory of the target environment
     priority: P1
@@ -614,7 +624,7 @@ items:
   - id: BL-025
     title: chat/progress namespace holds agent.sendProgressUpdate
     priority: P1
-    status: in-progress
+    status: done
     approval: approved
     owner: llm
     dependencies:
@@ -624,9 +634,9 @@ items:
       - architecture.yaml toolNamespaces maps utility:agent.sendProgressUpdate to chat/progress (capability, audience chat); the resolver returns chat/progress, not unassigned/utility
       - brat config validate passes; the namespace guide and utility's topics.produces match
       - env/local/llm-bot.yaml and the architecture.yaml comment list chat/progress in the chat profile
-    evidence: []
+    evidence: [golden.test.ts resolves the tool to chat/progress only, brat config validate passes, "env/local/llm-bot.yaml, architecture.yaml and tool-namespaces.md list chat/progress"]
     notes: Changes a protocol file. sprint-380-b9gt37 has an uncommitted edit to the same block; human approved this sprint's change (REQ-007).
-    updated_at: 2026-12-22T20:06:21Z
+    updated_at: 2026-12-22T20:07:38Z
     history:
       - at: 2026-12-22T19:52:09Z
         from: null
@@ -638,10 +648,15 @@ items:
         to: in-progress
         reason: Namespace chat/progress added with BL-024
         turn_id: REQ-008
+      - at: 2026-12-22T20:07:38Z
+        from: in-progress
+        to: done
+        reason: All criteria met
+        turn_id: REQ-008
   - id: BL-026
     title: Remove the agent.sendProgressUpdate stub from tool-orchestrator and correct the docs and examples
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: llm
     dependencies:
@@ -651,14 +666,24 @@ items:
       - No handler in tool-orchestrator answers agent.sendProgressUpdate; no code path reports success without sending
       - platform-internal-tools.md, tool-orchestrator.md and composition-usage.md describe the utility tool
       - examples/compositions that call the tool use its current ID and inputs
-    evidence: []
-    updated_at: 2026-12-22T19:52:09Z
+    evidence: ["internal-execution.test.ts: a leftover agent.sendProgressUpdate row fails with handler not found", "documentation/reference/platform-internal-tools.md rewritten; tool-orchestrator.md, composition-usage.md and both examples updated"]
+    updated_at: 2026-12-22T20:07:38Z
     history:
       - at: 2026-12-22T19:52:09Z
         from: null
         to: todo
         reason: "Human approved the agent.sendProgressUpdate path: utility Bit, base class fix, architecture.yaml change, limit of 3 per request"
         turn_id: REQ-007
+      - at: 2026-12-22T20:07:38Z
+        from: todo
+        to: in-progress
+        reason: BL-024 is done
+        turn_id: REQ-008
+      - at: 2026-12-22T20:07:38Z
+        from: in-progress
+        to: done
+        reason: All criteria met
+        turn_id: REQ-008
   - id: BL-027
     title: Prove agent.sendProgressUpdate end to end on staging
     priority: P1

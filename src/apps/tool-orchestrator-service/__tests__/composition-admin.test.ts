@@ -6,6 +6,7 @@ import { ToolOrchestratorServer } from '../../tool-orchestrator-service';
 import { ToolRegistry } from '../modules/registry/tool-registry';
 import { FakeDocumentStore } from '../modules/lifecycle/__fixtures__/fake-document-store';
 import { TOOL_REGISTRY_COLLECTION } from '../modules/lifecycle/bit-lifecycle-coordinator';
+import { createNamespaceResolver } from '../../../common/tool-namespaces/resolver';
 import { CompositionRegistry } from '../../../common/composition/registry';
 
 /** Keeps records as the Postgres store returns them: no compiled form. */
@@ -60,6 +61,18 @@ describe('composition admin tools (BL-001)', () => {
     expect(await row()).toMatchObject({ source: 'composition', status: 'active', description: 'first' });
     expect(cached()).toBe('first');
     expect(events.publishRegistered).toHaveBeenCalledWith(expect.objectContaining({ id: 'greet' }), { trigger: 'admin' });
+  });
+
+  it('says when calls will be refused because nothing maps the composition (BL-002)', async () => {
+    const body = async () => JSON.parse((await register('first')).content[0].text);
+    expect(await body()).toMatchObject({ namespaces: ['unassigned/composition'], warning: expect.stringContaining('composition:greet') });
+
+    s.toolRegistry.setNamespaceResolver(createNamespaceResolver(
+      { 'chat/creative': { kind: 'capability', description: 'd', tools: ['composition:greet'] } } as any, { services: [] },
+    ));
+    const mapped = await body();
+    expect(mapped.namespaces).toEqual(['chat/creative']);
+    expect(mapped).not.toHaveProperty('warning');
   });
 
   it('a new version updates the tool; registering old content again does not take it back', async () => {

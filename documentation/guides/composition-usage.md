@@ -654,9 +654,13 @@ const result = await toolGateway.invokeTool('composition.register', {
   id: 'comp-abc123',
   name: 'my_composition',
   version: 1,
-  contentHash: 'sha256:...'
+  contentHash: 'sha256:...',
+  namespaces: ['unassigned/composition'],
+  warning: 'Stored, but calls are refused until "composition:my_composition" is listed in a capability of architecture.yaml toolNamespaces'
 }
 ```
+
+**Before the first call (Sprint 384)**: map the composition in `architecture.yaml` `toolNamespaces` (`tools: ["composition:my_composition"]`) and deploy tool-orchestrator. Without a mapping it is in `unassigned/composition` and every call is refused. The `warning` is absent once it is mapped. See [tool namespaces](./tool-namespaces.md#calls-to-an-unassigned-tool).
 
 **Versions (Sprint 384)**: new content for an existing name is stored as the next version. Content that is already stored returns its existing version. The tool always describes and runs the latest version, and is listed immediately, without a restart. If the tool cannot be registered (for example, its name is taken), the call returns an error and the new version is not kept.
 

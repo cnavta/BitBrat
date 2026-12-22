@@ -28,6 +28,7 @@ import {
 import { features, FF_TOOL_STATUS_ENFORCEMENT, FF_TOOL_EXECUTION_METRICS } from '../../../../common/feature-flags';
 import type { ExecutionOutcome, RecordExecutionInput } from '../metrics/tool-metrics-tracker';
 import { executionPolicy } from '../lifecycle/tool-status-policy';
+import { isUnassigned } from '../../../../common/tool-namespaces/resolver';
 import { ToolUnavailableError } from './tool-unavailable-error';
 
 /**
@@ -238,9 +239,7 @@ export class ToolGateway implements IToolGateway {
       }
 
       // Step 3: RBAC validation (dual-layer if model available, user-only otherwise)
-      const rbacResult = model
-        ? this.rbacValidator.validateToolAccess(tool, context.userRoles, model)
-        : this.rbacValidator.validateToolAccessUserOnly(tool, context.userRoles);
+      const rbacResult = this.checkAccess(tool, context.userRoles, model);
 
       if (!rbacResult.allowed) {
         const duration = Date.now() - startTime;
@@ -481,6 +480,22 @@ export class ToolGateway implements IToolGateway {
     }
 
     // Validate with RbacValidator (dual-layer if model available, user-only otherwise)
+    return this.checkAccess(tool, userRoles, model);
+  }
+
+  /**
+   * Sprint 384 (BL-002): a tool that no toolNamespaces entry maps is refused for every caller, whatever its roles.
+   * Hiding it from the namespace endpoints was not enough: its registry ID still worked over REST, root /mcp and in
+   * compositions. The roles are checked after that.
+   */
+  private checkAccess(tool: ToolRegistryDocument, userRoles: string[], model?: ModelRegistryDocument | null): RBACValidationResult {
+    if (isUnassigned(tool.namespaces)) {
+      return {
+        allowed: false,
+        reason: 'unassigned_namespace',
+        details: `${tool.id} is in ${tool.namespaces!.join(', ')} and cannot be used until it is mapped in architecture.yaml toolNamespaces`,
+      };
+    }
     return model
       ? this.rbacValidator.validateToolAccess(tool, userRoles, model)
       : this.rbacValidator.validateToolAccessUserOnly(tool, userRoles);
@@ -509,11 +524,7 @@ export class ToolGateway implements IToolGateway {
     const availableTools: string[] = [];
 
     for (const tool of tools) {
-      const rbacResult = this.rbacValidator.validateToolAccess(
-        tool,
-        userRoles,
-        model
-      );
+      const rbacResult = this.checkAccess(tool, userRoles, model);
 
       if (rbacResult.allowed) {
         availableTools.push(tool.id);

@@ -19,6 +19,7 @@ import { ModelRegistryDocument } from '../../types/model-registry-document';
 import { ToolExecutionContext } from '../../../../../types/tools';
 import { CompositionDefinition } from '../../../../../common/composition/types';
 import { McpClientManager } from '../../../../../common/mcp/client-manager';
+import type { NamespaceResolver } from '../../../../../common/tool-namespaces/resolver';
 import pino from 'pino';
 
 describe('Composition RBAC E2E', () => {
@@ -78,6 +79,10 @@ describe('Composition RBAC E2E', () => {
     modelRegistry = new ModelRegistry(mockStore, logger);
     rbacValidator = new RbacValidator();
     toolRegistry = new ToolRegistry(mockStore, logger, modelRegistry, rbacValidator);
+    // Sprint 384 (BL-002): a tool no namespace maps is refused, so put every tool of this test in one.
+    toolRegistry.setNamespaceResolver({
+      resolve: () => ({ namespaces: ['chat/test'], unassigned: false, reason: 'mapped' }),
+    } as unknown as NamespaceResolver);
 
     // Create gateway
     toolGateway = new ToolGateway(
