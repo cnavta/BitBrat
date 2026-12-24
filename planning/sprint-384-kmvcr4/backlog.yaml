@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-384-kmvcr4-backlog
-  updated_at: 2026-12-24T19:43:58Z
+  updated_at: 2026-12-24T19:48:21Z
   status_values:
     - todo
     - in-progress
@@ -243,7 +243,7 @@ items:
   - id: BL-007
     title: image.generate_with_notes reads the caller's notes instead of a hard-coded user key
     priority: P2
-    status: in-progress
+    status: done
     approval: approved
     owner: partnership
     dependencies:
@@ -252,9 +252,9 @@ items:
     acceptance:
       - The composition reads user.fact.<platform>:<userId>.notes for the calling user (key rule chosen by the human, REQ-005); no user ID is hard-coded
       - The updated definition is stored with composition.register (no SQL) and returns an image on staging using the caller's notes
-    evidence: []
+    evidence: [6 new tests fail on the base sources; 1134 composition and tool-orchestrator tests pass; no user ID in the example, "Staging 2026-12-24, evidence/bl-007-staging.cjs, correlationId s384-bl007-1798141632756: version 2 stored with composition.register; image generated through /mcp/chat/creative", "image-gen-mcp log for that correlationId: prompt 'Everything is drawn in blue ink. a sailing boat' (the test user's note plus the description), userId s384:notes-check", Version 1 is still stored; the test note was deleted]
     notes: "Source: sprint-381 FOLLOW-005. Key is fixed to user.fact.slack:UB1993GLB.notes in examples/compositions/image-generate-with-notes.yaml. Also serves as the end-to-end proof of BL-001."
-    updated_at: 2026-12-24T19:43:58Z
+    updated_at: 2026-12-24T19:48:21Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
@@ -275,6 +275,11 @@ items:
         from: todo
         to: in-progress
         reason: BL-001 is done on staging; implementing
+        turn_id: REQ-009
+      - at: 2026-12-24T19:48:21Z
+        from: in-progress
+        to: done
+        reason: Proven on staging with the caller's own note
         turn_id: REQ-009
   - id: BL-008
     title: admin-ui keeps a stable host port on --all deploys

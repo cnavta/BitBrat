@@ -146,3 +146,7 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - **BL-002 done**: unassigned OBS tools get 403; `!crash` ran (it raised the real counter `star_citizen_crashes_this_patch` from 1 to 2); `!quack` passed the access check, but OBS was not connected.
 - **BL-027 done**: `evidence/chat-frames.cjs`: progress update at 4.6 s, answer at 14.9 s, request marked final only with the answer.
 - **BL-007 code**: the runner fills the composition `context` with `userId`, `sessionId` and `timestamp` (the guide already promised the last two), and a pointer can contain `{{name}}`, filled from that context. The example is version 2 and names no user. Evidence: 1134 composition and tool-orchestrator tests pass; 6 of the new tests fail on the base sources; tsc and ESLint clean.
+- **BL-007 done**: tool-orchestrator redeployed (126 s); version 2 of `image.generate_with_notes` stored with `composition.register`; one image generated as test user `s384:notes-check`, whose own note was in the prompt. The note was deleted afterwards (the state row stays with an empty value). Two images were generated in total.
+- **BL-004 open**: its staging check needs a namespace change while llm-bot is running, which the approved steps do not include.
+- **Full validation**: 7 of 7 checks pass, including all three outcome checks; full Jest 598 suites, 7188 tests.
+- **Closing documents written**: verification report, retro, key learnings, changelog fragment. BL-004 waits for the human's choice of a namespace change.
