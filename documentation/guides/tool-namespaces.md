@@ -43,7 +43,7 @@ Generated children, never listed in the mapping:
 | `automation/reflexes` | capability | `reflex.*` |
 | `automation/routing` | capability | `rule.*` |
 | `automation/observers` | capability | `observer.*` |
-| `automation/stream` | capability | `obs-mcp:*` (reserved; obs-mcp is inactive) |
+| `automation/stream` | capability | OBS scene, source, stream, hotkey-by-name and media-input tools of obs-mcp; `open-stream-pop` |
 | `admin/tools` | capability | `tool.*` |
 | `admin/compositions` | capability | `composition.*` |
 | `admin/models` | capability | `model.*` |

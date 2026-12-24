@@ -1339,6 +1339,7 @@ toolNamespaces:
     - "obs-mcp:obs-*-stream"
     - "obs-mcp:obs-trigger-hotkey-by-name"
     - "obs-mcp:obs-trigger-media-input-action"
+    - "composition:open-stream-pop"
   admin:
     kind: group
     description: Administer the tool registry, compositions, models and identities

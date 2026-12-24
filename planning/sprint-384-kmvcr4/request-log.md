@@ -150,3 +150,11 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - **BL-004 open**: its staging check needs a namespace change while llm-bot is running, which the approved steps do not include.
 - **Full validation**: 7 of 7 checks pass, including all three outcome checks; full Jest 598 suites, 7188 tests.
 - **Closing documents written**: verification report, retro, key learnings, changelog fragment. BL-004 waits for the human's choice of a namespace change.
+
+## Request 10 (REQ-010)
+**Timestamp**: 2026-12-24
+**Prompt**: "Go ahead and fix the `open-stream-pop` composition, and feel free to run it to test. It was create as a test itself, I asked the llm-bot to create the composition to see how well it did. Obviously there is some context that it is missing around naming."
+**Decision (human)**: map `open-stream-pop` to `automation/stream`, redeploy tool-orchestrator, register a corrected version 2, and it may be run.
+**Interpretation**: this also provides the namespace change for the BL-004 staging check. The remark about missing naming context is recorded as a finding; changing it is new scope and needs approval.
+
+### Work log (REQ-010)
