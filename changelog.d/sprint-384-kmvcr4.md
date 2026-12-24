@@ -19,6 +19,7 @@
 ### Fixed
 
 - `composition.register`, version lookups and `composition.delete` work on PostgreSQL.
+- Composition steps can use the tool names that `composition.list_tools` returns; before, they registered but failed when called. A new version takes effect at once instead of after up to 5 minutes.
 - Tools, resources and prompts on every Bit receive the caller's user, roles and correlation ID.
 - A namespace change made by the startup sync reaches connected MCP clients without restarting them.
 - A deploy to a context syncs that context's secure directory, and scaffolding a context no longer overwrites the root `.env.brat`.

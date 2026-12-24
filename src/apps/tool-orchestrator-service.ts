@@ -339,7 +339,7 @@ export class ToolOrchestratorServer extends Bit {
         const gateway = this.toolGateway;
         this.toolGateway.setCompositionRunner(createCompositionRunner({
           getCompiled: (name) => compositionRegistry.get(name),
-          executeTool: (toolId, args, context) => gateway.execute(toolId, args, context),
+          executeTool: (toolId, args, context) => gateway.execute(this.stepToolId(toolId), args, context),
           logger: this.getLogger(),
         }));
       }
@@ -1269,17 +1269,15 @@ export class ToolOrchestratorServer extends Bit {
       'composition.register',
       `Register a new composition from YAML/JSON definition.
 
-IMPORTANT: Tool IDs in composition steps MUST use CANONICAL names (e.g., 'state.get', 'image.generate'), NOT registry IDs (e.g., 'mcp:state-engine/state.get').
-
-Use 'composition.list_tools' to discover canonical tool IDs for composition authoring.
+Steps name tools by the ID that 'composition.list_tools' returns (e.g. 'state.get'); the registry ID ('mcp:state.get') works too. Do not add a server name ('mcp:state-engine/state.get').
 
 Example:
   steps:
-    - call: state.get              # ✅ CORRECT (canonical ID)
-      with: { key: "example" }
-    - call: mcp:state-engine/state.get  # ❌ WRONG (registry ID)
+    - id: read
+      call: state.get
+      with: { keys: ["example"] }
 
-Returns composition metadata (id, name, version, contentHash).`,
+Returns composition metadata (id, name, version, contentHash, namespaces). If the result has a 'warning', the composition is stored but cannot be called yet: tell the user what the warning says.`,
       CompositionRegisterSchema,
       this.handleCompositionRegister.bind(this)
     );
@@ -1539,6 +1537,16 @@ Returns composition metadata (id, name, version, contentHash).`,
   }
 
   /**
+   * The registry ID a composition step means. Authors may write the canonical name ("state.get", as
+   * composition.list_tools shows it) or the registry ID ("mcp:state.get"); the compiler accepts both, and the gateway
+   * finds tools by registry ID only. An exact ID wins. An unknown name is returned unchanged, so the error names it.
+   */
+  private stepToolId(name: string): string {
+    const ids = [name, `mcp:${name}`, `mcp_${name}`];
+    return ids.find((id) => this.toolCache.some((t) => t.id === id)) ?? name;
+  }
+
+  /**
    * Register a composition as an MCP tool in the ToolRegistry.
    * Sprint 65 Task 1.3: Composition tool registration
    * Sprint 384 (BL-001): throws when the registry write fails (it used to log and return, so composition.register
@@ -1564,7 +1572,7 @@ Returns composition metadata (id, name, version, contentHash).`,
         status: 'active',
         sourceMetadata: {
           composition: {
-            toolIds: composition.spec.steps?.map((s: any) => s.call).filter(Boolean) || [],
+            toolIds: composition.spec.steps?.map((s: any) => s.call).filter(Boolean).map((call: string) => this.stepToolId(call)) || [],
             strategy: composition.spec.strategy || 'sequential',
           },
         },
@@ -1616,10 +1624,12 @@ Returns composition metadata (id, name, version, contentHash).`,
 
   /**
    * Sprint 384 (BL-001): write a composition's registry row and make the change visible now: reload the tool cache
-   * the MCP endpoints serve from, and tell connected clients (they refresh on tool.*.v2 events).
+   * the MCP endpoints serve from, drop the gateway's cached row (its step list is what calls are checked against),
+   * and tell connected clients (they refresh on tool.*.v2 events).
    */
   private async publishCompositionTool(composition: any): Promise<ToolRegistryDocument> {
     const { row, previous } = await this.registerCompositionTool(composition);
+    this.toolGateway?.invalidateTools([row.id]);
     await this.loadToolsFromRegistry();
     if (!previous) {
       void this.toolEvents?.publishRegistered(row, { trigger: 'admin' });
@@ -2467,6 +2477,7 @@ Returns composition metadata (id, name, version, contentHash).`,
           await this.toolRegistry.deleteTool(args.name, {
             trigger: 'admin', removedBy: 'admin', reason: `composition deleted (version ${args.version})`,
           });
+          this.toolGateway?.invalidateTools([args.name]);
           await this.loadToolsFromRegistry();
         }
       }

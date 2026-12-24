@@ -224,6 +224,8 @@ steps:
 - `with` (optional): Tool input arguments (can use $ref)
 - `when` (optional): Condition expression (step skipped if false)
 
+`call` takes the name that `composition.list_tools` returns (`state.get`) or the registry ID (`mcp:state.get`). If both a composition and an MCP tool have the name, the composition is used; write the `mcp:` ID to get the tool.
+
 #### 2. Conditional Value (`ifValue`)
 
 Return different values based on a condition:

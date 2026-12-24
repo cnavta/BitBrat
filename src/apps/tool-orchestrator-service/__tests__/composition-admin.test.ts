@@ -111,6 +111,35 @@ describe('composition admin tools (BL-001)', () => {
     expect([...records.records.values()].map((r) => r.version)).toEqual([1]);
   });
 
+  it('drops the cached tool row on every change, so calls are checked against the current steps', async () => {
+    const invalidateTools = jest.fn();
+    s.toolGateway = { invalidateTools };
+
+    await register('first');
+    await register('second');
+    expect(invalidateTools.mock.calls).toEqual([[['greet']], [['greet']]]);
+
+    await remove(2);
+    await remove(1);
+    expect(invalidateTools).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([
+    ['a canonical name', 'test.echo', 'mcp:test.echo'],
+    ['a registry ID', 'mcp:test.echo', 'mcp:test.echo'],
+    ['another composition, although an MCP tool has the same name', 'both', 'both'],
+    ['an unknown tool', 'nope', 'nope'],
+  ])('a step may use %s', async (_label, call, id) => {
+    s.toolCache = [{ id: 'mcp:test.echo' }, { id: 'mcp:both' }, { id: 'both' }];
+    const def = definition('steps');
+    def.spec.steps = [{ id: 'one', call }];
+
+    await s.registerCompositionTool({ ...def, metadata: { ...def.metadata, version: 1 } });
+
+    expect((await row()).sourceMetadata.composition.toolIds).toEqual([id]);
+    expect(s.stepToolId(call)).toBe(id);
+  });
+
   it('keeps namespaces a person assigned', async () => {
     await register('first');
     await fake.set(TOOL_REGISTRY_COLLECTION, 'greet', { ...(await row()), namespaces: ['chat/story'], namespaceAssignment: 'manual' });
