@@ -5,7 +5,7 @@ goal: Fix the registration of compositions, and fix other bugs that were
   available again with real delivery.
 owner: castiron-cnavta
 createdAt: 2026-12-22T17:09:39.943Z
-status: in-progress
+status: verifying
 baseCommit: 50613c68e9f23c99c83b5174e4ca81c0510910e8
 touches:
   - AGENTS.md
@@ -26,4 +26,5 @@ touches:
   - changelog.d/sprint-384-kmvcr4.md
 links:
   branch: feature/sprint-384-kmvcr4-composition-registration-defer
+publication: planning/sprint-384-kmvcr4/publication.yaml
 notes: Sprint initialized via MCP start-sprint tool

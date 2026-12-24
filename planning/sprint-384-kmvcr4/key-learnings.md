@@ -49,3 +49,15 @@
 - Confidence: high
 - Tags: [staging, loki, evidence]
 - Supersedes: none
+
+### LEARN-005 – Prove a versioned change with versions that differ in what is checked
+
+- Statement: a check that registers two versions passes even with a stale cache when the versions share the cached field; the second version must differ in it (here, the tools its steps call).
+- Kind: technical
+- Derived from: OBS-007; BL-001
+- Applies when: testing re-registration, cache invalidation or upgrades.
+- Does not apply when: the value is never cached.
+- Recommended action: run the new version immediately after registering it, with different steps.
+- Confidence: high
+- Tags: [testing, cache, compositions]
+- Supersedes: none

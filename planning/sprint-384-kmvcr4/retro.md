@@ -54,6 +54,22 @@ Goal: fix the registration of compositions, and other bugs that recent sprints f
 - Interpretation: without the original output there is nothing to work from.
 - Impact: closed as stable, with no code change.
 
+### OBS-007 – The model followed instructions that were wrong
+
+- Type: surprise
+- Evidence: REQ-010; `open-stream-pop`; commit df588c88
+- Observation: llm-bot wrote a composition whose tools could not be found. It had used the names that the `composition.register` description told it to use, and that registration accepts.
+- Interpretation: a tool description is part of the interface; nothing tested that following it leads to a working composition.
+- Impact: BL-001 was reopened after it had been marked done. The same run exposed a cached tool row that the first staging check missed, because its two versions used the same tools.
+
+### OBS-008 – A model cannot know what an MCP tool's reply looks like
+
+- Type: friction
+- Evidence: `open-stream-pop`, step `show_pop`
+- Observation: the composition reads JSON from `obs-get-scene-item-id`, which returns a sentence. Tool listings carry input schemas, not reply formats.
+- Interpretation: an author who has not seen a reply has to guess.
+- Impact: the composition would fail even with correct tool names.
+
 ## Partnership Review
 
 ### PART-001 – Decisions before code
@@ -64,6 +80,12 @@ Goal: fix the registration of compositions, and other bugs that recent sprints f
 - Improvement: when a rule is chosen, list the acceptance criteria it changes in the same message.
 
 ## Follow-ups
+
+### FOLLOW-004 – Let a composition author see and test tool replies
+
+- Rationale: OBS-008. For example, a dry run in `composition.register` or structured replies from obs-mcp's lookup tools.
+- Suggested owner: partnership
+- Priority: medium
 
 ### FOLLOW-001 – A way to make a registered composition callable without a release
 

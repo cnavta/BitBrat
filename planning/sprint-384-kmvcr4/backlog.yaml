@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-384-kmvcr4-backlog
-  updated_at: 2026-12-24T19:59:22Z
+  updated_at: 2026-12-24T20:03:05Z
   status_values:
     - todo
     - in-progress
@@ -15,12 +15,12 @@ meta:
 sprint:
   id: sprint-384-kmvcr4
   goal: Fix the registration of compositions, and fix other bugs that were discovered in recent sprints but deferred.
-  status: in-progress
+  status: verifying
 items:
   - id: BL-001
     title: composition.register stores a composition on Postgres
     priority: P0
-    status: in-progress
+    status: done
     approval: approved
     owner: llm
     dependencies: []
@@ -34,9 +34,9 @@ items:
       - "query({name, version}) returns only that version: with v1 and v2 stored, get(name, 1) returns v1 and composition.delete of v1 leaves v2 (test runs against the Postgres store's SQL branch and fails on the base code)"
       - Deleting one version keeps the tool while other versions remain, re-registered from the latest remaining version; deleting the last version removes the tool
       - composition.register returns an error when the tool registry write fails, instead of reporting success
-    evidence: ["Code and tests committed (request-log.md, REQ-008 work log): 13 new tests, 11 fail on the base code; store tests also pass on a real PostgreSQL 15", "Still open: the staging acceptance criterion", "Staging 2026-12-22, evidence/bl-001-staging.cjs: register v1 and v2, list, get, delete v1 (v2 stays), delete v2 (tool gone), all without SQL or a restart", "Staging: a registered copy of image.generate_with_notes was advertised by /mcp/chat/creative, called there and returned an image, then deleted; the hand-inserted version 1 was advertised again", "Staging: a composition registered by someone else on 2026-12-23 (open-stream-pop) was stored by the same path"]
+    evidence: ["Code and tests committed (request-log.md, REQ-008 work log): 13 new tests, 11 fail on the base code; store tests also pass on a real PostgreSQL 15", "Still open: the staging acceptance criterion", "Staging 2026-12-22, evidence/bl-001-staging.cjs: register v1 and v2, list, get, delete v1 (v2 stays), delete v2 (tool gone), all without SQL or a restart", "Staging: a registered copy of image.generate_with_notes was advertised by /mcp/chat/creative, called there and returned an image, then deleted; the hand-inserted version 1 was advertised again", "Staging: a composition registered by someone else on 2026-12-23 (open-stream-pop) was stored by the same path", 5 new tests in composition-admin.test.ts fail on the previous code; full suite 7193 pass, "Staging 2026-12-24, evidence/open-stream-pop-staging.cjs, correlationId s384-pop-1798142534267: version 2 ran, was deleted, and version 1 with the bare tool names llm-bot wrote ran 0.3 s later against its own steps; both reached obs-mcp, which answered that OBS is not connected"]
     notes: "Source: sprint-381 FOLLOW-001 / OBS-006, evidence/bl-017-composition.md finding 1. Confirmed at base 69195c6b: postgres-composition-store.ts put() requires top-level metadata+spec; registry.ts:293 passes {id,name,version,contentHash,definition,compiled}."
-    updated_at: 2026-12-24T19:59:22Z
+    updated_at: 2026-12-24T20:03:03Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
@@ -67,6 +67,11 @@ items:
         from: done
         to: in-progress
         reason: "Reopened: open-stream-pop shows that a new version is checked against the cached old tool row, and that step names without mcp: (as the tool description instructs) register but cannot run"
+        turn_id: REQ-010
+      - at: 2026-12-24T20:03:03Z
+        from: in-progress
+        to: done
+        reason: Both reopened faults fixed, tested and proven on staging
         turn_id: REQ-010
   - id: BL-002
     title: Tool execution refuses tools in unassigned/* for every caller (POST /v1/tools/:tool and ToolGateway.execute)
