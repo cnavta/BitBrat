@@ -387,6 +387,44 @@ describe('CompositionExecutor', () => {
   // Condition Evaluation (8 tests)
   // ==========================================================================
 
+  describe('Context values in a pointer', () => {
+    const run = async (pointer: string, context: unknown) => {
+      const reply = { 'user.fact.twitch:1.notes': { value: 'cats' }, 'user.fact..notes': { value: 'nobody' } };
+      registry.addTool('mcp:read', async () => ({ content: [{ type: 'text', text: JSON.stringify(reply) }] }));
+      const composition = {
+        apiVersion: 'mcp-compose/v1',
+        kind: 'Composition',
+        metadata: { name: 'by_caller' },
+        spec: {
+          steps: [{ id: 'read', call: 'mcp:read' }],
+          return: { notes: { $ref: { namespace: 'steps', pointer } } },
+        },
+      } as unknown as CompiledComposition;
+      const result = await executor.execute(composition, { input: {}, context, sessionId: 's', correlationId: 'c', userRoles: [] });
+      return (result.output as { notes: unknown }).notes;
+    };
+    const POINTER = '/read/text/json/user.fact.{{userId}}.notes/value';
+
+    it('fills {{name}} from the context', async () => {
+      expect(await run(POINTER, { userId: 'twitch:1' })).toBe('cats');
+    });
+
+    it.each([
+      ['another user', { userId: 'twitch:2' }],
+      ['a value with a slash', { userId: 'twitch:1.notes/value' }],
+    ])('finds nothing for %s', async (_label, context) => {
+      expect(await run(POINTER, context)).toBeUndefined();
+    });
+
+    it.each([
+      ['missing', {}],
+      ['an object', { userId: { a: 1 } }],
+      ['inherited', Object.create({ userId: 'twitch:1' })],
+    ])('uses an empty string when the value is %s', async (_label, context) => {
+      expect(await run(POINTER, context)).toBe('nobody');
+    });
+  });
+
   describe('Condition evaluation', () => {
     test('evaluates exists condition', async () => {
       registry.addTool('test.echo', async (args: any) => ({ result: 'executed' }));

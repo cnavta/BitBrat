@@ -132,3 +132,17 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - **Full validation after BL-001 to BL-006, BL-008 and BL-022 to BL-026 code**: build, config validation and ESLint (4 accepted errors) pass; full Jest 598 suites, 7180 tests pass. One outcome check fails as expected: BL-007 is not implemented.
 - **BL-007 not started**: it depends on BL-001, which is open until its staging check passes, and the backlog rules allow an override only on human direction. Order: prove BL-001 on staging, then implement BL-007 and redeploy tool-orchestrator.
 - **Staging preparation (read-only)**: dry runs for tool-orchestrator, utility, image-gen-mcp and llm-bot pass; the staging overlay and secure files in this worktree equal the main checkout's; staging holds 1 composition and 427 registry rows (99 unassigned, all OBS).
+
+## Request 9 (REQ-009)
+**Timestamp**: 2026-12-22 (after the checkpoint)
+**Prompt**: "Approved, go ahead with the staging rollout"
+**Decision (human)**: the six rollout steps are approved: table backups; deploys of tool-orchestrator, utility and image-gen-mcp; `chat/progress` for llm-bot and its redeploy; test composition, messages and reflexes; then BL-007 with a second tool-orchestrator deploy, version 2 of `image.generate_with_notes` and one or two real images.
+
+### Work log (REQ-009)
+- **Backups**: `compositions_backup_s384` (1 row) and `platform_tool_registry_backup_s384` (427 rows); images of the four services tagged `pre-s384`.
+- **Deploys (2026-12-22)**: tool-orchestrator (385 s, all layers rebuilt), utility, image-gen-mcp, then llm-bot with `chat/progress` in its git-ignored overlay (copy: `env/staging/llm-bot.yaml.bak-s384`). All healthy. The new summary named one unset Compose variable, `LLM_BOT_LLM_API_KEY`.
+- **BL-001 done**: `evidence/bl-001-staging.cjs`. A new name is refused by the BL-002 rule, so the call was proven with a temporary copy of `image.generate_with_notes`, deleted afterwards. One image generated.
+- **Found on 2026-12-24**: all containers were recreated on 2026-12-22T22:17Z from the images built by this rollout (not by this agent), and someone registered `open-stream-pop` on 2026-12-23T01:44Z. It is in `unassigned/composition`, so it cannot be called. Left as it is; for the human.
+- **BL-002 done**: unassigned OBS tools get 403; `!crash` ran (it raised the real counter `star_citizen_crashes_this_patch` from 1 to 2); `!quack` passed the access check, but OBS was not connected.
+- **BL-027 done**: `evidence/chat-frames.cjs`: progress update at 4.6 s, answer at 14.9 s, request marked final only with the answer.
+- **BL-007 code**: the runner fills the composition `context` with `userId`, `sessionId` and `timestamp` (the guide already promised the last two), and a pointer can contain `{{name}}`, filled from that context. The example is version 2 and names no user. Evidence: 1134 composition and tool-orchestrator tests pass; 6 of the new tests fail on the base sources; tsc and ESLint clean.

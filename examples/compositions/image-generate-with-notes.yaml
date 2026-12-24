@@ -2,6 +2,7 @@
 #
 # Generates an image from a caller-supplied description, prefixed with the user's stored notes when any exist.
 # Uses the Sprint 50 MCP response shortcuts: /text instead of /content/0/text, /text/json/value to parse JSON.
+# The notes key is the caller's own: user.fact.<platform>:<userId>.notes, from the execution context (Sprint 384).
 # Tool references are registry IDs (mcp:state.get, mcp:image.generate).
 # Register: tool-orchestrator composition.register, or POST /v1/compositions with this file's contents.
 
@@ -10,7 +11,7 @@ kind: Composition
 metadata:
   name: image.generate_with_notes
   description: Generates an image from a caller-supplied description, prefixed with the user's stored notes when any exist.
-  version: 1
+  version: 2
   author: BitBrat Platform
   tags:
     - image-generation
@@ -30,13 +31,16 @@ spec:
 
   # Steps define the operations to perform
   steps:
-    # Step 1: Retrieve user notes from state
-    # Note: Hardcoded to slack:UB1993GLB for testing purposes
+    # Step 1: Retrieve the caller's notes from state. context.userId is <platform>:<id>, e.g. twitch:12345.
     - id: retrieve_notes
       call: mcp:state.get
       with:
         keys:
-          - user.fact.slack:UB1993GLB.notes
+          - template: "user.fact.{{userId}}.notes"
+            userId:
+              $ref:
+                namespace: context
+                pointer: /userId
 
     # Step 2: Prepare combined prompt (using template/literal)
     # Sprint 50: Using MCP shortcuts
@@ -44,9 +48,10 @@ spec:
     # - /text/json/value for JSON parsing and navigation
     #
     # state.get returns one entry per key, each a snapshot or null:
-    #   { content: [{ type: 'text', text: '{"user.fact.slack:UB1993GLB.notes": {"value": "user notes...", "version": 3, ...}}' }] }
+    #   { content: [{ type: 'text', text: '{"user.fact.<userId>.notes": {"value": "user notes...", "version": 3, ...}}' }] }
     # /retrieve_notes/text → accesses the text field
-    # /retrieve_notes/text/json/<key>/value → parses JSON and gets that key's snapshot value
+    # /retrieve_notes/text/json/<key>/value → parses JSON and gets that key's snapshot value;
+    # {{userId}} in a pointer is filled from the execution context
     # (Sprint 381: grockle read /text/json/value, which state.get never returns, so its notes were never used.)
     - id: prepare_prompt
       if:
@@ -54,7 +59,7 @@ spec:
           exists:
             $ref:
               namespace: steps
-              pointer: /retrieve_notes/text/json/user.fact.slack:UB1993GLB.notes/value  # Sprint 50: JSON shortcut
+              pointer: /retrieve_notes/text/json/user.fact.{{userId}}.notes/value  # Sprint 50: JSON shortcut
         then:
           # Has notes: combine notes + description
           prompt_text:
@@ -62,7 +67,7 @@ spec:
             notes:
               $ref:
                 namespace: steps
-                pointer: /retrieve_notes/text/json/user.fact.slack:UB1993GLB.notes/value  # Sprint 50: JSON shortcut
+                pointer: /retrieve_notes/text/json/user.fact.{{userId}}.notes/value  # Sprint 50: JSON shortcut
             description:
               $ref:
                 namespace: input

@@ -548,7 +548,8 @@ export class CompositionExecutor {
     context: unknown,
     stepState: StepState
   ): unknown {
-    const { namespace, pointer } = ref.$ref;
+    const { namespace } = ref.$ref;
+    const pointer = this.expandPointer(ref.$ref.pointer, context);
 
     this.logger.trace('reference_resolution_started', {
       namespace,
@@ -642,6 +643,21 @@ export class CompositionExecutor {
     });
 
     return value;
+  }
+
+  /**
+   * Fill `{{name}}` in a pointer from the execution context (Sprint 384), for replies keyed by caller:
+   * `/notes/text/json/user.fact.{{userId}}.notes/value`. Like a template variable, a missing or non-scalar
+   * value becomes an empty string, so the lookup finds nothing. A value containing "/" also finds nothing.
+   */
+  private expandPointer(pointer: string, context: unknown): string {
+    return pointer.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => {
+      const value =
+        context !== null && typeof context === 'object' && Object.prototype.hasOwnProperty.call(context, name)
+          ? (context as Record<string, unknown>)[name]
+          : undefined;
+      return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+    });
   }
 
   /**

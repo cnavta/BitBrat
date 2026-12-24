@@ -260,7 +260,9 @@ $ref:
 **Namespaces**:
 - `input`: User-provided input to the composition
 - `steps`: Output from previous steps (e.g., `/step_name` or `/step_name/field`)
-- `context`: Execution context metadata (e.g., `/sessionId`, `/timestamp`)
+- `context`: Set by tool-orchestrator: `/userId` (the caller, `<platform>:<id>`, absent when unknown), `/sessionId`, `/timestamp` (ISO 8601, start of the run)
+
+**Caller-specific keys** (Sprint 384): `{{name}}` in a pointer is filled from `context`, so a reply keyed by caller can be read: `/notes/text/json/user.fact.{{userId}}.notes/value`. A missing value becomes an empty string, and the lookup finds nothing. In arguments, build the same key with a `template`. The step ID (first segment) must be literal.
 
 **Examples**:
 

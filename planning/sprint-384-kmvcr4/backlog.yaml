@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-384-kmvcr4-backlog
-  updated_at: 2026-12-22T20:21:20Z
+  updated_at: 2026-12-24T19:43:58Z
   status_values:
     - todo
     - in-progress
@@ -20,7 +20,7 @@ items:
   - id: BL-001
     title: composition.register stores a composition on Postgres
     priority: P0
-    status: in-progress
+    status: done
     approval: approved
     owner: llm
     dependencies: []
@@ -34,9 +34,9 @@ items:
       - "query({name, version}) returns only that version: with v1 and v2 stored, get(name, 1) returns v1 and composition.delete of v1 leaves v2 (test runs against the Postgres store's SQL branch and fails on the base code)"
       - Deleting one version keeps the tool while other versions remain, re-registered from the latest remaining version; deleting the last version removes the tool
       - composition.register returns an error when the tool registry write fails, instead of reporting success
-    evidence: ["Code and tests committed (request-log.md, REQ-008 work log): 13 new tests, 11 fail on the base code; store tests also pass on a real PostgreSQL 15", "Still open: the staging acceptance criterion"]
+    evidence: ["Code and tests committed (request-log.md, REQ-008 work log): 13 new tests, 11 fail on the base code; store tests also pass on a real PostgreSQL 15", "Still open: the staging acceptance criterion", "Staging 2026-12-22, evidence/bl-001-staging.cjs: register v1 and v2, list, get, delete v1 (v2 stays), delete v2 (tool gone), all without SQL or a restart", "Staging: a registered copy of image.generate_with_notes was advertised by /mcp/chat/creative, called there and returned an image, then deleted; the hand-inserted version 1 was advertised again", "Staging: a composition registered by someone else on 2026-12-23 (open-stream-pop) was stored by the same path"]
     notes: "Source: sprint-381 FOLLOW-001 / OBS-006, evidence/bl-017-composition.md finding 1. Confirmed at base 69195c6b: postgres-composition-store.ts put() requires top-level metadata+spec; registry.ts:293 passes {id,name,version,contentHash,definition,compiled}."
-    updated_at: 2026-12-22T20:02:03Z
+    updated_at: 2026-12-24T19:43:24Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
@@ -58,10 +58,15 @@ items:
         to: in-progress
         reason: Execution plan approved; starting implementation
         turn_id: REQ-008
+      - at: 2026-12-24T19:43:24Z
+        from: in-progress
+        to: done
+        reason: Staging criterion met
+        turn_id: REQ-009
   - id: BL-002
     title: Tool execution refuses tools in unassigned/* for every caller (POST /v1/tools/:tool and ToolGateway.execute)
     priority: P1
-    status: in-progress
+    status: done
     approval: approved
     owner: partnership
     dependencies: []
@@ -70,9 +75,9 @@ items:
       - "Rule (human, REQ-005): a tool in unassigned/<origin> is refused for every caller (reflex REST path, MCP token, compositions); per-caller namespace rules are out of scope"
       - POST /v1/tools/:tool and ToolGateway.execute refuse such a tool with a clear error; test fails on the base code
       - Reflexes that call mapped tools (e.g. mcp:obs-trigger-media-input-action, mcp:counter.increment) still execute on staging
-    evidence: []
+    evidence: ["Staging 2026-12-24: POST /v1/tools for mcp:obs-get-version and mcp:obs-get-current-scene as the reflex caller returns 403 and names the namespace", "Staging 2026-12-22: calling an unassigned composition over MCP is refused with the same reason", "Staging 2026-12-24: !crash ran mcp:counter.increment (success)", "Staging 2026-12-24: !quack passed the access check and reached obs-mcp, which answered that OBS is not connected; the media action itself was not seen to run"]
     notes: "Source: sprint-382 FOLLOW-001 (high) / OBS-005 / LEARN-003. 99 OBS tools in unassigned/obs-mcp are callable by registry ID with the MCP token. Needs a design decision before coding."
-    updated_at: 2026-12-22T20:08:53Z
+    updated_at: 2026-12-24T19:43:24Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
@@ -94,6 +99,11 @@ items:
         to: in-progress
         reason: Starting
         turn_id: REQ-008
+      - at: 2026-12-24T19:43:24Z
+        from: in-progress
+        to: done
+        reason: Unassigned tools refused and mapped tools still pass on staging; OBS was offline
+        turn_id: REQ-009
   - id: BL-003
     title: brat bit deploy reports failure when a container exits after start
     priority: P1
@@ -233,7 +243,7 @@ items:
   - id: BL-007
     title: image.generate_with_notes reads the caller's notes instead of a hard-coded user key
     priority: P2
-    status: todo
+    status: in-progress
     approval: approved
     owner: partnership
     dependencies:
@@ -244,7 +254,7 @@ items:
       - The updated definition is stored with composition.register (no SQL) and returns an image on staging using the caller's notes
     evidence: []
     notes: "Source: sprint-381 FOLLOW-005. Key is fixed to user.fact.slack:UB1993GLB.notes in examples/compositions/image-generate-with-notes.yaml. Also serves as the end-to-end proof of BL-001."
-    updated_at: 2026-12-22T19:42:02Z
+    updated_at: 2026-12-24T19:43:58Z
     history:
       - at: 2026-12-22T17:11:20Z
         from: null
@@ -261,6 +271,11 @@ items:
         to: todo
         reason: Human set the scope to P0-P2; implementation still waits for execution plan approval
         turn_id: REQ-005
+      - at: 2026-12-24T19:43:58Z
+        from: todo
+        to: in-progress
+        reason: BL-001 is done on staging; implementing
+        turn_id: REQ-009
   - id: BL-008
     title: admin-ui keeps a stable host port on --all deploys
     priority: P2
@@ -737,7 +752,7 @@ items:
   - id: BL-027
     title: Prove agent.sendProgressUpdate end to end on staging
     priority: P1
-    status: todo
+    status: done
     approval: approved
     owner: partnership
     dependencies:
@@ -751,11 +766,21 @@ items:
       - A chat request that triggers the tool shows the update before the final answer, in the same channel
       - The original request is not marked final before its real answer
       - image-gen-mcp generates an image and logs the real user
-    evidence: []
-    updated_at: 2026-12-22T19:52:09Z
+    evidence: ["REQ-009: human approved the staging writes", "mcp:agent.sendProgressUpdate is active in chat/progress, and was still used by llm-bot after all containers were recreated on 2026-12-22T22:17Z", "Staging 2026-12-24, evidence/chat-frames.cjs, correlationId 711ad40e: update shown at 4.6 s, final answer at 14.9 s, same connection", "Snapshots of 711ad40e: update kinds only until the api-gateway final at 19:40:51.809Z; the progress update was sent at 19:40:41.550Z", "image-gen-mcp log 2026-12-22T21:42:15Z: generation for userId s384:rollout-check with the caller's correlationId"]
+    updated_at: 2026-12-24T19:43:24Z
     history:
       - at: 2026-12-22T19:52:09Z
         from: null
         to: todo
         reason: "Human approved the agent.sendProgressUpdate path: utility Bit, base class fix, architecture.yaml change, limit of 3 per request"
         turn_id: REQ-007
+      - at: 2026-12-22T21:32:04Z
+        from: todo
+        to: in-progress
+        reason: Human approved the staging rollout
+        turn_id: REQ-009
+      - at: 2026-12-24T19:43:24Z
+        from: in-progress
+        to: done
+        reason: Proven end to end on staging
+        turn_id: REQ-009

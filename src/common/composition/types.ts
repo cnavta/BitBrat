@@ -212,7 +212,7 @@ export interface Reference {
     /** Namespace: input, context, or steps */
     namespace: 'input' | 'context' | 'steps';
 
-    /** JSON Pointer path (e.g., '/user/id') */
+    /** JSON Pointer path (e.g., '/user/id'). `{{name}}` is filled from the context: '/r/text/json/{{userId}}' */
     pointer: string;
   };
 }

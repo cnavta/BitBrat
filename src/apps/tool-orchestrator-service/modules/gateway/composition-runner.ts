@@ -77,10 +77,12 @@ export function createCompositionRunner(deps: CompositionRunnerDeps): Compositio
     };
 
     const executor = new CompositionExecutor(registry, deps.logger);
+    const sessionId = context.sessionId || randomUUID();
     const execContext: ExecutionContext = {
       input: args ?? {},
-      context: {},
-      sessionId: context.sessionId || randomUUID(),
+      // What a spec can read as `namespace: context`. userId is `<platform>:<id>`, as llm-bot sends it.
+      context: { userId: context.userId, sessionId, timestamp: new Date().toISOString() },
+      sessionId,
       correlationId: context.correlationId || randomUUID(),
       userRoles: context.userRoles || [],
     };

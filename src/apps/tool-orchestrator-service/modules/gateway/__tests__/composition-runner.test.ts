@@ -27,7 +27,7 @@ const tool = { id: 'image.generate_with_notes', canonicalName: 'image.generate_w
 
 const context: ToolExecutionContext = {
   userRoles: ['user'],
-  userId: 'user-1',
+  userId: 'twitch:12345',
   modelId: 'gpt-4',
   correlationId: 'corr-1',
   sessionId: 'sess-1',
@@ -35,7 +35,7 @@ const context: ToolExecutionContext = {
 
 const text = (t: string, isError = false): ToolResult => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError } : {}) });
 
-const NOTES_KEY = 'user.fact.slack:UB1993GLB.notes';
+const NOTES_KEY = 'user.fact.twitch:12345.notes';
 /** state.get's real text: one entry per key, a StateSnapshot or null (src/apps/state-engine.ts). */
 const stateText = (value: string | null) =>
   JSON.stringify({ [NOTES_KEY]: value === null ? null : { value, updatedAt: '2026-12-19T00:00:00Z', updatedBy: 'test', version: 1 } });
@@ -76,6 +76,27 @@ describe('createCompositionRunner (image.generate_with_notes)', () => {
 
     expect(result.isError).toBeFalsy();
     expect(executeTool).toHaveBeenNthCalledWith(2, 'mcp:image.generate', { prompt: 'a red fox' }, context);
+  });
+
+  it('reads the notes of whoever calls, never another user\'s', async () => {
+    const { executeTool, run } = setup(stateText('likes cats')); // the reply holds twitch:12345's notes
+    const other = { ...context, userId: 'discord:777' };
+
+    const result = await run(tool, { description: 'a red fox' }, other);
+
+    expect(result.isError).toBeFalsy();
+    expect(executeTool).toHaveBeenNthCalledWith(1, 'mcp:state.get', { keys: ['user.fact.discord:777.notes'] }, other);
+    expect(executeTool).toHaveBeenNthCalledWith(2, 'mcp:image.generate', { prompt: 'a red fox' }, other);
+  });
+
+  it('works without notes when the caller is unknown', async () => {
+    const { executeTool, run } = setup(JSON.stringify({ 'user.fact..notes': null }));
+    const unknown = { ...context, userId: undefined };
+
+    const result = await run(tool, { description: 'a red fox' }, unknown);
+
+    expect(result.isError).toBeFalsy();
+    expect(executeTool).toHaveBeenNthCalledWith(2, 'mcp:image.generate', { prompt: 'a red fox' }, unknown);
   });
 
   it('rejects input that fails the composition inputSchema without calling any tool', async () => {
