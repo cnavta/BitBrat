@@ -1,0 +1,14 @@
+branch: feature/sprint-383-04iv4m-star-citizen-telemetry-gateway
+# A file cannot name the commit that contains it; the completion commit's hash is in the final handoff.
+headCommit: null
+pushStatus: pending
+completion:
+  mode: normal
+  declaredAt: 2026-12-28
+  turn: REQ-004
+pr:
+  desired: null
+  owner: human
+  timing: null
+  status: not-planned
+  url: null
