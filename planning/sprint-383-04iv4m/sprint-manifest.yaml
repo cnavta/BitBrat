@@ -1,0 +1,15 @@
+id: sprint-383-04iv4m
+title: Star Citizen Telemetry Gateway Integration Plan
+goal: Produce a plan for integrating the Star Citizen Telemetry Service API
+  (https://developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry/) into
+  the BitBrat platform via a new star-citizen-gateway Bit and any supporting
+  services, topics, configuration, and documentation.
+owner: castiron-cnavta
+createdAt: 2026-12-21T16:11:29.472Z
+status: complete
+baseCommit: 50613c68e9f23c99c83b5174e4ca81c0510910e8
+links:
+  branch: feature/sprint-383-04iv4m-star-citizen-telemetry-gateway
+notes: Sprint initialized via MCP start-sprint tool
+completedAt: 2026-12-28T21:10:42.210Z
+completionMode: normal

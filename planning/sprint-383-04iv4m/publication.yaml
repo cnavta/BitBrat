@@ -1,0 +1,14 @@
+branch: feature/sprint-383-04iv4m-star-citizen-telemetry-gateway
+# Completion commit. The commit that adds this record follows it; both go in one push.
+headCommit: 51b6d81f
+pushStatus: succeeded
+completion:
+  mode: normal
+  declaredAt: 2026-12-28
+  turn: REQ-004
+pr:
+  desired: null
+  owner: human
+  timing: null
+  status: not-planned
+  url: null
