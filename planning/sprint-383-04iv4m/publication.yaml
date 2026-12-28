@@ -1,7 +1,7 @@
 branch: feature/sprint-383-04iv4m-star-citizen-telemetry-gateway
-# A file cannot name the commit that contains it; the completion commit's hash is in the final handoff.
-headCommit: null
-pushStatus: pending
+# Completion commit. The commit that adds this record follows it; both go in one push.
+headCommit: d2e9a39a
+pushStatus: succeeded
 completion:
   mode: normal
   declaredAt: 2026-12-28
