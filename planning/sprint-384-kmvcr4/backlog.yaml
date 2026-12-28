@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-384-kmvcr4-backlog
-  updated_at: 2026-12-24T20:03:05Z
+  updated_at: 2026-12-28T21:57:13Z
   status_values:
     - todo
     - in-progress
@@ -15,7 +15,7 @@ meta:
 sprint:
   id: sprint-384-kmvcr4
   goal: Fix the registration of compositions, and fix other bugs that were discovered in recent sprints but deferred.
-  status: verifying
+  status: complete
 items:
   - id: BL-001
     title: composition.register stores a composition on Postgres

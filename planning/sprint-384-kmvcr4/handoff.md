@@ -1,5 +1,7 @@
 # Handoff – sprint-384-kmvcr4 (Composition Registration & Deferred Bug Fixes)
 
+> **Superseded.** This is the planning-stage handoff of 2026-12-22, kept as a record. The sprint is complete; see `verification-report.md` and `retro.md`.
+
 **Date**: 2026-12-22
 **For**: the agent taking over this sprint.
 **State**: `planning`. Sprint started, backlog written (21 items, all `todo`, `approval: pending`). No execution plan, no approved scope, no code changes.

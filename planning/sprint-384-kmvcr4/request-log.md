@@ -165,3 +165,14 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 - **`open-stream-pop` is not finished**: `obs-get-scene-item-id` answers "Scene item ID for X in Y: N", not JSON, so step 2 cannot read the ID. The pop reflexes use fixed IDs in scene `Pops` (wat 2, fail 6, biff 4, powned 5); `booya` and `bro` are not recorded anywhere. Needs OBS running.
 - **Full validation on df588c88**: 7 of 7 checks pass; 598 suites, 7193 tests. `origin/main` has not moved past the base, so no rebase was needed.
 - **Handoff**: sprint status `verifying`; branch pushed once, see `publication.yaml`. No PR opened.
+
+## Request 11 (REQ-011)
+**Timestamp**: 2026-12-28T21:57:12Z
+**Prompt**: "Sprint complete. Please finalize all sprint documentation, complete the sprint, then commit and push all changes"
+**Decision (human)**: asked under rule S6, because sprint-380-b9gt37 is also active, the human confirmed `sprint-384-kmvcr4`. Normal completion.
+**Exception (human)**: normal push without the rebase of AGENTS.md 2.8. Main moved from 50613c68 to ee2c386f after the handoff, with sprint 383's planning documents only; no shared files, trial merge without conflicts. `baseCommit` stays 50613c68.
+
+### Work log (REQ-011)
+- **Backlog check**: 0 errors; 15 done, 1 deferred, 11 P3 items todo and out of scope.
+- **Validation**: not rerun; the run on df588c88 (7 of 7) still applies, because only planning documents changed since.
+- **Open**: `open-stream-pop`, recorded as FOLLOW-005. No PR opened, no release.

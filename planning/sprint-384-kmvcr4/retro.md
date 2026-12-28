@@ -81,6 +81,12 @@ Goal: fix the registration of compositions, and other bugs that recent sprints f
 
 ## Follow-ups
 
+### FOLLOW-005 – Finish `open-stream-pop`
+
+- Rationale: OBS-008. With OBS running, read the scene item IDs of `booya` and `bro` in scene `Pops` (`mcp:obs-get-scene-items`), then register a version 3 that uses fixed IDs (wat 2, fail 6, biff 4) and run it.
+- Suggested owner: partnership
+- Priority: medium
+
 ### FOLLOW-004 – Let a composition author see and test tool replies
 
 - Rationale: OBS-008. For example, a dry run in `composition.register` or structured replies from obs-mcp's lookup tools.

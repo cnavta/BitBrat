@@ -29,7 +29,7 @@ Staging replaces the AGENTS.md 2.6 local runtime checks, by standing human direc
 | BL-007 caller's notes | done | staging image prompt contained the test user's own note |
 | BL-009 oauth test | done | 40 repeats, 20 beside the full suite; cause unknown, no code change |
 
-BL-012 is `deferred` by the human (REQ-005). The other P3 items stay `todo`, out of scope.
+BL-012 is `deferred` by the human (REQ-005). The other P3 items stay `todo`, out of scope, for a later sprint: BL-010, BL-011, BL-013 to BL-021.
 
 ## Partial
 
@@ -42,6 +42,12 @@ BL-012 is `deferred` by the human (REQ-005). The other P3 items stay `todo`, out
 - Four tool-orchestrator deploys instead of one: BL-007 depends on BL-001, BL-004 needed a namespace change, and BL-001 was reopened.
 - The composition call for BL-001 used a temporary copy of `image.generate_with_notes`, because the BL-002 rule refuses new names.
 - BL-007 also fills `sessionId` and `timestamp`, which the composition guide already promised but the runner never supplied.
+
+- **No rebase at completion**: main gained 4 commits after the handoff (sprint 383's planning documents only). A trial merge has no conflicts, and no code changed on either side since the validation run, so the human chose a normal push over the rebase in AGENTS.md 2.8 (REQ-011).
+
+## Open at completion
+
+- `open-stream-pop` still cannot show a pop (see Partial). The human completed the sprint with this reported; it is recorded as FOLLOW-005 in `retro.md`.
 
 ## Left on staging
 

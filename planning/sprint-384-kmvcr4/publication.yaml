@@ -3,7 +3,7 @@ branch: feature/sprint-384-kmvcr4-composition-registration-defer
 headCommit: df588c882963b18523d9859b2d07ce9c6cf0a8e5
 baseCommit: 50613c68e9f23c99c83b5174e4ca81c0510910e8
 pushStatus: pushed
-completion: null       # only the human declares the sprint complete
+completion: normal     # declared by the human on 2026-12-28 (REQ-011)
 pr:
   desired: true
   owner: human        # the human always creates PRs; the LLM never opens one
