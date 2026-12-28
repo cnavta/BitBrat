@@ -1,0 +1,47 @@
+meta:
+  backlog_id: sprint-383-04iv4m-backlog
+  updated_at: 2026-12-28T21:10:42Z
+  status_values:
+    - todo
+    - in-progress
+    - blocked
+    - done
+    - deferred
+    - cancelled
+  approval_values:
+    - pending
+    - approved
+    - not-required
+sprint:
+  id: sprint-383-04iv4m
+  goal: Produce a plan for integrating the Star Citizen Telemetry Service API (https://developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry/) into the BitBrat platform via a new star-citizen-gateway Bit and any supporting services, topics, configuration, and documentation.
+  status: complete
+items:
+  - id: BL-001
+    title: "Analyze the telemetry service and the platform, and write the architecture brief"
+    priority: P0
+    status: done
+    approval: not-required
+    owner: llm
+    dependencies: []
+    blocked_reason: null
+    acceptance:
+      - "technical-architecture.md covers the API, the integration design, the features to use, and the gaps in current code."
+    evidence: ["planning/sprint-383-04iv4m/technical-architecture.md"]
+    updated_at: 2026-12-28T21:07:44Z
+    history:
+      - {at: 2026-12-28T21:07:44Z, from: null, to: done, reason: "Recorded at closeout; the brief was delivered in Request 2 and revised at closeout.", turn_id: REQ-002}
+  - id: BL-002
+    title: "Turn the brief into an approved execution plan and implementation backlog"
+    priority: P1
+    status: cancelled
+    approval: not-required
+    owner: llm
+    dependencies: [BL-001]
+    blocked_reason: null
+    acceptance:
+      - "execution-plan.md exists and is approved by the human."
+    evidence: ["planning/sprint-383-04iv4m/request-log.md (Request 4)"]
+    updated_at: 2026-12-28T21:07:44Z
+    history:
+      - {at: 2026-12-28T21:07:44Z, from: null, to: cancelled, reason: "Human direction: the integration will be an app outside this repository.", turn_id: REQ-004}
