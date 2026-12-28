@@ -7,7 +7,7 @@ goal: Produce a plan for integrating the Star Citizen Telemetry Service API
 owner: castiron-cnavta
 createdAt: 2026-12-21T16:11:29.472Z
 status: complete
-baseCommit: 69195c6b202f4b841e1cbf7a5f03de80845850fb
+baseCommit: 50613c68e9f23c99c83b5174e4ca81c0510910e8
 links:
   branch: feature/sprint-383-04iv4m-star-citizen-telemetry-gateway
 notes: Sprint initialized via MCP start-sprint tool
