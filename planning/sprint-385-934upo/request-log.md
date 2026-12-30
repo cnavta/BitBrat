@@ -47,3 +47,5 @@ happens in the worktree. After PR merge, planning artifacts will be in main repo
 **Outcome**: Execution started.
 
 **BL-001**: `handleEventInject` now starts from the client's event and overrides `v`, `ingress.principal` and `routing`; non-object events are rejected. New suite `ingress-inject-raw-properties.test.ts`: 5 of 7 failed on the old code, all pass now (gateway suites: 82 passed; tsc and ESLint clean). Staged scope: gateway source and test, this sprint's planning directory.
+
+**BL-002**: every object level of the `event.send` schema is now `passthrough()`. New suite `event-send-raw-properties.test.ts` runs through `ToolRouter.callTool`: 2 of 8 failed on the old schema (object and JSON-string retention), all pass now; six known-field rejections are unchanged (dev-mcp: 423 passed, 29 skipped as before; build and tsc clean). Staged scope: messaging tool and test, planning directory.

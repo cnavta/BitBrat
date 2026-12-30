@@ -512,29 +512,30 @@ export const eventSendTool: ToolDefinition = {
     context: z.string().optional().describe('Execution context (local, staging, prod). Defaults to server startup context.'),
     event: z.union([
       z.string().describe('JSON-serialized InternalEventV2 event'),
+      // Sprint 385: every object level is passthrough(), so raw platform properties reach the gateway.
       z.object({
         type: z.string().describe('Event type (e.g., chat.message.v1)'),
         message: z.object({
           id: z.string(),
           role: z.enum(['user', 'assistant', 'system', 'tool']),
           text: z.string().optional(),
-        }).optional(),
+        }).passthrough().optional(),
         ingress: z.object({
           connector: z.string(),
           source: z.string(),
           ingressAt: z.string().optional(),
-        }).optional(),
+        }).passthrough().optional(),
         identity: z.object({
           external: z.object({
             id: z.string(),
             platform: z.string(),
             displayName: z.string().optional(),
-          }),
-        }).optional(),
+          }).passthrough(),
+        }).passthrough().optional(),
         egress: z.object({
           destination: z.string(),
           connector: z.string(),
-        }).optional(),
+        }).passthrough().optional(),
         annotations: z.array(z.any()).optional(),
         candidates: z.array(z.any()).optional(),
       }).passthrough(),
