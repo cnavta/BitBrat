@@ -23,6 +23,22 @@ api-gateway accepts WebSocket clients on `/ws/v1` (brat chat, dev MCP, web UIs),
 
 Errors are answered with `{type: 'chat.error', payload: {message}, metadata: {id}}`. When the inbound frame parsed, `metadata.id` echoes its id, so `ApiGatewayClient` fails the matching request at once instead of timing out.
 
+## Injected events: field ownership (Sprint 385)
+
+`event.inject.v2` publishes `payload.event` as the client sent it, including `externalEvent.rawPayload`, `message.rawPlatformPayload`, `qos`, `metadata`, `errors` and unknown fields. Only these fields differ:
+
+| Field | Rule |
+|-------|------|
+| `v` | Always `'2'` |
+| `ingress.principal` | Always the gateway's; a client value is ignored |
+| `routing` | Always reset to `{stage: 'initial', slip: [], history: []}` |
+| `ingress.connector` | Must be `api`, `discord`, `twitch`, `twilio` or `slack`, otherwise the frame is rejected; default `api` |
+| `type`, `correlationId`, `traceId`, `ingress.ingressAt`, `ingress.source`, `identity`, `egress`, `annotations` | Client value, otherwise a default |
+
+- `payload.event` must be an object; a string or array is rejected.
+- Retained fields take effect downstream, as on real platform events: `qos` (`tracer`, `maxResponseMs`, `persistenceTtlSec`), `metadata.debug` with `qos.tracer` (debug feedback to the named channel), and `externalEvent.metadata.userId` (auth enrichment prefers it over `identity.external.id`).
+- The initial persistence snapshot carries the same event. `PERSISTENCE_INCLUDE_RAW_PAYLOADS=false` removes only the top-level `payload`; `externalEvent.rawPayload` and `message.rawPlatformPayload` are still stored. `PERSISTENCE_MAX_SNAPSHOT_BYTES` may trim fields from the snapshot, never from the published event.
+
 ## Permissions
 
 | Permission | Allows | Granted by |

@@ -212,6 +212,8 @@ The `waitForResponse` and `timeoutMs` parameters support automatic type coercion
 }
 ```
 
+**Raw properties are retained (Sprint 385):** any other `InternalEventV2` or custom field, at any level, reaches the bus unchanged (for example `externalEvent.rawPayload`, `message.rawPlatformPayload`, `egress.metadata`, `qos`). The gateway overrides only `v`, `ingress.principal` and `routing`; see [field ownership](../services/api-gateway.md#injected-events-field-ownership-sprint-385).
+
 **Returns:**
 ```json
 {
@@ -577,6 +579,10 @@ event.send({
 })
 ```
 
+**Error**: `Invalid event.inject.v2 frame: payload.event must be an object`
+
+**Solution:** Send the event as an object, or as a string holding a JSON object. Arrays and other values are rejected.
+
 ---
 
 ### No Response Received
@@ -656,6 +662,30 @@ const messages = Array.from({ length: 10 }, (_, i) =>
 );
 
 await Promise.all(messages);
+```
+
+### EventSub-Style Event with a Raw Payload
+
+```typescript
+// Emulate a Twitch follow, with the original platform payload
+event.send({
+  event: {
+    type: 'system.twitch.follow',
+    ingress: { connector: 'twitch', source: 'ingress.twitch.eventsub', channel: '#bitbrat' },
+    identity: { external: { id: '12345', platform: 'twitch', displayName: 'Viewer' } },
+    egress: { destination: 'twitch', connector: 'twitch', type: 'event' },
+    externalEvent: {
+      id: 'evt-1',
+      source: 'twitch.eventsub',
+      kind: 'channel.follow',
+      version: '2',
+      createdAt: '2026-01-01T00:00:00Z',
+      metadata: { userId: '12345', userLogin: 'viewer' },
+      rawPayload: { user_id: '12345', user_login: 'viewer', followed_at: '2026-01-01T00:00:00Z' }
+    }
+  },
+  waitForResponse: false
+})
 ```
 
 ### Custom Event Injection

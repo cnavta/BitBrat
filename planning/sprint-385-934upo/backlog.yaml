@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-385-934upo-backlog
-  updated_at: 2026-12-30T02:20:49Z
+  updated_at: 2026-12-30T02:22:52Z
   status_values:
     - todo
     - in-progress
@@ -20,7 +20,7 @@ items:
   - id: BL-001
     title: Gateway keeps all client properties on event.inject.v2
     priority: P0
-    status: in-progress
+    status: done
     approval: approved
     owner: llm
     dependencies: []
@@ -32,8 +32,8 @@ items:
       - The initial snapshot carries the same event
       - Regression tests fail on the old code and pass on the new code
       - A non-object payload.event is rejected and nothing is published
-    evidence: []
-    updated_at: 2026-12-30T02:20:23Z
+    evidence: [commit e28eaac9, "src/services/api-gateway/__tests__/ingress-inject-raw-properties.test.ts (5 of 7 failed on the old code, 7 pass)", "api-gateway suites: 82 passed"]
+    updated_at: 2026-12-30T02:22:37Z
     history:
       - at: 2026-12-30T01:58:24Z
         from: null
@@ -55,10 +55,15 @@ items:
         to: in-progress
         reason: "Start: failing tests first"
         turn_id: REQ-003
+      - at: 2026-12-30T02:22:37Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria covered by tests
+        turn_id: REQ-003
   - id: BL-002
     title: event.send keeps nested raw properties
     priority: P0
-    status: in-progress
+    status: done
     approval: approved
     owner: llm
     dependencies: []
@@ -67,8 +72,8 @@ items:
       - message.rawPlatformPayload, ingress.channel, identity.external.roles and metadata, and egress.type, channel and metadata survive validation through the tool router
       - Works for object and JSON-string input
       - Known-field validation is unchanged
-    evidence: []
-    updated_at: 2026-12-30T02:20:49Z
+    evidence: [commit aa6f1401, "tools/brat/src/dev-mcp/__tests__/tools/event-send-raw-properties.test.ts (2 of 8 failed on the old schema, 8 pass)", "dev-mcp suites: 423 passed"]
+    updated_at: 2026-12-30T02:22:37Z
     history:
       - at: 2026-12-30T01:58:24Z
         from: null
@@ -85,10 +90,15 @@ items:
         to: in-progress
         reason: "Start: failing tests first"
         turn_id: REQ-003
+      - at: 2026-12-30T02:22:37Z
+        from: in-progress
+        to: done
+        reason: All acceptance criteria covered by tests
+        turn_id: REQ-003
   - id: BL-003
     title: Document field ownership for injected events
     priority: P2
-    status: todo
+    status: done
     approval: approved
     owner: llm
     dependencies:
@@ -98,8 +108,8 @@ items:
     acceptance:
       - api-gateway.md lists the gateway-owned fields and states everything else is retained
       - dev-mcp-messaging.md shows an EventSub-style example with externalEvent.rawPayload
-    evidence: []
-    updated_at: 2026-12-30T02:19:54Z
+    evidence: ["documentation/services/api-gateway.md: Injected events: field ownership", "documentation/guides/dev-mcp-messaging.md: raw properties note, EventSub-style example, new error"]
+    updated_at: 2026-12-30T02:22:52Z
     history:
       - at: 2026-12-30T01:58:24Z
         from: null
@@ -111,10 +121,20 @@ items:
         to: todo
         reason: Human approved the amended plan, including the protocol-file exception
         turn_id: REQ-003
+      - at: 2026-12-30T02:22:37Z
+        from: todo
+        to: in-progress
+        reason: Dependencies done
+        turn_id: REQ-003
+      - at: 2026-12-30T02:22:52Z
+        from: in-progress
+        to: done
+        reason: Both documents updated
+        turn_id: REQ-003
   - id: BL-004
     title: Validate end to end and prepare handoff
     priority: P1
-    status: todo
+    status: in-progress
     approval: approved
     owner: llm
     dependencies:
@@ -128,7 +148,7 @@ items:
       - Verification report, retro, key learnings and publication.yaml exist
       - Branch pushed once
     evidence: []
-    updated_at: 2026-12-30T02:19:54Z
+    updated_at: 2026-12-30T02:22:52Z
     history:
       - at: 2026-12-30T01:58:24Z
         from: null
@@ -139,4 +159,9 @@ items:
         from: todo
         to: todo
         reason: Human approved the amended plan, including the protocol-file exception
+        turn_id: REQ-003
+      - at: 2026-12-30T02:22:52Z
+        from: todo
+        to: in-progress
+        reason: Dependencies done; runtime check first
         turn_id: REQ-003
