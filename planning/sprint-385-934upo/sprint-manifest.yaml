@@ -1,0 +1,18 @@
+id: sprint-385-934upo
+title: Preserve Raw Event Properties on api-gateway Inject
+goal: Events sent through the api-gateway inject mechanism (event.inject.v2)
+  retain their raw event properties end to end, while gateway-owned security
+  fields (ingress.principal, routing) stay under gateway control.
+owner: castiron-cnavta
+createdAt: 2026-12-30T01:57:26.119Z
+status: in-progress
+baseCommit: ee2c386fd56432ce33592aa1bf05a2578e09ddf5
+touches:
+  - AGENTS.md
+  - src/services/api-gateway/**
+  - tools/brat/src/dev-mcp/**
+  - documentation/services/api-gateway.md
+  - documentation/guides/dev-mcp-messaging.md
+links:
+  branch: feature/sprint-385-934upo-preserve-raw-event-properties-
+notes: Sprint initialized via MCP start-sprint tool

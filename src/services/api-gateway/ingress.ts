@@ -148,6 +148,8 @@ export class IngressManager {
    * - Rejects anonymous users
    * - Validates event structure
    * - Prevents routing slip manipulation (always initializes to empty)
+   * - Gateway-owned fields (v, ingress.principal, routing) always override the client's; every other
+   *   client property is published unchanged (Sprint 385)
    * - Audit logs with dual identity (real user + emulated identity)
    *
    * @param userId - Authenticated user ID (NOT 'anonymous')
@@ -199,6 +201,11 @@ export class IngressManager {
       );
     }
 
+    // The client's event is copied below, so anything but a plain object would publish garbage fields.
+    if (typeof frame.payload.event !== 'object' || Array.isArray(frame.payload.event)) {
+      throw new Error('Invalid event.inject.v2 frame: payload.event must be an object (InternalEventV2)');
+    }
+
     // Extract pre-built event from payload
     const partialEvent: Partial<InternalEventV2> = frame.payload.event;
 
@@ -224,7 +231,12 @@ export class IngressManager {
     const now = new Date().toISOString();
     const correlationId = partialEvent.correlationId || frame.metadata?.id || uuidv4();
 
+    // Sprint 385: start from the client's event so every property it sent (externalEvent.rawPayload, qos,
+    // metadata, errors, unknown fields) is retained, then apply defaults and the gateway-owned fields.
     const event: InternalEventV2 = {
+      ...partialEvent,
+
+      // Gateway-owned: always the envelope version this gateway publishes
       v: '2',
       type: partialEvent.type || 'chat.message.v1',
       correlationId,
@@ -232,10 +244,10 @@ export class IngressManager {
 
       // Ingress: Use provided values or defaults
       ingress: {
+        ...partialEvent.ingress,
         ingressAt: partialEvent.ingress?.ingressAt || now,
         source: partialEvent.ingress?.source || 'api-gateway',
         connector: partialEvent.ingress?.connector || 'api',
-        channel: partialEvent.ingress?.channel,
         // SECURITY (Sprint 72, D15): always the gateway's principal; a client-supplied one is ignored.
         principal: framePrincipal(principal, true),
       },
@@ -255,17 +267,8 @@ export class IngressManager {
         connector: 'api',
       },
 
-      // Message: Use provided message
-      message: partialEvent.message,
-
-      // Payload: Use provided payload
-      payload: partialEvent.payload,
-
       // Annotations: Use provided annotations or empty array
       annotations: partialEvent.annotations || [],
-
-      // Candidates: Use provided candidates
-      candidates: partialEvent.candidates,
 
       // SECURITY: ALWAYS initialize routing slip to prevent manipulation
       // This ensures event-router controls routing, not the client
