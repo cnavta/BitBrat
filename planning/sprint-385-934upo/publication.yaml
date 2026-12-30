@@ -1,0 +1,10 @@
+branch: feature/sprint-385-934upo-preserve-raw-event-properties-
+# Last code commit; later commits change only documentation, changelog and planning files.
+headCommit: aa6f1401
+baseCommit: ee2c386fd56432ce33592aa1bf05a2578e09ddf5
+pushStatus: pushed   # one push, of the commit that adds this file
+pr:
+  desired: true
+  owner: human
+  status: not-planned
+  url: null

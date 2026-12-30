@@ -1,6 +1,6 @@
 meta:
   backlog_id: sprint-385-934upo-backlog
-  updated_at: 2026-12-30T02:22:52Z
+  updated_at: 2026-12-30T02:34:13Z
   status_values:
     - todo
     - in-progress
@@ -15,7 +15,7 @@ meta:
 sprint:
   id: sprint-385-934upo
   goal: Events sent through the api-gateway inject mechanism (event.inject.v2) retain their raw event properties end to end, while gateway-owned security fields (ingress.principal, routing) stay under gateway control.
-  status: in-progress
+  status: verifying
 items:
   - id: BL-001
     title: Gateway keeps all client properties on event.inject.v2
@@ -134,7 +134,7 @@ items:
   - id: BL-004
     title: Validate end to end and prepare handoff
     priority: P1
-    status: in-progress
+    status: done
     approval: approved
     owner: llm
     dependencies:
@@ -147,8 +147,8 @@ items:
       - A runtime injection against a deployed api-gateway shows the raw properties on the bus
       - Verification report, retro, key learnings and publication.yaml exist
       - Branch pushed once
-    evidence: []
-    updated_at: 2026-12-30T02:22:52Z
+    evidence: ["validate_deliverable.sh: 5 passed, 0 failed", "evidence/runtime-check.sh: 12 of 12 passed", verification-report.md, retro.md, key-learnings.md, publication.yaml]
+    updated_at: 2026-12-30T02:34:13Z
     history:
       - at: 2026-12-30T01:58:24Z
         from: null
@@ -164,4 +164,9 @@ items:
         from: todo
         to: in-progress
         reason: Dependencies done; runtime check first
+        turn_id: REQ-003
+      - at: 2026-12-30T02:34:13Z
+        from: in-progress
+        to: done
+        reason: Validated; branch pushed with this commit. Runtime check ran in standalone containers, not agent-dev (see verification-report.md)
         turn_id: REQ-003

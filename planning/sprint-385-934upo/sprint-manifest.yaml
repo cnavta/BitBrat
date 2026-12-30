@@ -5,7 +5,7 @@ goal: Events sent through the api-gateway inject mechanism (event.inject.v2)
   fields (ingress.principal, routing) stay under gateway control.
 owner: castiron-cnavta
 createdAt: 2026-12-30T01:57:26.119Z
-status: in-progress
+status: verifying
 baseCommit: ee2c386fd56432ce33592aa1bf05a2578e09ddf5
 touches:
   - AGENTS.md
